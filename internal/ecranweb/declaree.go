@@ -8,8 +8,8 @@ import (
 	"github.com/Ops-Lorva/relais/internal/connexions"
 )
 
-// declaree dit si l'hôte de cible (forme d'agentproto.CibleWeb) est une
-// adresse déclarée du boîtier id. Une erreur de lecture vaut non.
+// declaree says whether the host of cible (agentproto.CibleWeb form) is a
+// declared address of box id. A read error counts as no.
 func declaree(ctx context.Context, d *app.Deps, id int64, cible string) bool {
 	u, err := url.Parse(cible)
 	if err != nil || u.Hostname() == "" {

@@ -94,7 +94,7 @@ func TestCatalogueComplet(t *testing.T) {
 			t.Errorf("%s : %+v", ty, d)
 		}
 	}
-	// Jalon 6, décision 8.
+	// Milestone 6, decision 8.
 	for ty, defaut := range map[Type]bool{"operation.terminee": true, "operation.echec": true, "equipement.non_revenu": true} {
 		if d, ok := Definir(ty); !ok || d.Audience != AudienceSite || d.ParDefaut != defaut || d.Obligatoire {
 			t.Errorf("%s : %+v", ty, d)
@@ -102,9 +102,9 @@ func TestCatalogueComplet(t *testing.T) {
 	}
 }
 
-// TestAbonnementEquipementNouveauAbsent (refonte 0.7) : sans inventaire,
-// equipement.nouveau n'est plus proposé aux abonnements ; la constante
-// reste (valeur stockée dans d'anciens abonnements et webhooks).
+// TestAbonnementEquipementNouveauAbsent (0.7 redesign): without an
+// inventory, equipement.nouveau is no longer offered for subscription;
+// the constant stays (value stored in old subscriptions and webhooks).
 func TestAbonnementEquipementNouveauAbsent(t *testing.T) {
 	if _, ok := Definir(EquipementNouveau); ok {
 		t.Fatal("equipement.nouveau encore au catalogue")
@@ -126,8 +126,8 @@ func TestBusNil(t *testing.T) {
 	}
 }
 
-// TestEvenementsInternes : utilisateur.droits et utilisateur.cle_retiree
-// circulent sur le bus mais restent hors du catalogue des notifications.
+// TestEvenementsInternes: utilisateur.droits and utilisateur.cle_retiree
+// travel on the bus but stay outside the notifications catalog.
 func TestEvenementsInternes(t *testing.T) {
 	if UtilisateurDroits != "utilisateur.droits" || UtilisateurCleRetiree != "utilisateur.cle_retiree" {
 		t.Fatal("noms des événements internes")

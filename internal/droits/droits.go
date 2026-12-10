@@ -1,66 +1,66 @@
-// Package droits tient le catalogue des droits qu'un groupe de droits
-// accorde (migration 850). Un compte a un groupe ; app.Utilisateur.Peut
-// dit s'il a un droit. Le groupe Administrateur (id 1) les a tous et voit
-// tous les sites ; il n'est pas modifiable.
+// Package droits holds the catalog of the rights a rights group grants
+// (migration 850). An account has a group; app.Utilisateur.Peut says
+// whether it has a right. The Administrator group (id 1) has them all and
+// sees all sites; it cannot be modified.
 //
-// Les droits disent ce qu'un compte peut faire ; les sites qu'il voit
-// restent réglés à part (tous les sites, sites choisis, groupes de sites).
-// L'élévation (second facteur redemandé) ne dépend pas des droits.
+// The rights say what an account can do; the sites it sees stay set
+// separately (all sites, chosen sites, site groups). Elevation (second
+// factor asked again) does not depend on the rights.
 //
-// Les codes sont écrits en base : ne jamais en renommer un.
+// The codes are written to the database: never rename one.
 package droits
 
-// Groupes livrés.
+// Shipped groups.
 const (
 	GroupeAdministrateur int64 = 1
 	GroupeTechnicien     int64 = 2
 )
 
-// Terrain : ce que fait un technicien sur les sites qu'il voit.
+// Field: what a technician does on the sites they see.
 const (
-	ConsoleOuvrir    = "console.ouvrir"    // console série et shell du boîtier
-	SSHDeclare       = "ssh.declare"       // SSH vers une adresse déclarée du site
-	SSHLibre         = "ssh.libre"         // SSH vers une adresse saisie
-	WebOuvrir        = "web.ouvrir"        // onglet Web vers une adresse déclarée
-	WebLibre         = "web.libre"         // onglet Web vers une adresse saisie
-	ScriptsLancer    = "scripts.lancer"    // lancer un script, préparer une opération
-	OutilsLancer     = "outils.lancer"     // outils réseau et captures
-	ReseauProfil     = "reseau.profil"     // appliquer un profil réseau au boîtier
-	FichiersSite     = "fichiers.site"     // fichiers du site : lire, déposer
-	IdentifiantsVoir = "identifiants.voir" // afficher les valeurs d'un identifiant
-	SessionsSiennes  = "sessions.siennes"  // relire ses propres sessions
-	SiteDocumenter   = "site.documenter"   // réseaux, équipements et baies d'un site
-	// APICles : créer des clés d'API et s'en servir (serveur MCP, POST
-	// /mcp). Hors du groupe Technicien livré : une IA lit ce que le
-	// compte voit, cela s'accorde un groupe à la fois.
+	ConsoleOuvrir    = "console.ouvrir"    // box serial console and shell
+	SSHDeclare       = "ssh.declare"       // SSH to a declared address of the site
+	SSHLibre         = "ssh.libre"         // SSH to an entered address
+	WebOuvrir        = "web.ouvrir"        // Web tab to a declared address
+	WebLibre         = "web.libre"         // Web tab to an entered address
+	ScriptsLancer    = "scripts.lancer"    // run a script, prepare an operation
+	OutilsLancer     = "outils.lancer"     // network tools and captures
+	ReseauProfil     = "reseau.profil"     // apply a network profile to the box
+	FichiersSite     = "fichiers.site"     // site files: read, drop
+	IdentifiantsVoir = "identifiants.voir" // display a credential's values
+	SessionsSiennes  = "sessions.siennes"  // replay one's own sessions
+	SiteDocumenter   = "site.documenter"   // networks, devices and racks of a site
+	// APICles: create API keys and use them (MCP server, POST /mcp). Outside
+	// the shipped Technician group: an AI reads what the account sees, this
+	// is granted one group at a time.
 	APICles = "api.cles"
 )
 
-// Gestion : ce qui change ce que les autres voient.
+// Management: what changes what the others see.
 const (
-	SessionsToutes    = "sessions.toutes"    // relire les sessions de tous
-	SitesGerer        = "sites.gerer"        // sites et groupes de sites
-	IdentifiantsGerer = "identifiants.gerer" // créer, modifier, ranger les identifiants
-	AdressesGerer     = "adresses.gerer"     // adresses déclarées et modèles de profil réseau
-	BoitiersGerer     = "boitiers.gerer"     // ajouter, déplacer, révoquer, mettre à jour
-	ScriptsGerer      = "scripts.gerer"      // importer, publier, retirer, sources
-	BibliothequeGerer = "bibliotheque.gerer" // dossiers et documents de la bibliothèque
-	JournalVoir       = "journal.voir"       // journal d'audit
+	SessionsToutes    = "sessions.toutes"    // replay everyone's sessions
+	SitesGerer        = "sites.gerer"        // sites and site groups
+	IdentifiantsGerer = "identifiants.gerer" // create, modify, file the credentials
+	AdressesGerer     = "adresses.gerer"     // declared addresses and network profile templates
+	BoitiersGerer     = "boitiers.gerer"     // add, move, revoke, update
+	ScriptsGerer      = "scripts.gerer"      // import, publish, remove, sources
+	BibliothequeGerer = "bibliotheque.gerer" // library folders and documents
+	JournalVoir       = "journal.voir"       // audit log
 )
 
-// Administration du hub.
+// Hub administration.
 const (
-	UtilisateursGerer = "utilisateurs.gerer" // comptes et groupes de droits
-	ReglagesGerer     = "reglages.gerer"     // réglages, sauvegardes, notifications
+	UtilisateursGerer = "utilisateurs.gerer" // accounts and rights groups
+	ReglagesGerer     = "reglages.gerer"     // settings, backups, notifications
 )
 
-// Section réunit les droits d'un même ordre, dans l'ordre de l'écran.
+// Section gathers the rights of the same kind, in screen order.
 type Section struct {
-	Cle    string // clé i18n du titre
+	Cle    string // i18n key of the title
 	Droits []string
 }
 
-// Sections est le catalogue, dans l'ordre de l'écran.
+// Sections is the catalog, in screen order.
 var Sections = []Section{
 	{"rights.section.field", []string{ConsoleOuvrir, SSHDeclare, SSHLibre, WebOuvrir, WebLibre, ScriptsLancer,
 		OutilsLancer, ReseauProfil, FichiersSite, IdentifiantsVoir, SessionsSiennes, SiteDocumenter, APICles}},
@@ -69,12 +69,12 @@ var Sections = []Section{
 	{"rights.section.admin", []string{UtilisateursGerer, ReglagesGerer}},
 }
 
-// Terrain dit si code s'exerce sur les sites que le compte voit : les
-// droits de terrain, et sessions.toutes. Les autres portent sur tout le hub et demandent un
-// compte ouvert à tous les sites (app.Utilisateur.Peut).
+// Terrain says whether code applies to the sites the account sees: the
+// field rights, and sessions.toutes. The others concern the whole hub and require an
+// account open to all sites (app.Utilisateur.Peut).
 func Terrain(code string) bool {
 	if code == SessionsToutes {
-		// Relire les sessions des autres reste borné aux sites vus.
+		// Replaying the others' sessions stays bounded to the sites seen.
 		return true
 	}
 	for _, d := range Sections[0].Droits {
@@ -85,7 +85,7 @@ func Terrain(code string) bool {
 	return false
 }
 
-// Connu dit si code est un droit du catalogue.
+// Connu says whether code is a right of the catalog.
 func Connu(code string) bool {
 	for _, s := range Sections {
 		for _, d := range s.Droits {
@@ -97,11 +97,11 @@ func Connu(code string) bool {
 	return false
 }
 
-// Cle rend la clé i18n du libellé d'un droit.
+// Cle returns the i18n key of a right's label.
 func Cle(code string) string { return "rights.right." + code }
 
-// Technicien rend les droits du groupe Technicien livré : ceux de
-// terrain, sauf les clés d'API. Les tests s'en servent pour bâtir un
+// Technicien returns the rights of the shipped Technician group: the
+// field ones, except API keys. The tests use it to build an
 // app.Utilisateur.
 func Technicien() map[string]bool {
 	m := map[string]bool{}

@@ -1,6 +1,6 @@
-// Package evenements porte le catalogue des événements du hub et un bus en
-// mémoire : les paquets qui agissent publient, les notifications s'abonnent.
-// Publier ne bloque jamais l'émetteur.
+// Package evenements carries the catalog of the hub's events and an
+// in-memory bus: the packages that act publish, the notifications
+// subscribe. Publishing never blocks the emitter.
 package evenements
 
 import (
@@ -10,10 +10,10 @@ import (
 	"time"
 )
 
-// Type identifie un événement.
+// Type identifies an event.
 type Type string
 
-// Types d'événements.
+// Event types.
 const (
 	BoitierEnLigne       Type = "boitier.en_ligne"
 	BoitierHorsLigne     Type = "boitier.hors_ligne"
@@ -32,63 +32,62 @@ const (
 	ReglagesModifies     Type = "reglages.modifies"
 	TunnelRenumerote     Type = "tunnel.renumerote"
 	HubSauvegardeEchec   Type = "hub.sauvegarde_echec"
-	// Jalon 5. ExecutionEchec : Detail["execution"] (id), ["script"].
+	// Milestone 5. ExecutionEchec: Detail["execution"] (id), ["script"].
 	ExecutionEchec Type = "execution.echec"
-	// MajAgentEchec : Detail["version"], ["raison"].
+	// MajAgentEchec: Detail["version"], ["raison"].
 	MajAgentEchec Type = "maj_agent.echec"
-	// CleNonReconnue : le boîtier refuse la clé de publication du hub
-	// (Detail["cle"]) ; un technicien doit l'accepter sur place.
+	// CleNonReconnue: the box refuses the hub's publishing key
+	// (Detail["cle"]); a technician must accept it on site.
 	CleNonReconnue Type = "cle.non_reconnue"
-	// IsolementReseau : le noyau du boîtier ne ferme pas le tunnel aux
+	// IsolementReseau: the box's kernel does not close the tunnel to the
 	// scripts (Detail["raison"]).
 	IsolementReseau Type = "scripts.isolement_reseau"
-	// Jalon 6. OperationTerminee, OperationEchec : opération préparée
-	// lancée par le client, Detail["operation"] (id), ["script"],
-	// ["execution"], ["erreur"] pour un échec.
+	// Milestone 6. OperationTerminee, OperationEchec: prepared operation
+	// launched by the customer, Detail["operation"] (id), ["script"],
+	// ["execution"], ["erreur"] for a failure.
 	OperationTerminee Type = "operation.terminee"
 	OperationEchec    Type = "operation.echec"
-	// EquipementNonRevenu : console sans réponse après un redémarrage
-	// (@alerte d'un script) ; Detail["connexion"] (console:consoleN,
-	// ssh:<adresse>), ["nom"] (nom affiché), ["message"], ["execution"].
-	// La valeur reste : elle est stockée dans les abonnements et les
-	// webhooks. EquipementNouveau : plus publié depuis la 0.7 (aucun
-	// inventaire), hors catalogue ; la constante reste pour les anciennes
-	// valeurs stockées.
+	// EquipementNonRevenu: console without an answer after a reboot (@alerte
+	// of a script); Detail["connexion"] (console:consoleN, ssh:<adresse>),
+	// ["nom"] (displayed name), ["message"], ["execution"]. The value stays:
+	// it is stored in the subscriptions and the webhooks. EquipementNouveau:
+	// no longer published since 0.7 (no inventory), outside the catalog; the
+	// constant stays for the old stored values.
 	EquipementNonRevenu Type = "equipement.non_revenu"
 	EquipementNouveau   Type = "equipement.nouveau"
 )
 
-// Événements internes : publiés sur le bus pour les abonnés du hub
-// (fermeture des terminaux et rebonds, internal/acces), absents du
-// catalogue, donc jamais notifiés.
+// Internal events: published on the bus for the hub's subscribers
+// (closing of terminals and jumps, internal/acces), absent from the
+// catalog, hence never notified.
 const (
-	// UtilisateurDroits : sites retirés ou rôle changé (SujetID).
+	// UtilisateurDroits: sites removed or role changed (SujetID).
 	UtilisateurDroits Type = "utilisateur.droits"
-	// UtilisateurCleRetiree : clé SSH retirée (SujetID, Detail["empreinte"]).
+	// UtilisateurCleRetiree: SSH key removed (SujetID, Detail["empreinte"]).
 	UtilisateurCleRetiree Type = "utilisateur.cle_retiree"
 )
 
-// Audience dit qui peut recevoir un événement ; les valeurs se combinent.
+// Audience says who can receive an event; the values combine.
 type Audience int
 
 const (
-	// AudienceSite : les admins et les techniciens du site du boîtier.
+	// AudienceSite: the admins and the technicians of the box's site.
 	AudienceSite Audience = 1 << iota
-	// AudienceAdmin : les admins.
+	// AudienceAdmin: the admins.
 	AudienceAdmin
-	// AudienceCompte : le seul utilisateur sujet de l'événement.
+	// AudienceCompte: only the user who is the event's subject.
 	AudienceCompte
 )
 
-// Definition décrit un type d'événement du catalogue.
+// Definition describes an event type of the catalog.
 type Definition struct {
 	Type        Type
 	Audience    Audience
-	ParDefaut   bool // abonnement coché tant que l'utilisateur n'a rien choisi
-	Obligatoire bool // impossible à décocher
+	ParDefaut   bool // subscription checked as long as the user has chosen nothing
+	Obligatoire bool // cannot be unchecked
 }
 
-// Catalogue liste tous les événements, dans l'ordre d'affichage.
+// Catalogue lists all the events, in display order.
 var Catalogue = []Definition{
 	{BoitierEnLigne, AudienceSite, false, false},
 	{BoitierHorsLigne, AudienceSite, true, false},
@@ -116,7 +115,7 @@ var Catalogue = []Definition{
 	{EquipementNonRevenu, AudienceSite, true, false},
 }
 
-// Definir rend la définition de t ; faux si t n'est pas au catalogue.
+// Definir returns t's definition; false if t is not in the catalog.
 func Definir(t Type) (Definition, bool) {
 	for _, d := range Catalogue {
 		if d.Type == t {
@@ -126,34 +125,34 @@ func Definir(t Type) (Definition, bool) {
 	return Definition{}, false
 }
 
-// Evenement est un fait publié sur le bus.
+// Evenement is a fact published on the bus.
 type Evenement struct {
 	Type      Type
 	Quand     time.Time
-	BoitierID *int64 // boîtier concerné
-	SujetID   *int64 // utilisateur concerné
-	ActeurID  *int64 // utilisateur qui a agi
-	Acteur    string // nom affiché de l'acteur ("console", "système"…)
+	BoitierID *int64 // box concerned
+	SujetID   *int64 // user concerned
+	ActeurID  *int64 // user who acted
+	Acteur    string // displayed name of the actor ("console", "système"…)
 	Detail    map[string]string
 }
 
-// tailleFile est la profondeur de la file de chaque abonné.
+// tailleFile is the depth of each subscriber's queue.
 const tailleFile = 1024
 
-// Bus distribue les événements à ses abonnés. Un bus nil ne fait rien.
+// Bus distributes the events to its subscribers. A nil bus does nothing.
 type Bus struct {
 	mu      sync.RWMutex
 	abonnes []chan Evenement
 	pertes  atomic.Uint64
 }
 
-// NouveauBus rend un bus sans abonné.
+// NouveauBus returns a bus without subscribers.
 func NouveauBus() *Bus {
 	return &Bus{}
 }
 
-// Publier remet e à chaque abonné sans attendre ; un abonné dont la file
-// est pleine perd l'événement, compté dans Pertes.
+// Publier hands e to each subscriber without waiting; a subscriber whose
+// queue is full loses the event, counted in Pertes.
 func (b *Bus) Publier(e Evenement) {
 	if b == nil {
 		return
@@ -174,9 +173,9 @@ func (b *Bus) Publier(e Evenement) {
 	}
 }
 
-// Abonner appelle f pour chaque événement publié ensuite, dans une
-// goroutine propre à cet abonné, un événement à la fois. Une panique de f
-// est loguée et n'arrête pas l'abonnement.
+// Abonner calls f for each event published afterwards, in a goroutine of
+// this subscriber's own, one event at a time. A panic of f is logged and
+// does not stop the subscription.
 func (b *Bus) Abonner(f func(Evenement)) {
 	if b == nil {
 		return
@@ -192,7 +191,8 @@ func (b *Bus) Abonner(f func(Evenement)) {
 	}()
 }
 
-// appeler isole l'abonné : sa panique est loguée, pas propagée au hub.
+// appeler isolates the subscriber: its panic is logged, not propagated to
+// the hub.
 func appeler(f func(Evenement), e Evenement) {
 	defer func() {
 		if r := recover(); r != nil {
@@ -202,7 +202,7 @@ func appeler(f func(Evenement), e Evenement) {
 	f(e)
 }
 
-// Pertes rend le nombre d'événements perdus faute de place.
+// Pertes returns the number of events lost for lack of room.
 func (b *Bus) Pertes() uint64 {
 	if b == nil {
 		return 0

@@ -29,19 +29,19 @@ import (
 const (
 	delaiEcriture  = 10 * time.Second
 	intervallePing = 30 * time.Second
-	// dureeInactive : écran fermé sans clavier ni souris pendant ce temps.
+	// dureeInactive: screen closed without keyboard or mouse for this long.
 	dureeInactive = 30 * time.Minute
-	// dureeMax : durée d'un écran, quoi qu'il arrive.
+	// dureeMax: duration of a screen, whatever happens.
 	dureeMax = 8 * time.Hour
-	// codeFin : code de fermeture du websocket dont la raison (traduite)
-	// est à montrer telle quelle.
+	// codeFin: websocket close code whose (translated) reason is to be shown
+	// as is.
 	codeFin websocket.StatusCode = 4000
-	// tailleMessageMax borne un message du navigateur (RFB client : clavier,
-	// souris, demandes d'image).
+	// tailleMessageMax bounds a message from the browser (RFB client:
+	// keyboard, mouse, image requests).
 	tailleMessageMax = 64 << 10
 )
 
-// raisons traduit les refus de l'agent en clés i18n.
+// raisons translates the agent's refusals into i18n keys.
 var raisons = map[string]string{
 	"navigateur absent":            "web.end.no_browser",
 	"écran virtuel absent":         "web.end.no_browser",
@@ -52,14 +52,14 @@ var raisons = map[string]string{
 	"type de flux non servi":       "web.end.agent_outdated",
 }
 
-// servir sert GET /ws/web?device=<id>&url=<adresse>[&w=<px>&h=<px>] : le
-// flux RFB de l'écran d'un navigateur du boîtier ouvert sur l'adresse,
-// en messages binaires dans les deux sens. La session doit être
-// revalidée (auth.ExigerElevation, jeton en sous-protocole) ; le compte
-// doit voir le site du boîtier et avoir le droit web.ouvrir ; sans
-// web.libre, l'hôte doit être une adresse déclarée du boîtier. Une fin anormale ferme le websocket avec
-// le code 4000 et sa raison traduite. Chaque ouverture est écrite au
-// journal (journal.web_opened, hôte visé) et publie terminal.ouvert.
+// servir serves GET /ws/web?device=<id>&url=<adresse>[&w=<px>&h=<px>]:
+// the RFB stream of the screen of a browser on the box opened on the
+// address, as binary messages in both directions. The session must be
+// revalidated (auth.ExigerElevation, token as subprotocol); the account
+// must see the box's site and have the web.ouvrir right; without
+// web.libre, the host must be a declared address of the box. An abnormal end closes the websocket with
+// code 4000 and its translated reason. Each opening is written to the log
+// (journal.web_opened, targeted host) and publishes terminal.ouvert.
 func (e *ecrans) servir() http.HandlerFunc {
 	return auth.ExigerElevation(e.d, func(w http.ResponseWriter, r *http.Request) {
 		ctx := r.Context()
@@ -141,7 +141,7 @@ func (e *ecrans) servir() http.HandlerFunc {
 		var dernier atomic.Int64
 		dernier.Store(time.Now().UnixNano())
 
-		// Boîtier → navigateur.
+		// Box → browser.
 		go func() {
 			buf := make([]byte, 32<<10)
 			for {
@@ -165,7 +165,7 @@ func (e *ecrans) servir() http.HandlerFunc {
 				}
 			}
 		}()
-		// Veille : ping, inactivité, durée maximale.
+		// Watch: ping, inactivity, maximum duration.
 		go func() {
 			t := time.NewTicker(intervallePing)
 			defer t.Stop()
@@ -191,7 +191,7 @@ func (e *ecrans) servir() http.HandlerFunc {
 				}
 			}
 		}()
-		// Navigateur → boîtier.
+		// Browser → box.
 		for {
 			typ, b, err := ws.Read(ctx)
 			if err != nil {
@@ -212,11 +212,12 @@ func (e *ecrans) servir() http.HandlerFunc {
 	})
 }
 
-// activite dit si un message RFB du navigateur porte une frappe ou un
-// geste de souris (types 4 et 5), et non une simple demande d'image.
+// activite says whether an RFB message from the browser carries a
+// keystroke or a mouse gesture (types 4 and 5), and not a mere image
+// request.
 func activite(b []byte) bool { return len(b) > 0 && (b[0] == 4 || b[0] == 5) }
 
-// cleRefus rend la clé i18n d'un refus d'ouverture.
+// cleRefus returns the i18n key of an opening refusal.
 func cleRefus(err error) string {
 	s := err.Error()
 	for raison, cle := range raisons {
@@ -227,8 +228,8 @@ func cleRefus(err error) string {
 	return "web.end.unavailable"
 }
 
-// finir ferme le websocket avec le code 4000 et la raison, coupée à ce
-// qu'une trame de fermeture porte (123 octets).
+// finir closes the websocket with code 4000 and the reason, cut to what a
+// close frame carries (123 bytes).
 func finir(ws *websocket.Conn, raison string) {
 	for len(raison) > 120 {
 		_, n := utf8.DecodeLastRuneInString(raison)

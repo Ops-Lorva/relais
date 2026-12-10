@@ -15,19 +15,19 @@ import (
 	"github.com/Ops-Lorva/relais/internal/ui"
 )
 
-// vuePage est la donnée du gabarit web.
+// vuePage is the data of the web template.
 type vuePage struct {
 	Tete fiche.TeteBoitier
-	// Pret : le boîtier est en ligne et son agent sert l'écran web ; sinon
-	// HorsLigne ou AgentAncien dit pourquoi.
+	// Pret: the box is online and its agent serves the web screen; otherwise
+	// HorsLigne or AgentAncien says why.
 	Pret, HorsLigne, AgentAncien bool
-	// Adresse : saisie reprise de ?url=, ouverte dès l'arrivée.
+	// Adresse: input taken from ?url=, opened on arrival.
 	Adresse string
-	// Propositions : passerelle du boîtier et adresses déclarées.
+	// Propositions: the box's gateway and declared addresses.
 	Propositions []string
 }
 
-// page sert GET /devices/{id}/web[?url=<adresse>].
+// page serves GET /devices/{id}/web[?url=<adresse>].
 func (e *ecrans) page(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	u := app.UtilisateurDe(ctx)

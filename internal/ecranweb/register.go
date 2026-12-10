@@ -1,7 +1,7 @@
-// Package ecranweb : onglet Web d'un boîtier. La page d'un équipement du
-// site s'ouvre dans un navigateur du boîtier, dont l'écran est affiché
-// ici (RFB) : rien de l'équipement n'est chargé par le navigateur du
-// technicien, et le boîtier ne garde ni profil ni mot de passe.
+// Package ecranweb: a box's Web tab. A site device's page opens in a
+// browser on the box, whose screen is displayed here (RFB): nothing of the
+// device is loaded by the technician's browser, and the box keeps neither
+// profile nor password.
 package ecranweb
 
 import (
@@ -15,8 +15,8 @@ import (
 	"github.com/Ops-Lorva/relais/internal/ui"
 )
 
-// Register monte les routes du paquet et enregistre ses écrans auprès
-// d'acces, qui ferme ceux d'un utilisateur qui perd l'accès à un boîtier.
+// Register mounts the package's routes and registers its screens with
+// acces, which closes those of a user who loses access to a box.
 func Register(mux *http.ServeMux, d *app.Deps) {
 	e := &ecrans{d: d, ouverts: map[*ecran]struct{}{}}
 	acces.Enregistrer(e)
@@ -34,14 +34,14 @@ func init() { i18n.Enregistrer(catalogues, "i18n") }
 
 var gabarits = ui.Analyser(gabaritsFS, "gabarits/*.html")
 
-// ecrans tient les écrans ouverts.
+// ecrans holds the open screens.
 type ecrans struct {
 	d       *app.Deps
 	mu      sync.Mutex
 	ouverts map[*ecran]struct{}
 }
 
-// ecran est un écran ouvert par un utilisateur sur un boîtier.
+// ecran is a screen opened by a user on a box.
 type ecran struct {
 	utilisateurID, boitierID int64
 	fermer                   func(cle string)
@@ -61,8 +61,8 @@ func (e *ecrans) retirer(x *ecran) {
 	e.mu.Unlock()
 }
 
-// FermerUtilisateur ferme les écrans de l'utilisateur sur les boîtiers
-// que garder refuse (acces.Fermeur) et rend leur nombre.
+// FermerUtilisateur closes the user's screens on the boxes that garder
+// refuses (acces.Fermeur) and returns their number.
 func (e *ecrans) FermerUtilisateur(utilisateurID int64, garder func(boitierID int64) bool) int {
 	e.mu.Lock()
 	var l []*ecran
