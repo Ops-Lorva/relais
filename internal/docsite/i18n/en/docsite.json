@@ -232,5 +232,6 @@
   "sitedoc.topology.via": "via {0}",
   "sitedoc.survey.forget": "Forget",
   "sitedoc.survey.forget_checked": "Forget checked",
-  "journal.site_address_forgotten": "Forgot address"
+  "journal.site_address_forgotten": "Forgot address",
+  "sitedoc.field.tagged": "Tagged"
 }

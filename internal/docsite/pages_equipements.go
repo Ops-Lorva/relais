@@ -731,7 +731,13 @@ func portsEnregistrer(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 			continue
 		}
 		reseau, _ := strconv.ParseInt(r.PostFormValue("r_"+n), 10, 64)
-		p := Port{Numero: k + 1, Libelle: r.PostFormValue("l_" + n), ReseauID: reseau, Connecteur: r.PostFormValue("c_" + n), Mode: r.PostFormValue("m_" + n),
+		var tagues []int64
+		for _, x := range r.PostForm["t_"+n] {
+			if id, err := strconv.ParseInt(x, 10, 64); err == nil {
+				tagues = append(tagues, id)
+			}
+		}
+		p := Port{Numero: k + 1, Libelle: r.PostFormValue("l_" + n), ReseauID: reseau, Tagues: tagues, Connecteur: r.PostFormValue("c_" + n), Mode: r.PostFormValue("m_" + n),
 			Support: r.PostFormValue("s_" + n), Adresse: r.PostFormValue("ad_" + n), Avant: lireLien(r, "a", n, cibles), Arriere: lireLien(r, "b", n, cibles)}
 		if principale == "p"+n {
 			x.Principale = p.Adresse

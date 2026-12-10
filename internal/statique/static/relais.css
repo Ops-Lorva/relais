@@ -1026,5 +1026,14 @@ a.noeud:hover .nom{color:var(--cable)}
 .noeud.t-routeur{--teinte:var(--warn)}
 .noeud.t-switch{--teinte:var(--cable)}
 .noeud.t-borne{--teinte:var(--ok)}
+/* Réseau d'un port : le natif, puis les tagués dans un menu à cocher. */
+.res2{display:flex;flex-wrap:wrap;align-items:center;gap:4px;min-width:0}
+details.tagues[open]{flex:1 1 100%}
+.res2>select{flex:1 1 auto;min-width:0}
+details.tagues>summary{display:flex;gap:5px;align-items:center;min-width:26px;max-width:120px;height:26px;padding:0 6px;border:1px solid var(--line);border-radius:var(--r1);color:var(--muted);cursor:pointer;overflow:hidden;white-space:nowrap;justify-content:center}
+details.tagues>summary .mono{color:var(--ink);font-size:11.5px}
+details.tagues>.card{position:static;display:grid;gap:4px;width:auto;margin-top:4px;padding:6px 8px;background:var(--paper);border:1px solid var(--line);border-radius:var(--r1);box-shadow:none}
+details.tagues[open]>summary{width:max-content}
+details.tagues>.card label{display:flex;gap:6px;align-items:center;white-space:nowrap}
 .topo-seuls{margin-top:var(--gap)}
 .topo-seuls>.corps{display:flex;flex-wrap:wrap;gap:10px}

@@ -147,12 +147,37 @@ type Lien struct {
 // Vide dit que rien n'est branché.
 func (l Lien) Vide() bool { return l.ID == 0 && l.Texte == "" }
 
+// Tague dit que le réseau id est tagué sur le port.
+func (p Port) Tague(id int64) bool { return slices.Contains(p.Tagues, id) }
+
+// lireTagues lit la colonne reseaux_tagues.
+func lireTagues(s string) []int64 {
+	var l []int64
+	for _, x := range strings.Split(s, ",") {
+		if id, err := strconv.ParseInt(x, 10, 64); err == nil && id > 0 && !slices.Contains(l, id) {
+			l = append(l, id)
+		}
+	}
+	return l
+}
+
+// ecrireTagues rend la colonne reseaux_tagues.
+func ecrireTagues(l []int64) string {
+	t := make([]string, len(l))
+	for k, id := range l {
+		t[k] = strconv.FormatInt(id, 10)
+	}
+	return strings.Join(t, ",")
+}
+
 // Port est un port d'un équipement, avec ce qui est branché à l'avant et,
 // pour un panneau de brassage, à l'arrière.
 type Port struct {
 	Numero   int
 	Libelle  string
 	ReseauID int64
+	// Tagues : les réseaux tagués du port, en plus de ReseauID (natif).
+	Tagues []int64
 	// Connecteur et Mode : hors panneau, "" si non renseigné ; Support :
 	// panneau, "" ou l'un des Supports.
 	Connecteur, Mode, Support string
@@ -530,7 +555,7 @@ func PortsDe(ctx context.Context, d *app.Deps, e Equipement) ([]Port, error) {
 	for k := range l {
 		l[k].Numero = k + 1
 	}
-	rows, err := d.DB.QueryContext(ctx, `SELECT p.numero, p.face, p.libelle, p.connecteur, p.mode, p.support, p.adresse, IFNULL(p.reseau_id, 0), IFNULL(v.id, 0), IFNULL(p.vers_port, 0), IFNULL(p.vers_face, ''), IFNULL(v.nom, ''), p.vers_texte
+	rows, err := d.DB.QueryContext(ctx, `SELECT p.numero, p.face, p.libelle, p.connecteur, p.mode, p.support, p.adresse, IFNULL(p.reseau_id, 0), p.reseaux_tagues, IFNULL(v.id, 0), IFNULL(p.vers_port, 0), IFNULL(p.vers_face, ''), IFNULL(v.nom, ''), p.vers_texte
 		FROM site_ports p
 		LEFT JOIN site_equipements v ON v.id = p.vers_equipement_id AND v.retire_le IS NULL
 		WHERE p.equipement_id = ? AND p.numero <= ?`, e.ID, e.Ports)
@@ -540,10 +565,10 @@ func PortsDe(ctx context.Context, d *app.Deps, e Equipement) ([]Port, error) {
 	defer rows.Close()
 	for rows.Next() {
 		var n int
-		var face, libelle, connecteur, mode, support, adresse string
+		var face, libelle, connecteur, mode, support, adresse, tagues string
 		var reseau int64
 		var x Lien
-		if err := rows.Scan(&n, &face, &libelle, &connecteur, &mode, &support, &adresse, &reseau, &x.ID, &x.Port, &x.Face, &x.Nom, &x.Texte); err != nil {
+		if err := rows.Scan(&n, &face, &libelle, &connecteur, &mode, &support, &adresse, &reseau, &tagues, &x.ID, &x.Port, &x.Face, &x.Nom, &x.Texte); err != nil {
 			return nil, err
 		}
 		if x.ID == 0 {
@@ -553,6 +578,7 @@ func PortsDe(ctx context.Context, d *app.Deps, e Equipement) ([]Port, error) {
 		*p.lien(face) = x
 		if face == FaceAvant {
 			p.Libelle, p.ReseauID, p.Connecteur, p.Mode, p.Support, p.Adresse = libelle, reseau, connecteur, mode, support, adresse
+			p.Tagues = lireTagues(tagues)
 		}
 	}
 	return l, rows.Err()
@@ -635,6 +661,18 @@ func ecrirePorts(ctx context.Context, d *app.Deps, u *app.Utilisateur, s site, e
 		if p.ReseauID != 0 && !slices.ContainsFunc(reseaux, func(r Reseau) bool { return r.ID == p.ReseauID }) {
 			return ErrSaisie{"sitedoc.error.network"}
 		}
+		// Tagués : des réseaux du site, sans le natif ni doublon ; aucun
+		// sur un panneau.
+		tagues := p.Tagues
+		p.Tagues = nil
+		for _, id := range tagues {
+			if !slices.ContainsFunc(reseaux, func(r Reseau) bool { return r.ID == id }) {
+				return ErrSaisie{"sitedoc.error.network"}
+			}
+			if !panneau && id != p.ReseauID && !slices.Contains(p.Tagues, id) {
+				p.Tagues = append(p.Tagues, id)
+			}
+		}
 		for _, face := range Faces(e.Type) {
 			l := p.lien(face)
 			l.Texte = strings.TrimSpace(l.Texte)
@@ -682,9 +720,9 @@ func ecrirePorts(ctx context.Context, d *app.Deps, u *app.Utilisateur, s site, e
 			WHERE equipement_id = ? AND numero = ? AND face = ?`, eq, n, face)
 		return err
 	}
-	const poser = `INSERT INTO site_ports (equipement_id, numero, face, libelle, reseau_id, vers_texte, connecteur, mode, adresse, support) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+	const poser = `INSERT INTO site_ports (equipement_id, numero, face, libelle, reseau_id, vers_texte, connecteur, mode, adresse, support, reseaux_tagues) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT (equipement_id, numero, face) DO UPDATE SET libelle = excluded.libelle, reseau_id = excluded.reseau_id, vers_texte = excluded.vers_texte,
-		connecteur = excluded.connecteur, mode = excluded.mode, adresse = excluded.adresse, support = excluded.support`
+		connecteur = excluded.connecteur, mode = excluded.mode, adresse = excluded.adresse, support = excluded.support, reseaux_tagues = excluded.reseaux_tagues`
 	const relier = `INSERT INTO site_ports (equipement_id, numero, face, vers_equipement_id, vers_port, vers_face) VALUES (?, ?, ?, ?, ?, ?)
 		ON CONFLICT (equipement_id, numero, face) DO UPDATE SET vers_equipement_id = excluded.vers_equipement_id,
 		vers_port = excluded.vers_port, vers_face = excluded.vers_face, vers_texte = ''`
@@ -694,14 +732,14 @@ func ecrirePorts(ctx context.Context, d *app.Deps, u *app.Utilisateur, s site, e
 			if err := libere(e.ID, p.Numero, face); err != nil {
 				return err
 			}
-			libelle, reseau, connecteur, mode, adresse, support := "", any(nil), "", "", "", ""
+			libelle, reseau, connecteur, mode, adresse, support, tagues := "", any(nil), "", "", "", "", ""
 			if face == FaceAvant {
-				libelle, connecteur, mode, adresse, support = strings.TrimSpace(p.Libelle), p.Connecteur, p.Mode, p.Adresse, p.Support
+				libelle, connecteur, mode, adresse, support, tagues = strings.TrimSpace(p.Libelle), p.Connecteur, p.Mode, p.Adresse, p.Support, ecrireTagues(p.Tagues)
 				if p.ReseauID != 0 {
 					reseau = p.ReseauID
 				}
 			}
-			if _, err := tx.ExecContext(ctx, poser, e.ID, p.Numero, face, libelle, reseau, l.Texte, connecteur, mode, adresse, support); err != nil {
+			if _, err := tx.ExecContext(ctx, poser, e.ID, p.Numero, face, libelle, reseau, l.Texte, connecteur, mode, adresse, support, tagues); err != nil {
 				return err
 			}
 			if l.ID == 0 {
@@ -723,7 +761,7 @@ func ecrirePorts(ctx context.Context, d *app.Deps, u *app.Utilisateur, s site, e
 		return err
 	}
 	if len(ports) < e.Ports {
-		if _, err := tx.ExecContext(ctx, `UPDATE site_ports SET libelle = '', reseau_id = NULL, connecteur = '', mode = '', adresse = '', support = ''
+		if _, err := tx.ExecContext(ctx, `UPDATE site_ports SET libelle = '', reseau_id = NULL, connecteur = '', mode = '', adresse = '', support = '', reseaux_tagues = ''
 			WHERE equipement_id = ? AND numero > ?`, e.ID, len(ports)); err != nil {
 			return err
 		}

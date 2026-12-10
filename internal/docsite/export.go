@@ -298,7 +298,7 @@ func ecrireClasseur(w http.ResponseWriter, r *http.Request, d *app.Deps, s site,
 			for _, p := range ports {
 				// Le support seul (tout port de panneau en a un) ne fait pas
 				// une ligne.
-				if p.Libelle == "" && p.Connecteur == "" && p.Mode == "" && p.ReseauID == 0 && p.Adresse == "" && p.Avant.Vide() && p.Arriere.Vide() {
+				if p.Libelle == "" && p.Connecteur == "" && p.Mode == "" && p.ReseauID == 0 && len(p.Tagues) == 0 && p.Adresse == "" && p.Avant.Vide() && p.Arriere.Vide() {
 					continue
 				}
 				connecteur := strings.ToUpper(p.Connecteur)
@@ -309,10 +309,19 @@ func ecrireClasseur(w http.ResponseWriter, r *http.Request, d *app.Deps, s site,
 				if p.Mode != "" {
 					mode = t("sitedoc.mode." + p.Mode)
 				}
+				reseau := nomReseau[p.ReseauID]
+				for k, id := range p.Tagues {
+					if k == 0 {
+						reseau += " + "
+					} else {
+						reseau += ", "
+					}
+					reseau += nomReseau[id]
+				}
 				avant, portAvant := lienTexte(p.Avant, t)
 				arriere, portArriere := lienTexte(p.Arriere, t)
 				lignes = append(lignes, []classeur.Cellule{classeur.T(e.Nom), classeur.N(p.Numero), classeur.T(p.Libelle), classeur.T(connecteur), classeur.T(mode),
-					classeur.T(nomReseau[p.ReseauID]), classeur.T(avant), classeur.T(portAvant), classeur.T(arriere), classeur.T(portArriere)})
+					classeur.T(reseau), classeur.T(avant), classeur.T(portAvant), classeur.T(arriere), classeur.T(portArriere)})
 			}
 		}
 		if len(lignes) == 0 {
