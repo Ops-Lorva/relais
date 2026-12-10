@@ -11,8 +11,8 @@ import (
 	"github.com/Ops-Lorva/relais/internal/agentproto"
 )
 
-// Historique local, dans l'état de l'agent : les dernières exécutions,
-// sans secret (paramètres sans secret, lignes masquées).
+// Local history, in the agent's state: the last executions, without
+// secrets (parameters without secrets, masked lines).
 const (
 	fichierHistorique = "scripts-historique.json"
 	maxHistorique     = 50
@@ -22,7 +22,7 @@ const (
 type historique struct {
 	chemin string
 	mu     sync.Mutex
-	l      []agentproto.ExecutionLocale // de la plus ancienne à la plus récente
+	l      []agentproto.ExecutionLocale // from the oldest to the most recent
 }
 
 func chargerHistorique(dossier string) (*historique, error) {
@@ -40,7 +40,7 @@ func chargerHistorique(dossier string) (*historique, error) {
 	return h, nil
 }
 
-// ajouter garde e, et seulement les maxHistorique dernières.
+// ajouter keeps e, and only the last maxHistorique.
 func (h *historique) ajouter(e agentproto.ExecutionLocale) error {
 	if len(e.Lignes) > lignesHistorique {
 		e.Lignes = e.Lignes[len(e.Lignes)-lignesHistorique:]
@@ -58,7 +58,7 @@ func (h *historique) ajouter(e agentproto.ExecutionLocale) error {
 	return agentclient.EcrireFichier(h.chemin, b)
 }
 
-// liste rend l'historique, de la plus récente à la plus ancienne.
+// liste returns the history, from the most recent to the oldest.
 func (h *historique) liste() []agentproto.ExecutionLocale {
 	h.mu.Lock()
 	defer h.mu.Unlock()

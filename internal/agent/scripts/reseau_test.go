@@ -9,9 +9,9 @@ import (
 	"github.com/Ops-Lorva/relais/internal/agentproto"
 )
 
-// TestConfinementReseau (red team J5, faible) : sans cgroup v2 ou avec un
-// noyau antérieur à 5.7, RestrictNetworkInterfaces est ignoré par
-// systemd ; l'agent le dit au lieu de se taire.
+// TestConfinementReseau (red team J5, low): without cgroup v2 or with a
+// kernel older than 5.7, RestrictNetworkInterfaces is ignored by systemd;
+// the agent says so instead of keeping quiet.
 func TestConfinementReseau(t *testing.T) {
 	d := t.TempDir()
 	v2 := filepath.Join(d, "cgroup.controllers")
@@ -38,8 +38,9 @@ func TestConfinementReseau(t *testing.T) {
 	}
 }
 
-// TestConfinementReseauSignale : à chaque connexion, un confinement non
-// tenu part au hub (erreur, ref scripts.reseau) ; tenu, rien.
+// TestConfinementReseauSignale: at each connection, a confinement not
+// enforced is reported to the hub (erreur, ref scripts.reseau); enforced,
+// nothing.
 func TestConfinementReseauSignale(t *testing.T) {
 	for _, version := range []string{"4.19.0", "6.12.63"} {
 		b := nouveauBanc(t)

@@ -17,19 +17,19 @@ import (
 	"github.com/Ops-Lorva/relais/internal/signature"
 )
 
-// fichierConfiance porte les clés de publication de confiance (décision
-// 3), dans l'état de l'agent ; relu par « relais-agent maj appliquer ».
+// fichierConfiance carries the trusted publishing keys (decision 3), in
+// the agent's state; reread by "relais-agent maj appliquer".
 const fichierConfiance = "confiance.json"
 
-// cleConfiance est une clé de publication de confiance.
+// cleConfiance is a trusted publishing key.
 type cleConfiance struct {
 	ID       string `json:"id"`
 	Publique string `json:"publique"`
 	Acceptee int64  `json:"acceptee"`
-	// Par : "premiere", "rotation:<id>" ou "technicien:<identifiant>".
+	// Par: "premiere", "rotation:<id>" or "technicien:<identifiant>".
 	Par string `json:"par"`
-	// Signature de rotation (charge relais-cle-v1, par la clé de Par) :
-	// la preuve que relit l'aide root (racine.go).
+	// Rotation signature (payload relais-cle-v1, by Par's key): the proof the
+	// root helper rereads (racine.go).
 	Signature string `json:"signature,omitempty"`
 }
 
@@ -38,8 +38,8 @@ type fichierCles struct {
 	Attente []Cle          `json:"attente,omitempty"`
 }
 
-// confiance tient confiance.json : clés de confiance, clés annoncées et
-// refusées en attente d'un technicien.
+// confiance holds confiance.json: trusted keys, announced and refused
+// keys waiting for a technician.
 type confiance struct {
 	chemin string
 	mu     sync.Mutex
@@ -69,8 +69,8 @@ func (c *confiance) enregistrer() error {
 	return agentclient.EcrireFichier(c.chemin, append(b, '\n'))
 }
 
-// Empreinte rend l'empreinte affichée d'une clé publique (base64) :
-// « SHA256: » et le SHA-256 de la clé brute en base64 sans remplissage.
+// Empreinte returns the displayed fingerprint of a public key (base64):
+// "SHA256:" and the SHA-256 of the raw key in base64 without padding.
 func Empreinte(publique string) string {
 	p, err := base64.StdEncoding.DecodeString(publique)
 	if err != nil {
@@ -80,7 +80,7 @@ func Empreinte(publique string) string {
 	return "SHA256:" + base64.RawStdEncoding.EncodeToString(h[:])
 }
 
-// idDe rend l'id d'une clé publique (base64), "" si elle est mal formée.
+// idDe returns the id of a public key (base64), "" if it is malformed.
 func idDe(publique string) string {
 	p, err := base64.StdEncoding.DecodeString(publique)
 	if err != nil || len(p) != 32 {
@@ -106,8 +106,8 @@ func (c *confiance) etat(refusee string) agentproto.ConfianceEtat {
 	return e
 }
 
-// recevoir traite cle_publication : clé connue, première clé, rotation
-// signée par une clé de confiance ; sinon refus et mise en attente.
+// recevoir handles cle_publication: known key, first key, rotation signed
+// by a trusted key; otherwise refusal and put on hold.
 func (c *confiance) recevoir(cp agentproto.ClePublication, maintenant time.Time) agentproto.ConfianceEtat {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -142,7 +142,7 @@ func (c *confiance) recevoir(cp agentproto.ClePublication, maintenant time.Time)
 	return c.etat("")
 }
 
-// ajouter rend k de confiance et la retire de l'attente.
+// ajouter makes k trusted and removes it from the pending ones.
 func (c *confiance) ajouter(k cleConfiance) {
 	c.f.Cles = append(c.f.Cles, k)
 	reste := c.f.Attente[:0]
@@ -154,8 +154,8 @@ func (c *confiance) ajouter(k cleConfiance) {
 	c.f.Attente = reste
 }
 
-// accepter rend de confiance la clé en attente d'empreinte (ou d'id)
-// donnée, acceptée par un technicien sur le boîtier.
+// accepter makes trusted the pending key with the given fingerprint (or
+// id), accepted by a technician on the box.
 func (c *confiance) accepter(identifiant, empreinte string) error {
 	empreinte = strings.TrimSpace(empreinte)
 	c.mu.Lock()
@@ -181,7 +181,7 @@ func (c *confiance) cles() []string {
 	return c.etat("").Cles
 }
 
-// verifier dit si sig signe charge avec la clé de confiance cleID.
+// verifier says whether sig signs charge with trusted key cleID.
 func (c *confiance) verifier(cleID string, charge []byte, sig string) bool {
 	c.mu.Lock()
 	k, ok := c.trouver(cleID)
@@ -189,9 +189,9 @@ func (c *confiance) verifier(cleID string, charge []byte, sig string) bool {
 	return ok && signature.Verifier(k.Publique, charge, sig)
 }
 
-// VerifierSignature vérifie sig sur charge avec la clé cleID, relue dans
-// confiance.json du dossier d'état : pour « relais-agent maj appliquer »
-// (root), qui ne fait pas confiance à l'agent. ErrSignature sinon.
+// VerifierSignature checks sig on charge with key cleID, reread from
+// confiance.json in the state folder: for "relais-agent maj appliquer"
+// (root), which does not trust the agent. ErrSignature otherwise.
 func VerifierSignature(dossier, cleID string, charge []byte, sig string) error {
 	c, err := chargerConfiance(dossier)
 	if err != nil {

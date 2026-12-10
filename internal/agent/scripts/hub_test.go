@@ -14,8 +14,8 @@ import (
 	"github.com/Ops-Lorva/relais/internal/agentproto"
 )
 
-// hubFaux sert GET /agent/v1/scripts/{slug}/{version} pour le jeton
-// « jeton-agent ».
+// hubFaux serves GET /agent/v1/scripts/{slug}/{version} for token
+// "jeton-agent".
 func hubFaux(t *testing.T, archives map[string][]byte) string {
 	t.Helper()
 	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -34,7 +34,7 @@ func hubFaux(t *testing.T, archives map[string][]byte) string {
 	return strings.Replace(s.URL, "http", "ws", 1) + "/agent/v1"
 }
 
-// messages garde ce que le moteur envoie au hub par Brancher.
+// messages keeps what the engine sends to the hub through Brancher.
 type messages struct {
 	mu sync.Mutex
 	l  []agentproto.Message
@@ -57,9 +57,9 @@ func (m *messages) types() []string {
 	return r
 }
 
-// TestListeDuHub : les versions absentes sont téléchargées, vérifiées et
-// rendues visibles ; une archive altérée ou introuvable est refusée et
-// reste invisible ; scripts.ok le dit.
+// TestListeDuHub: the missing versions are downloaded, verified and made
+// visible; an altered or missing archive is refused and stays invisible;
+// scripts.ok says so.
 func TestListeDuHub(t *testing.T) {
 	b := nouveauBanc(t)
 	bon := archiveDe(t, "etapes", "")
@@ -75,9 +75,9 @@ func TestListeDuHub(t *testing.T) {
 		}
 	}
 	liste := agentproto.Scripts{Version: 9, Liste: []agentproto.ScriptPublie{
-		publie(b.k, "etapes", "1.0.0", bon, "client"),  // déjà là
-		publie(b.k, "diag", "2.0.0", diag, "client"),   // à télécharger
-		publie(b.k, "etapes", "1.1.0", bon, "client"),  // le hub sert une archive altérée
+		publie(b.k, "etapes", "1.0.0", bon, "client"),  // already there
+		publie(b.k, "diag", "2.0.0", diag, "client"),   // to download
+		publie(b.k, "etapes", "1.1.0", bon, "client"),  // the hub serves an altered archive
 		publie(b.k, "absent", "1.0.0", diag, "client"), // 404
 	}}
 	ok := b.m.recevoirListe(context.Background(), liste)
@@ -93,10 +93,10 @@ func TestListeDuHub(t *testing.T) {
 	}
 }
 
-// TestLancementDuHub : execution.lancer d'un script signé non publié sur
-// ce boîtier le télécharge à la demande, puis remonte étapes, sortie
-// regroupée et fin ; un lancement impossible finit en -3 ; un message
-// répété ne relance rien.
+// TestLancementDuHub: execution.lancer of a signed script not published
+// on this box downloads it on demand, then reports steps, grouped output
+// and end; an impossible start ends with -3; a repeated message starts
+// nothing again.
 func TestLancementDuHub(t *testing.T) {
 	b := nouveauBanc(t)
 	diag := archive(t, map[string]string{"relais.yaml": "nom: Diag\npublic: technicien\nexecutable: run.sh\netapes: [Un]\n",
@@ -131,12 +131,12 @@ func TestLancementDuHub(t *testing.T) {
 		t.Fatal("script téléchargé à la demande rendu visible")
 	}
 
-	// Répété : rien de plus.
+	// Repeated: nothing more.
 	b.m.lancerDuHub(l, hub.envoyer)
 	if len(hub.types()) != len(types) {
 		t.Fatalf("message répété : %v", hub.types())
 	}
-	// Signature fausse : -3, rien de lancé.
+	// Wrong signature: -3, nothing started.
 	l.ID = "x-10"
 	l.Script.Signature = publie(nouvelleCle(t), "diag", "2.0.0", diag, "technicien").Signature
 	l.Script.Version = "2.0.1"
@@ -148,10 +148,10 @@ func TestLancementDuHub(t *testing.T) {
 	}
 }
 
-// TestOrigineDuHub : l'historique local garde l'origine reçue du hub si
-// elle est connue (client : opération préparée ; hub), « hub » sinon ; une
-// exécution client reste une exécution du hub (script téléchargé à la
-// demande, pas d'execution.locale).
+// TestOrigineDuHub: the local history keeps the origin received from the
+// hub if it is known (client: prepared operation; hub), "hub" otherwise;
+// a client execution stays a hub execution (script downloaded on demand,
+// no execution.locale).
 func TestOrigineDuHub(t *testing.T) {
 	b := nouveauBanc(t)
 	diag := archive(t, map[string]string{"relais.yaml": "nom: Diag\npublic: client\nexecutable: run.sh\n", "run.sh": "#!/bin/sh\necho un\n"})
@@ -183,13 +183,13 @@ func TestOrigineDuHub(t *testing.T) {
 	}
 }
 
-// TestClePublicationDuHub : cle_publication répond confiance.etat ;
-// Lister répond liste.
+// TestClePublicationDuHub: cle_publication answers confiance.etat; Lister
+// answers liste.
 func TestClePublicationEtListe(t *testing.T) {
 	b := nouveauBanc(t)
 	c := &agentclient.Client{Jeton: "jeton-agent"}
 	Brancher(c, b.m, func() string { return "" })
-	// Sans connexion, l'envoi échoue sans bloquer le gestionnaire.
+	// Without a connection, the send fails without blocking the handler.
 	autre := nouvelleCle(t)
 	msg, _ := agentproto.Nouveau(agentproto.TClePublication, autre.annonce(nil))
 	if err := c.Gestionnaires[agentproto.TClePublication](msg); err != nil {

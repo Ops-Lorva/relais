@@ -27,14 +27,14 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-// Magasin, dans l'état de l'agent :
+// Store, in the agent's state:
 //
-//	scripts/<slug>/<version>/script.zip, script.json   signés, vérifiés
-//	scripts/publies.json                                liste reçue du hub (visible)
-//	scripts-locaux/<slug>/<version>/script.zip, local.json   déposés sur le boîtier
+//	scripts/<slug>/<version>/script.zip, script.json   signed, verified
+//	scripts/publies.json                                list received from the hub (visible)
+//	scripts-locaux/<slug>/<version>/script.zip, local.json   dropped on the box
 //
-// L'archive est gardée telle quelle, revérifiée à chaque lancement et
-// extraite dans le dossier de l'exécution. Rien n'est jamais supprimé.
+// The archive is kept as is, verified again at each start and extracted
+// into the execution's folder. Nothing is ever deleted.
 const (
 	dossierMagasin = "scripts"
 	dossierLocaux  = "scripts-locaux"
@@ -42,7 +42,7 @@ const (
 	fichierArchive = "script.zip"
 )
 
-// Bornes d'une archive (celles de l'import du hub).
+// Bounds of an archive (those of the hub's import).
 const (
 	tailleMaxArchive       = 20 << 20
 	maxEntrees             = 1000
@@ -59,14 +59,14 @@ func nomSur(slug, version string) bool {
 	return motifSlug.MatchString(slug) && motifVersion.MatchString(version) && !strings.Contains(version, "..")
 }
 
-// entree est un script du magasin, prêt à lancer.
+// entree is a script of the store, ready to start.
 type entree struct {
 	Script Script
 	zip    []byte
-	racine string // dossier racine dans l'archive, "" à plat
+	racine string // root folder in the archive, "" when flat
 }
 
-// infoLocale décrit un dépôt local.
+// infoLocale describes a local drop.
 type infoLocale struct {
 	Identifiant string `json:"identifiant"`
 	Depose      int64  `json:"depose"`
@@ -82,8 +82,8 @@ func refusArchive(format string, a ...any) error {
 	return fmt.Errorf("%w : %s", ErrArchive, fmt.Sprintf(format, a...))
 }
 
-// lireArchive vérifie chaque entrée d'une archive (chemin, type, nombre,
-// taille décompressée) et rend son dossier racine et son manifeste.
+// lireArchive checks each entry of an archive (path, type, count,
+// uncompressed size) and returns its root folder and its manifest.
 func lireArchive(b []byte) (string, manifeste.Manifeste, error) {
 	var m manifeste.Manifeste
 	if len(b) > tailleMaxArchive {
@@ -145,8 +145,8 @@ func lireEntree(z *zip.Reader, nom string, limite int64) ([]byte, error) {
 	return nil, refusArchive("%s absent de l'archive", nom)
 }
 
-// dossierRacine rend le dossier unique qui contient tous les fichiers, ou
-// "" si des fichiers sont à la racine de l'archive.
+// dossierRacine returns the single folder that contains all the files,
+// or "" if files are at the root of the archive.
 func dossierRacine(z *zip.Reader) (string, error) {
 	racines := map[string]bool{}
 	for _, f := range z.File {
@@ -165,9 +165,9 @@ func dossierRacine(z *zip.Reader) (string, error) {
 	return "", nil
 }
 
-// extraire écrit le contenu de l'archive (racine ôtée) dans dest, créé
-// pour l'occasion : dossiers 0700, fichiers 0600, exécutable (et
-// fichiers marqués exécutables) 0700. Jamais à travers un lien.
+// extraire writes the content of the archive (root removed) into dest,
+// created for the occasion: folders 0700, files 0600, executable (and
+// files marked executable) 0700. Never through a link.
 func extraire(b []byte, racine, executable, dest string) error {
 	z, err := zip.NewReader(bytes.NewReader(b), int64(len(b)))
 	if err != nil {
@@ -234,8 +234,8 @@ func ecrireEntree(f *zip.File, cible string, mode os.FileMode, reste int64) (int
 	return n, err
 }
 
-// verifierPublie contrôle une archive signée : nom, taille, empreinte,
-// signature de la charge relais-script-v1 par une clé de confiance.
+// verifierPublie checks a signed archive: name, size, hash, signature of
+// the relais-script-v1 payload by a trusted key.
 func (g *magasin) verifierPublie(p agentproto.ScriptPublie, b []byte) error {
 	if !nomSur(p.Slug, p.Version) {
 		return fmt.Errorf("%w : nom %q %q", ErrSignature, p.Slug, p.Version)
@@ -250,8 +250,8 @@ func (g *magasin) verifierPublie(p agentproto.ScriptPublie, b []byte) error {
 	return nil
 }
 
-// ajouterPublie vérifie et garde une archive signée (sans la rendre
-// visible : fixerListe).
+// ajouterPublie verifies and keeps a signed archive (without making it
+// visible: fixerListe).
 func (g *magasin) ajouterPublie(p agentproto.ScriptPublie, b []byte) error {
 	if err := g.verifierPublie(p, b); err != nil {
 		return err
@@ -275,7 +275,7 @@ func (g *magasin) ajouterPublie(p agentproto.ScriptPublie, b []byte) error {
 	return agentclient.EcrireFichier(filepath.Join(d, "script.json"), j)
 }
 
-// present dit si une version signée est déjà gardée et toujours valide.
+// present says whether a signed version is already kept and still valid.
 func (g *magasin) present(p agentproto.ScriptPublie) bool {
 	e, err := g.publie(p.Slug, p.Version)
 	return err == nil && e.Script.Slug == p.Slug && g.description(p.Slug, p.Version).SHA256 == p.SHA256
@@ -289,7 +289,7 @@ func (g *magasin) description(slug, version string) agentproto.ScriptPublie {
 	return p
 }
 
-// publie relit et revérifie une archive signée gardée.
+// publie rereads and verifies again a kept signed archive.
 func (g *magasin) publie(slug, version string) (entree, error) {
 	if !nomSur(slug, version) {
 		return entree{}, ErrInconnu
@@ -320,7 +320,7 @@ func (g *magasin) publie(slug, version string) (entree, error) {
 	return entree{Script: Script{Slug: slug, Version: version, Nom: m.Nom, Public: public, Manifeste: m}, zip: b, racine: racine}, nil
 }
 
-// local relit un script déposé sur le boîtier.
+// local rereads a script dropped on the box.
 func (g *magasin) local(slug, version string) (entree, error) {
 	if !nomSur(slug, version) {
 		return entree{}, ErrInconnu
@@ -339,8 +339,8 @@ func (g *magasin) local(slug, version string) (entree, error) {
 	return entree{Script: Script{Slug: slug, Version: version, Nom: m.Nom, Public: "technicien", Local: true, Manifeste: m}, zip: b, racine: racine}, nil
 }
 
-// deposerLocal garde un script déposé par un technicien. Une version déjà
-// déposée est renommée <version>.remplace-<date>, jamais écrasée.
+// deposerLocal keeps a script dropped by a technician. A version already
+// dropped is renamed <version>.remplace-<date>, never overwritten.
 func (g *magasin) deposerLocal(identifiant string, r io.Reader) (Script, error) {
 	b, err := io.ReadAll(io.LimitReader(r, tailleMaxArchive+1))
 	if err != nil {
@@ -382,7 +382,7 @@ func (g *magasin) deposerLocal(identifiant string, r io.Reader) (Script, error) 
 	return Script{Slug: slug, Version: version, Nom: m.Nom, Public: "technicien", Local: true, Manifeste: m}, nil
 }
 
-// normaliser rend un slug : minuscules sans accent, chiffres, tirets.
+// normaliser returns a slug: lowercase without accents, digits, hyphens.
 func normaliser(s string) string {
 	s = strings.NewReplacer("à", "a", "â", "a", "ä", "a", "é", "e", "è", "e", "ê", "e", "ë", "e", "î", "i", "ï", "i",
 		"ô", "o", "ö", "o", "ù", "u", "û", "u", "ü", "u", "ç", "c").Replace(strings.ToLower(s))
@@ -400,8 +400,8 @@ func normaliser(s string) string {
 	return strings.TrimSuffix(b.String(), "-")
 }
 
-// fixerListe garde la liste reçue du hub : ses scripts (gardés et
-// vérifiés) sont les seuls signés visibles.
+// fixerListe keeps the list received from the hub: its scripts (kept and
+// verified) are the only signed ones visible.
 func (g *magasin) fixerListe(s agentproto.Scripts) error {
 	j, err := json.Marshal(s)
 	if err != nil {
@@ -425,13 +425,13 @@ func (g *magasin) liste() agentproto.Scripts {
 
 func (g *magasin) versionListe() int64 { return g.liste().Version }
 
-// visible dit si slug@version est dans la liste publiée.
+// visible says whether slug@version is in the published list.
 func (g *magasin) visible(slug, version string) bool {
 	return slices.ContainsFunc(g.liste().Liste, func(p agentproto.ScriptPublie) bool { return p.Slug == slug && p.Version == version })
 }
 
-// permisClient dit si un script se propose en mode client : publié
-// « client », signé, sans paramètre fichier, identifiant ni mot de passe.
+// permisClient says whether a script is offered in client mode: published
+// "client", signed, without a file, credential or password parameter.
 func permisClient(s Script) bool {
 	if s.Local || s.Public != "client" {
 		return false
@@ -444,8 +444,8 @@ func permisClient(s Script) bool {
 	return true
 }
 
-// lister rend les scripts visibles : publiés (liste du hub), puis locaux
-// pour un technicien.
+// lister returns the visible scripts: published (hub's list), then local
+// ones for a technician.
 func (g *magasin) lister(technicien bool) []Script {
 	var l []Script
 	for _, p := range g.liste().Liste {

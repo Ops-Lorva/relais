@@ -6,8 +6,8 @@ import (
 	"github.com/Ops-Lorva/relais/internal/agentproto"
 )
 
-// TestLireEtape : « @etape N ok|ko message », N dans les étapes du
-// manifeste ; une ligne mal formée est une ligne ordinaire.
+// TestLireEtape: "@etape N ok|ko message", N within the manifest's steps;
+// a malformed line is an ordinary line.
 func TestLireEtape(t *testing.T) {
 	for _, c := range []struct {
 		ligne string

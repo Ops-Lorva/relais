@@ -11,8 +11,8 @@ import (
 	"github.com/Ops-Lorva/relais/internal/signature"
 )
 
-// racineTest : état de l'agent (confiance.json, compte relais) et copie
-// root des clés, dans deux dossiers de test.
+// racineTest: the agent's state (confiance.json, relais account) and
+// root's copy of the keys, in two test folders.
 func racineTest(t *testing.T) (dossier, racine string) {
 	t.Helper()
 	r := t.TempDir()
@@ -23,14 +23,14 @@ func racineTest(t *testing.T) (dossier, racine string) {
 	return dossier, racine
 }
 
-// signeePar dit si la copie root vérifie une charge signée par k.
+// signeePar says whether root's copy verifies a payload signed by k.
 func signeePar(racine string, k cleTest) bool {
 	charge := []byte("relais-agent-v1\n0.5.1\narm64\n00\n")
 	return VerifierSignature(racine, k.id, charge, signature.Signer(k.priv, charge)) == nil
 }
 
-// ecrireConfianceBrute réécrit confiance.json comme le ferait un compte
-// relais compromis.
+// ecrireConfianceBrute rewrites confiance.json as a compromised relais
+// account would.
 func ecrireConfianceBrute(t *testing.T, dossier string, f fichierCles) {
 	t.Helper()
 	j, err := json.Marshal(f)
@@ -42,9 +42,9 @@ func ecrireConfianceBrute(t *testing.T, dossier string, f fichierCles) {
 	}
 }
 
-// TestRacinePremierPassage : copie root vide, les clés de confiance.json
-// sont prises (confiance au premier passage), dans un dossier et un
-// fichier lisibles de tous, écrits par le seul propriétaire.
+// TestRacinePremierPassage: empty root copy, the keys of confiance.json
+// are taken (trust on first pass), in a folder and a file readable by
+// all, written by the owner alone.
 func TestRacinePremierPassage(t *testing.T) {
 	dossier, racine := racineTest(t)
 	a := nouvelleCle(t)
@@ -69,10 +69,10 @@ func TestRacinePremierPassage(t *testing.T) {
 	}
 }
 
-// TestRacineIgnoreUneCleReecrite : la copie root tient la clé du hub ; un
-// compte relais qui réécrit confiance.json avec sa clé (« premiere », ou
-// rotation sans signature valide, ou acceptée par un « technicien ») n'y
-// entre pas.
+// TestRacineIgnoreUneCleReecrite: root's copy holds the hub's key; a
+// relais account that rewrites confiance.json with its key ("premiere",
+// or rotation without a valid signature, or accepted by a "technicien")
+// does not get in.
 func TestRacineIgnoreUneCleReecrite(t *testing.T) {
 	dossier, racine := racineTest(t)
 	a, x := nouvelleCle(t), nouvelleCle(t)
@@ -102,9 +102,9 @@ func TestRacineIgnoreUneCleReecrite(t *testing.T) {
 	}
 }
 
-// TestRacineRotation : une clé reçue avec une rotation signée par une clé
-// déjà dans la copie root y entre (charge relais-cle-v1), et ainsi de
-// suite le long d'une chaîne.
+// TestRacineRotation: a key received with a rotation signed by a key
+// already in root's copy gets in (relais-cle-v1 payload), and so on along
+// a chain.
 func TestRacineRotation(t *testing.T) {
 	dossier, racine := racineTest(t)
 	a, b, c := nouvelleCle(t), nouvelleCle(t), nouvelleCle(t)
@@ -123,9 +123,9 @@ func TestRacineRotation(t *testing.T) {
 	}
 }
 
-// TestRacineAccepterParRoot : une clé acceptée par un technicien côté
-// agent n'entre dans la copie root que par « sudo relais-agent maj
-// accepter <empreinte> », empreinte SHA256 complète.
+// TestRacineAccepterParRoot: a key accepted by a technician on the agent
+// side only gets into root's copy through "sudo relais-agent maj
+// accepter <empreinte>", full SHA256 fingerprint.
 func TestRacineAccepterParRoot(t *testing.T) {
 	dossier, racine := racineTest(t)
 	a, b := nouvelleCle(t), nouvelleCle(t)
@@ -158,8 +158,8 @@ func TestRacineAccepterParRoot(t *testing.T) {
 	}
 }
 
-// TestRacineDossierOuvert : un dossier racine inscriptible par d'autres,
-// ou un lien, est refusé.
+// TestRacineDossierOuvert: a root folder writable by others, or a link,
+// is refused.
 func TestRacineDossierOuvert(t *testing.T) {
 	dossier, racine := racineTest(t)
 	a := nouvelleCle(t)

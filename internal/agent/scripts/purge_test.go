@@ -7,8 +7,8 @@ import (
 	"time"
 )
 
-// banc de purge : un dossier des exécutions à l'utilisateur courant (root
-// sur le boîtier), et un dossier voisin qui ne doit jamais être touché.
+// purge bench: an executions folder owned by the current user (root on
+// the box), and a neighbouring folder that must never be touched.
 func bancPurge(t *testing.T) (dossier, dehors string) {
 	t.Helper()
 	racine := t.TempDir()
@@ -41,8 +41,8 @@ func existeChemin(chemin string) bool {
 	return err == nil
 }
 
-// dossierTravail crée le dossier de travail d'une exécution, avec ce qu'un
-// script y laisse : configuration lue, sous-dossier, liens vers dehors.
+// dossierTravail creates the work folder of an execution, with what a
+// script leaves in it: configuration read, subfolder, links to outside.
 func dossierTravail(t *testing.T, dossier, id, dehors string) string {
 	t.Helper()
 	d := filepath.Join(dossier, id)
@@ -56,8 +56,8 @@ func dossierTravail(t *testing.T, dossier, id, dehors string) string {
 	return d
 }
 
-// TestPurgerExecution : le dossier de travail d'une exécution finie part
-// en entier, sans suivre aucun lien, et rien d'autre.
+// TestPurgerExecution: the work folder of a finished execution goes
+// entirely, without following any link, and nothing else.
 func TestPurgerExecution(t *testing.T) {
 	dossier, dehors := bancPurge(t)
 	x1 := dossierTravail(t, dossier, "x-1", dehors)
@@ -71,17 +71,17 @@ func TestPurgerExecution(t *testing.T) {
 	if !existeChemin(filepath.Join(x2, "running.cfg")) || !existeChemin(filepath.Join(dehors, "garde")) {
 		t.Error("purge hors de x-1")
 	}
-	// Déjà partie (unité relancée, purge rejouée) : rien à faire.
+	// Already gone (unit restarted, purge replayed): nothing to do.
 	if err := PurgerExecution(dossier, "x-1"); err != nil {
 		t.Errorf("deuxième purge : %v", err)
 	}
-	// Identifiants qui sortiraient du dossier, ou qui n'en sont pas.
+	// Identifiers that would leave the folder, or that are not ones.
 	for _, id := range []string{"", ".", "..", "../dehors", "x-2/../..", "X-2", "-x"} {
 		if err := PurgerExecution(dossier, id); err == nil {
 			t.Errorf("%q accepté", id)
 		}
 	}
-	// Une entrée qui est un lien n'est pas un dossier d'exécution.
+	// An entry that is a link is not an execution folder.
 	if err := os.Symlink(dehors, filepath.Join(dossier, "x-3")); err != nil {
 		t.Fatal(err)
 	}
@@ -93,8 +93,8 @@ func TestPurgerExecution(t *testing.T) {
 	}
 }
 
-// TestPurgerDossierDouteux : un dossier des exécutions qui est un lien,
-// ou qui n'est pas à son propriétaire attendu (root), n'est pas purgé.
+// TestPurgerDossierDouteux: an executions folder that is a link, or that
+// does not belong to its expected owner (root), is not purged.
 func TestPurgerDossierDouteux(t *testing.T) {
 	dossier, dehors := bancPurge(t)
 	dossierTravail(t, dossier, "x-1", dehors)
@@ -121,10 +121,10 @@ func TestPurgerDossierDouteux(t *testing.T) {
 	}
 }
 
-// TestPurgerOrphelins : passé AgeMaxExecution, un dossier d'exécution
-// sans unité active (agent ou boîtier coupé en cours de route, exécution
-// d'avant la purge) part ; récent, ou d'une exécution encore active, il
-// reste, comme ce qui n'est pas un dossier d'exécution.
+// TestPurgerOrphelins: past AgeMaxExecution, an execution folder without
+// an active unit (agent or box cut midway, execution from before the
+// purge) goes; recent, or of an execution still active, it stays, as does
+// what is not an execution folder.
 func TestPurgerOrphelins(t *testing.T) {
 	dossier, dehors := bancPurge(t)
 	maintenant := time.Now()
@@ -132,8 +132,8 @@ func TestPurgerOrphelins(t *testing.T) {
 	for _, id := range []string{"x-vieux", "x-recent", "x-actif"} {
 		dossierTravail(t, dossier, id, dehors)
 	}
-	// Vidés à la fin de leur exécution (ExecStopPost) : retirés sans
-	// attendre, sauf exécution encore active.
+	// Emptied at the end of their execution (ExecStopPost): removed without
+	// waiting, unless the execution is still active.
 	for _, id := range []string{"x-vide", "x-vide-actif"} {
 		if err := os.Mkdir(filepath.Join(dossier, id), 0o700); err != nil {
 			t.Fatal(err)

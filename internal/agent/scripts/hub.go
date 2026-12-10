@@ -15,16 +15,16 @@ import (
 	"github.com/Ops-Lorva/relais/internal/agentproto"
 )
 
-// Regroupement des lignes envoyées au hub (comme outil.ligne).
+// Grouping of the lines sent to the hub (like outil.ligne).
 const (
 	periodeLignes = time.Second / 50
 	octetsMessage = 64 << 10
 )
 
-// Brancher ajoute à c.Gestionnaires (déjà posé, avant c.Executer) le
-// traitement de scripts, execution.lancer, execution.annuler,
-// cle_publication et lister ; url rend la base /agent/v1 pour les
-// téléchargements et dépôts.
+// Brancher adds to c.Gestionnaires (already set, before c.Executer) the
+// handling of scripts, execution.lancer, execution.annuler,
+// cle_publication and lister; url returns the /agent/v1 base for the
+// downloads and drops.
 func Brancher(c *agentclient.Client, m Moteur, url func() string) {
 	mo, ok := m.(*moteur)
 	if !ok {
@@ -40,8 +40,7 @@ func Brancher(c *agentclient.Client, m Moteur, url func() string) {
 	}
 	depots := mo.aide
 	mo.mu.Unlock()
-	// Fichiers déposés par les scripts (relais_deposer), et ceux gardés
-	// hors ligne.
+	// Files dropped by the scripts (relais_deposer), and those kept offline.
 	if depots != nil {
 		depots.Brancher(client, url, c.Jeton)
 	}
@@ -57,8 +56,8 @@ func Brancher(c *agentclient.Client, m Moteur, url func() string) {
 			log.Printf("scripts : %s : %v", typ, err)
 		}
 	}
-	// Tunnel ouvert aux scripts sur ce noyau : journalisé, et redit au hub
-	// à chaque connexion. Rien n'est bloqué.
+	// Tunnel open to the scripts on this kernel: logged, and told again to
+	// the hub at each connection. Nothing is blocked.
 	if raison := ConfinementReseau(); raison != "" {
 		log.Printf("scripts : attention, %s", raison)
 		avant := c.SurConnecte
@@ -121,8 +120,8 @@ func Brancher(c *agentclient.Client, m Moteur, url func() string) {
 	}
 }
 
-// telecharger rend l'archive d'un script publié :
-// GET <base>/scripts/{slug}/{version}, jeton d'agent.
+// telecharger returns the archive of a published script:
+// GET <base>/scripts/{slug}/{version}, agent token.
 func telecharger(ctx context.Context, client *http.Client, base, jeton string, p agentproto.ScriptPublie) ([]byte, error) {
 	if base == "" {
 		return nil, agentclient.ErrHorsLigne
@@ -154,9 +153,9 @@ func telecharger(ctx context.Context, client *http.Client, base, jeton string, p
 	return b, nil
 }
 
-// recevoirListe télécharge et vérifie les versions absentes de la liste
-// du hub, garde celles qui passent comme seules visibles, et rend
-// l'accusé (scripts.ok).
+// recevoirListe downloads and verifies the versions missing from the
+// hub's list, keeps those that pass as the only visible ones, and returns
+// the acknowledgement (scripts.ok).
 func (m *moteur) recevoirListe(ctx context.Context, s agentproto.Scripts) agentproto.ScriptsOK {
 	m.listeMu.Lock()
 	defer m.listeMu.Unlock()
@@ -188,16 +187,17 @@ func (m *moteur) recevoirListe(ctx context.Context, s agentproto.Scripts) agentp
 	return ok
 }
 
-// duHub dit si une exécution d'origine origine vient d'execution.lancer :
-// hub, ou client (opération préparée, lancée par le hub au bouton).
+// duHub says whether an execution of origin origine comes from
+// execution.lancer: hub, or client (prepared operation, started by the
+// hub at the button).
 func duHub(origine string) bool {
 	return origine == agentproto.OrigineHub || origine == agentproto.OrigineClient
 }
 
-// lancerDuHub lance une exécution demandée par le hub et lui en relaie
-// étapes, lignes (regroupées) et fin ; un lancement refusé finit en -3.
-// L'origine reçue est gardée si elle est d'un lancement par le hub
-// (duHub), « hub » sinon : le hub ne peut se dire ni web ni ssh.
+// lancerDuHub starts an execution requested by the hub and relays to it
+// steps, lines (grouped) and end; a refused start ends with -3. The
+// received origin is kept if it is that of a start by the hub (duHub),
+// "hub" otherwise: the hub can claim to be neither web nor ssh.
 func (m *moteur) lancerDuHub(l agentproto.ExecutionLancer, envoyer func(string, any)) {
 	origine := agentproto.OrigineHub
 	if duHub(l.Origine) {
@@ -212,7 +212,7 @@ func (m *moteur) lancerDuHub(l agentproto.ExecutionLancer, envoyer func(string, 
 	id, err := m.Lancer(m.ctx, d)
 	if err != nil {
 		if m.chercher(l.ID) != nil {
-			return // déjà lancée : message répété
+			return // already started: repeated message
 		}
 		maintenant := m.maintenant().Unix()
 		envoyer(agentproto.TExecutionFin, agentproto.ExecutionFin{ID: l.ID, Code: agentproto.CodeLancement, DerniereErreur: err.Error(), Debut: maintenant, Fin: maintenant})

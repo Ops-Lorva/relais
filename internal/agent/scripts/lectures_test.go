@@ -9,10 +9,10 @@ import (
 	"github.com/Ops-Lorva/relais/internal/agentproto"
 )
 
-// TestHorsLigneDerniereLecture : la dernière exécution d'un script
-// d'inventaire garde, par connexion, les interfaces et VLAN lus ; le
-// boîtier les retrouve après un redémarrage, sans le hub. Un script sans
-// rôle inventaire ne touche pas à la lecture.
+// TestHorsLigneDerniereLecture: the last execution of an inventory script
+// keeps, per connection, the interfaces and VLANs read; the box finds
+// them again after a restart, without the hub. A script without the
+// inventory role does not touch the read.
 func TestHorsLigneDerniereLecture(t *testing.T) {
 	b := nouveauBanc(t)
 	b.publier(t, "inventaire", archive(t, map[string]string{
@@ -43,7 +43,7 @@ func TestHorsLigneDerniereLecture(t *testing.T) {
 	if _, ok := lecteur.Lecture("console:console2"); ok {
 		t.Error("lecture d'une autre connexion")
 	}
-	// Redémarrage de l'agent : la lecture est relue de l'état.
+	// Agent restart: the read is reloaded from the state.
 	m, err := nouveauMoteur(context.Background(), Composants{Dossier: b.m.dossier, Executions: filepath.Join(t.TempDir(), "x"), Envoyer: b.hub.envoyer},
 		&lanceurDirect{dossier: t.TempDir()})
 	if err != nil {

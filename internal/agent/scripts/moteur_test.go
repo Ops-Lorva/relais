@@ -16,7 +16,7 @@ import (
 	"github.com/Ops-Lorva/relais/internal/lignes"
 )
 
-// boite garde les messages remontés au hub.
+// boite keeps the messages reported to the hub.
 type boite struct {
 	mu sync.Mutex
 	l  []agentproto.Message
@@ -41,8 +41,8 @@ func (b *boite) de(typ string) []agentproto.Message {
 	return r
 }
 
-// banc est un moteur de test : lanceur direct, script « etapes » publié,
-// clé k de confiance.
+// banc is a test engine: direct launcher, "etapes" script published,
+// trusted key k.
 type banc struct {
 	m       *moteur
 	k       cleTest
@@ -73,7 +73,7 @@ func nouveauBanc(t *testing.T) *banc {
 	return b
 }
 
-// publier garde une version 1.0.0 signée de slug et la rend visible.
+// publier keeps a signed version 1.0.0 of slug and makes it visible.
 func (b *banc) publier(t *testing.T, slug string, zip []byte) agentproto.ScriptPublie {
 	t.Helper()
 	_, man, err := lireArchive(zip)
@@ -93,7 +93,7 @@ func (b *banc) publier(t *testing.T, slug string, zip []byte) agentproto.ScriptP
 	return p
 }
 
-// suivi est tout ce qu'a rendu Suivre.
+// suivi is everything Suivre returned.
 type suivi struct {
 	etapes []agentproto.ExecutionEtat
 	lignes []string
@@ -139,9 +139,8 @@ func lancer(t *testing.T, m Moteur, d Demande) string {
 	return id
 }
 
-// TestEtapes : les lignes @etape deviennent des étapes, le reste de la
-// sortie des lignes ; code du script et dernière ligne d'erreur gardés ;
-// environnement du contrat.
+// TestEtapes: the @etape lines become steps, the rest of the output
+// lines; script code and last error line kept; contract environment.
 func TestEtapes(t *testing.T) {
 	b := nouveauBanc(t)
 	id := lancer(t, b.m, Demande{ID: "x-1", Slug: "etapes", Version: "1.0.0", Params: map[string]string{"cible": "sw1"},
@@ -171,15 +170,15 @@ func TestEtapes(t *testing.T) {
 	if s.fin.ID != "x-1" || s.fin.Code != 3 || s.fin.DerniereErreur != "dernière erreur" || s.fin.Debut == 0 || s.fin.Fin < s.fin.Debut {
 		t.Fatalf("fin %+v", s.fin)
 	}
-	// Une seconde lecture après la fin rend tout, depuis le début.
+	// A second read after the end returns everything, from the start.
 	if s2 := suivre(t, b.m, id); len(s2.etapes) != 4 || s2.fin != s.fin {
 		t.Fatalf("relu : %+v", s2)
 	}
 }
 
-// TestEnvironnement : le script reçoit les variables du contrat, rien de
-// l'agent, PYTHONPATH et PATH vers la bibliothèque d'aide, dans le
-// dossier de son exécution (0700).
+// TestEnvironnement: the script receives the contract's variables,
+// nothing from the agent, PYTHONPATH and PATH to the helper library, in
+// its execution's folder (0700).
 func TestEnvironnement(t *testing.T) {
 	t.Setenv("RELAIS_AGENT_STATE_DIR", "/var/lib/relais")
 	b := nouveauBanc(t)
@@ -227,10 +226,9 @@ func TestEnvironnement(t *testing.T) {
 	}
 }
 
-// TestSecretsJamaisGardes : les secrets n'apparaissent ni dans la sortie
-// (étapes comprises), ni dans l'historique, ni dans ce qui remonte au
-// hub, ni dans l'état de l'agent ni le dossier de l'exécution après la
-// fin.
+// TestSecretsJamaisGardes: the secrets appear neither in the output
+// (steps included), nor in the history, nor in what is reported to the
+// hub, nor in the agent's state or the execution's folder after the end.
 func TestSecretsJamaisGardes(t *testing.T) {
 	b := nouveauBanc(t)
 	secret := "Tr0p-S3cret"
@@ -269,8 +267,8 @@ func TestSecretsJamaisGardes(t *testing.T) {
 	}
 }
 
-// TestDureeMax : un script plus long que duree_max est arrêté (SIGTERM
-// puis SIGKILL s'il l'ignore), code -2.
+// TestDureeMax: a script longer than duree_max is stopped (SIGTERM then
+// SIGKILL if it ignores it), code -2.
 func TestDureeMax(t *testing.T) {
 	b := nouveauBanc(t)
 	b.publier(t, "long", archive(t, map[string]string{
@@ -284,8 +282,8 @@ func TestDureeMax(t *testing.T) {
 	}
 }
 
-// TestAnnulation : Annuler arrête le script, code -1 ; une exécution
-// inconnue ou finie est refusée.
+// TestAnnulation: Annuler stops the script, code -1; an unknown or
+// finished execution is refused.
 func TestAnnulation(t *testing.T) {
 	b := nouveauBanc(t)
 	b.publier(t, "attente", archive(t, map[string]string{
@@ -314,9 +312,9 @@ func TestAnnulation(t *testing.T) {
 	}
 }
 
-// TestUneExecutionParConnexion : une seconde exécution sur la même
-// connexion est refusée tant que la première tourne ; une autre
-// connexion, ou aucune, passe.
+// TestUneExecutionParConnexion: a second execution on the same
+// connection is refused while the first one runs; another connection, or
+// none, goes through.
 func TestUneExecutionParConnexion(t *testing.T) {
 	b := nouveauBanc(t)
 	b.publier(t, "attente", archive(t, map[string]string{
@@ -345,8 +343,8 @@ func TestUneExecutionParConnexion(t *testing.T) {
 	b.m.Annuler(lancer(t, b.m, d))
 }
 
-// TestRefusAuLancement : script inconnu, mode client, connexion ou
-// destination mal formées, secrets aux noms réservés.
+// TestRefusAuLancement: unknown script, client mode, malformed connection
+// or destination, secrets with reserved names.
 func TestRefusAuLancement(t *testing.T) {
 	b := nouveauBanc(t)
 	b.publier(t, "tech", archive(t, map[string]string{"relais.yaml": "nom: Tech\npublic: technicien\nexecutable: run.sh\n", "run.sh": "#!/bin/sh\n"}))
@@ -371,10 +369,10 @@ func TestRefusAuLancement(t *testing.T) {
 	}
 }
 
-// TestHorsLigneRemonte : une exécution lancée sur le boîtier (page web,
-// menu) remonte au hub par execution.locale (file du boîtier, donc aussi
-// hors ligne) ; l'historique garde les 50 dernières, relu au
-// redémarrage ; une exécution du hub ne remonte pas ainsi.
+// TestHorsLigneRemonte: an execution started on the box (web page, menu)
+// is reported to the hub through execution.locale (the box's queue, hence
+// also offline); the history keeps the last 50, reread on restart; a hub
+// execution is not reported this way.
 func TestHorsLigneRemonte(t *testing.T) {
 	b := nouveauBanc(t)
 	d := Demande{Slug: "etapes", Version: "1.0.0", Params: map[string]string{"cible": "sw2"}, Connexion: "console:console1",
@@ -410,9 +408,9 @@ func TestHorsLigneRemonte(t *testing.T) {
 	}
 }
 
-// TestListerValeurs : « run.sh --lister champ » rend une valeur JSON par
-// ligne ; un champ sans source script est inconnu ; un script trop lent
-// est arrêté à 10 s (raccourcies ici).
+// TestListerValeurs: "run.sh --lister champ" returns one JSON value per
+// line; a field without a script source is unknown; a script that is too
+// slow is stopped at 10 s (shortened here).
 func TestListerValeurs(t *testing.T) {
 	b := nouveauBanc(t)
 	v, err := b.m.Valeurs(context.Background(), "etapes", "1.0.0", "vlan")
@@ -443,8 +441,8 @@ func TestListerValeurs(t *testing.T) {
 	}
 }
 
-// TestArretDeLAgent : l'agent arrêté pendant une exécution la clôt, code
-// -4.
+// TestArretDeLAgent: the agent stopped during an execution closes it,
+// code -4.
 func TestArretDeLAgent(t *testing.T) {
 	b := nouveauBanc(t)
 	b.publier(t, "attente", archive(t, map[string]string{
@@ -458,8 +456,8 @@ func TestArretDeLAgent(t *testing.T) {
 	}
 }
 
-// donneesDe rend les parties d'execution.donnees remontées pour id, dans
-// l'ordre d'envoi.
+// donneesDe returns the execution.donnees parts reported for id, in
+// sending order.
 func donneesDe(t *testing.T, b *boite, id string) []agentproto.ExecutionDonnees {
 	t.Helper()
 	var l []agentproto.ExecutionDonnees
@@ -475,12 +473,12 @@ func donneesDe(t *testing.T, b *boite, id string) []agentproto.ExecutionDonnees 
 	return l
 }
 
-// TestMoteurSepareLesLignes : les lignes structurées (« @equipement … »)
-// quittent la sortie lisible (suivi, historique, execution.locale) et
-// partent au hub dans execution.donnees, masquées, avant
-// execution.locale ; une ligne mal formée est comptée, une ligne lisible
-// qui commence par @ reste lisible ; au-delà de 10 000 lignes, le reste
-// est compté, et les parties restent sous DonneesOctetsMax.
+// TestMoteurSepareLesLignes: the structured lines ("@equipement …") leave
+// the readable output (follow, history, execution.locale) and go to the
+// hub in execution.donnees, masked, before execution.locale; a malformed
+// line is counted, a readable line that starts with @ stays readable;
+// beyond 10,000 lines, the rest is counted, and the parts stay under
+// DonneesOctetsMax.
 func TestMoteurSepareLesLignes(t *testing.T) {
 	b := nouveauBanc(t)
 	secret := "Tr0p-S3cret"
@@ -521,8 +519,8 @@ func TestMoteurSepareLesLignes(t *testing.T) {
 	if i := d[0].Lignes[1]; i.Type != "interface" || i.Champs["description"] != Masque {
 		t.Errorf("interface %+v : secret non masqué", i)
 	}
-	// Ordre : données avant execution.locale ; ni l'une ni l'autre ne
-	// porte de ligne structurée dans les lignes lisibles.
+	// Order: data before execution.locale; neither carries a structured line
+	// among the readable lines.
 	b.hub.mu.Lock()
 	ordre := []string{}
 	for _, m := range b.hub.l {
@@ -537,15 +535,14 @@ func TestMoteurSepareLesLignes(t *testing.T) {
 		t.Fatalf("historique : %s", h)
 	}
 
-	// Sans ligne structurée : aucun execution.donnees.
+	// Without a structured line: no execution.donnees.
 	id = lancer(t, b.m, Demande{Slug: "etapes", Version: "1.0.0", Origine: agentproto.OrigineHub, Technicien: true})
 	suivre(t, b.m, id)
 	if d := donneesDe(t, b.hub, id); len(d) != 0 {
 		t.Fatalf("données sans ligne structurée : %+v", d)
 	}
 
-	// 10 050 lignes, longues : 10 000 gardées en plusieurs parties
-	// bornées, 50 comptées.
+	// 10,050 long lines: 10,000 kept in several bounded parts, 50 counted.
 	b.publier(t, "bavard", archive(t, map[string]string{
 		"relais.yaml": "nom: Bavard\npublic: technicien\nexecutable: run.sh\n",
 		"run.sh": "#!/bin/sh\nd=$(printf '%0500d' 0)\ni=0\nwhile [ $i -lt 10050 ]; do echo \"@interface nom=Gi$i description=$d\"; i=$((i+1)); done\n" +

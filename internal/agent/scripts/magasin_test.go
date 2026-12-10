@@ -18,8 +18,8 @@ import (
 	"github.com/Ops-Lorva/relais/internal/signature"
 )
 
-// archive rend un .zip de fichiers (nom → contenu) ; les .sh sont
-// exécutables.
+// archive returns a .zip of files (name → content); the .sh files are
+// executable.
 func archive(t *testing.T, fichiers map[string]string) []byte {
 	t.Helper()
 	noms := make([]string, 0, len(fichiers))
@@ -47,9 +47,8 @@ func archive(t *testing.T, fichiers map[string]string) []byte {
 	return b.Bytes()
 }
 
-// archiveDe rend le .zip du dossier testdata/<nom>, sous un dossier
-// racine <nom>/, et le contenu de run.sh remplacé par corps s'il est
-// donné.
+// archiveDe returns the .zip of folder testdata/<nom>, under a root
+// folder <nom>/, and the content of run.sh replaced by corps if given.
 func archiveDe(t *testing.T, nom, corps string) []byte {
 	t.Helper()
 	f := map[string]string{}
@@ -72,7 +71,7 @@ func archiveDe(t *testing.T, nom, corps string) []byte {
 	return archive(t, f)
 }
 
-// publie rend la description signée par k d'une archive.
+// publie returns the description of an archive signed by k.
 func publie(k cleTest, slug, version string, zip []byte, public string) agentproto.ScriptPublie {
 	h := sha256.Sum256(zip)
 	return agentproto.ScriptPublie{Slug: slug, Version: version, SHA256: hex.EncodeToString(h[:]), CleID: k.id,
@@ -88,9 +87,9 @@ func magasinTest(t *testing.T) (*magasin, cleTest) {
 	return &magasin{dossier: dossier, conf: c}, k
 }
 
-// TestScriptAltere : une archive modifiée d'un octet, signée pour un autre
-// script, par une clé hors confiance ou avec une charge d'un autre type
-// est refusée ; une archive gardée puis modifiée sur le disque aussi.
+// TestScriptAltere: an archive modified by one byte, signed for another
+// script, by an untrusted key or with a payload of another type is
+// refused; an archive kept then modified on disk too.
 func TestScriptAltere(t *testing.T) {
 	g, k := magasinTest(t)
 	z := archiveDe(t, "etapes", "")
@@ -134,7 +133,7 @@ func TestScriptAltere(t *testing.T) {
 	if err != nil || e.Script.Nom != "Étapes de test" || e.Script.Public != "client" || e.Script.Local {
 		t.Fatalf("gardé : %+v %v", e.Script, err)
 	}
-	// Modifiée sur le disque après coup : refusée au lancement.
+	// Modified on disk afterwards: refused at start.
 	chemin := filepath.Join(g.dossier, dossierMagasin, "etapes", "1.0.0", "script.zip")
 	if err := os.WriteFile(chemin, altere, 0o600); err != nil {
 		t.Fatal(err)
@@ -144,8 +143,8 @@ func TestScriptAltere(t *testing.T) {
 	}
 }
 
-// TestArchiveInvalide : chemins hors du script, manifeste absent ou
-// faux, exécutable absent.
+// TestArchiveInvalide: paths outside the script, missing or wrong
+// manifest, missing executable.
 func TestArchiveInvalide(t *testing.T) {
 	manif := "nom: X\npublic: technicien\nexecutable: run.sh\n"
 	for nom, f := range map[string]map[string]string{
@@ -169,8 +168,8 @@ func TestArchiveInvalide(t *testing.T) {
 	}
 }
 
-// TestExecutableParDefaut : sans « executable », run.sh, qui doit être
-// dans l'archive.
+// TestExecutableParDefaut: without "executable", run.sh, which must be in
+// the archive.
 func TestExecutableParDefaut(t *testing.T) {
 	manif := "nom: X\npublic: technicien\n"
 	_, m, err := lireArchive(archive(t, map[string]string{"s/relais.yaml": manif, "s/run.sh": "#!/bin/sh\n"}))
@@ -183,8 +182,8 @@ func TestExecutableParDefaut(t *testing.T) {
 	}
 }
 
-// TestExtraire : fichiers extraits sous dest, racine ôtée, exécutable
-// marqué, dossiers en 0700.
+// TestExtraire: files extracted under dest, root removed, executable
+// marked, folders in 0700.
 func TestExtraire(t *testing.T) {
 	z := archive(t, map[string]string{"s/relais.yaml": "nom: X\npublic: technicien\nexecutable: bin/go\n", "s/bin/go": "#!/bin/sh\n", "s/lib/a.txt": "a"})
 	dest := filepath.Join(t.TempDir(), "script")
@@ -202,10 +201,9 @@ func TestExtraire(t *testing.T) {
 	}
 }
 
-// TestScriptLocalTechnicienSeul : un script déposé sur le boîtier est
-// toujours « technicien », non signé, et absent de la liste du mode
-// client ; un second dépôt de la même version garde l'ancien sous un
-// autre nom.
+// TestScriptLocalTechnicienSeul: a script dropped on the box is always
+// "technicien", unsigned, and absent from the client-mode list; a second
+// drop of the same version keeps the old one under another name.
 func TestScriptLocalTechnicienSeul(t *testing.T) {
 	g, _ := magasinTest(t)
 	z := archiveDe(t, "etapes", "")
@@ -234,9 +232,9 @@ func TestScriptLocalTechnicienSeul(t *testing.T) {
 	}
 }
 
-// TestListePubliee : seule la liste reçue du hub est visible ; un script
-// téléchargé à la demande est gardé sans être listé ; le mode client ne
-// voit ni scripts technicien ni scripts à paramètre sensible.
+// TestListePubliee: only the list received from the hub is visible; a
+// script downloaded on demand is kept without being listed; client mode
+// sees neither technician scripts nor scripts with a sensitive parameter.
 func TestListePubliee(t *testing.T) {
 	g, k := magasinTest(t)
 	client := archiveDe(t, "etapes", "")
@@ -268,7 +266,7 @@ func TestListePubliee(t *testing.T) {
 	if n := noms(g.lister(false)); n != "etapes" {
 		t.Fatalf("client : %s", n)
 	}
-	// Relue après redémarrage.
+	// Reread after restart.
 	g2 := &magasin{dossier: g.dossier, conf: g.conf}
 	if n := noms(g2.lister(true)); n != "etapes,sensible,tech" {
 		t.Fatalf("relue : %s", n)

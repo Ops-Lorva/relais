@@ -15,17 +15,17 @@ import (
 	"github.com/Ops-Lorva/relais/internal/manifeste"
 )
 
-// Lectures gardées par le boîtier (§7.1 bis) : les interfaces et VLAN de
-// la dernière exécution d'un script d'inventaire (rôle inventaire), par
-// connexion, dans l'état de l'agent ; les formulaires locaux les
-// proposent même hub injoignable.
+// Reads kept by the box (§7.1 bis): the interfaces and VLANs of the last
+// execution of an inventory script (inventory role), per connection, in
+// the agent's state; the local forms offer them even with the hub
+// unreachable.
 const (
 	fichierLectures = "scripts-lectures.json"
 	maxLectures     = 32
 )
 
-// Lecture est la dernière lecture des interfaces et VLAN d'un équipement
-// par une connexion (« console:console1 », « ssh:192.0.2.2 »).
+// Lecture is the last read of a device's interfaces and VLANs through a
+// connection ("console:console1", "ssh:192.0.2.2").
 type Lecture struct {
 	Connexion  string
 	Le         time.Time
@@ -33,9 +33,9 @@ type Lecture struct {
 	VLANs      []formulaire.VLAN
 }
 
-// Lecteur rend la dernière lecture faite par une connexion ; le moteur
-// l'implémente (interface à part : les faux moteurs des tests n'ont pas à
-// la fournir).
+// Lecteur returns the last read made through a connection; the engine
+// implements it (separate interface: the tests' fake engines do not have
+// to provide it).
 type Lecteur interface {
 	Lecture(connexion string) (Lecture, bool)
 }
@@ -45,11 +45,11 @@ var _ Lecteur = (*moteur)(nil)
 type lectures struct {
 	chemin string
 	mu     sync.Mutex
-	l      []Lecture // de la plus ancienne à la plus récente
+	l      []Lecture // from the oldest to the most recent
 }
 
-// chargerLectures relit les lectures gardées ; un fichier illisible est
-// oublié (ce ne sont que des listes à proposer).
+// chargerLectures rereads the kept reads; an unreadable file is
+// forgotten (these are only lists to offer).
 func chargerLectures(dossier string) *lectures {
 	x := &lectures{chemin: filepath.Join(dossier, fichierLectures)}
 	b, err := agentclient.LireFichier(x.chemin)
@@ -66,8 +66,8 @@ func chargerLectures(dossier string) *lectures {
 	return x
 }
 
-// noter garde les interfaces et VLAN de donnees comme lecture de la
-// connexion à quand ; rien sans connexion ni interface ni VLAN.
+// noter keeps the interfaces and VLANs of donnees as the connection's
+// read at quand; nothing without a connection, an interface or a VLAN.
 func (x *lectures) noter(connexion string, quand time.Time, donnees []lignes.Ligne) error {
 	if connexion == "" {
 		return nil
@@ -107,13 +107,13 @@ func (x *lectures) lecture(connexion string) (Lecture, bool) {
 	return Lecture{}, false
 }
 
-// Lecture rend la dernière lecture d'inventaire faite par la connexion.
+// Lecture returns the last inventory read made through the connection.
 func (m *moteur) Lecture(connexion string) (Lecture, bool) { return m.lues.lecture(connexion) }
 
-// ListesLues met dans c les listes des champs source interfaces et vlans
-// de man, et l'heure de leur lecture, prises dans la dernière lecture
-// d'inventaire de la connexion gardée par mt (rien si mt n'en garde pas :
-// listes vides, « Relire » proposé).
+// ListesLues puts into c the lists of man's interfaces and vlans source
+// fields, and the time they were read, taken from the last inventory
+// read of the connection kept by mt (nothing if mt keeps none: empty
+// lists, "Relire" offered).
 func ListesLues(mt Moteur, man manifeste.Manifeste, c *formulaire.Contexte, connexion string) {
 	lecteur, ok := mt.(Lecteur)
 	if !ok || connexion == "" {
@@ -142,8 +142,8 @@ func ListesLues(mt Moteur, man manifeste.Manifeste, c *formulaire.Contexte, conn
 	}
 }
 
-// Inventaire rend, parmi liste, le script du rôle inventaire de plus haute
-// version (« Relire » sur le boîtier).
+// Inventaire returns, among liste, the inventory-role script with the
+// highest version ("Relire" on the box).
 func Inventaire(liste []Script) (Script, bool) {
 	var choisi Script
 	ok := false

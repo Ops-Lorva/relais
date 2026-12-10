@@ -11,13 +11,13 @@ import (
 	"unicode/utf8"
 )
 
-// Masque remplace toute valeur secrète dans la sortie d'un script.
+// Masque replaces any secret value in a script's output.
 const Masque = "●●●●"
 
-// masque remplace les secrets d'une exécution, et leurs formes échappées
-// courantes, par Masque (décision 5).
+// masque replaces the secrets of an execution, and their common escaped
+// forms, with Masque (decision 5).
 type masque struct {
-	motifs []string // du plus long au plus court
+	motifs []string // from the longest to the shortest
 	r      *strings.Replacer
 }
 
@@ -34,8 +34,8 @@ func nouveauMasque(secrets []string) *masque {
 		for _, f := range formes(s) {
 			ajouter(f)
 		}
-		// Secret sur plusieurs lignes (clé SSH) : la sortie est lue ligne
-		// à ligne, chaque ligne est masquée.
+		// Multi-line secret (SSH key): the output is read line by line, each
+		// line is masked.
 		if strings.Contains(s, "\n") {
 			for _, l := range strings.Split(s, "\n") {
 				ajouter(strings.TrimSpace(l))
@@ -54,9 +54,9 @@ func nouveauMasque(secrets []string) *masque {
 	return m
 }
 
-// formes rend s et ses formes échappées courantes : JSON (avec et sans
-// échappement HTML), chaîne Go, URL (requête et chemin), HTML, shell
-// (barres obliques inverses, apostrophes).
+// formes returns s and its common escaped forms: JSON (with and without
+// HTML escaping), Go string, URL (query and path), HTML, shell
+// (backslashes, single quotes).
 func formes(s string) []string {
 	if s == "" {
 		return nil
@@ -79,8 +79,8 @@ func formes(s string) []string {
 	return l
 }
 
-// shellEchappe échappe par une barre oblique inverse tout caractère ASCII
-// hors de [A-Za-z0-9_./:@,+=%-] (printf %q de bash).
+// shellEchappe escapes with a backslash any ASCII character outside
+// [A-Za-z0-9_./:@,+=%-] (bash's printf %q).
 func shellEchappe(s string) string {
 	var b strings.Builder
 	for _, r := range s {
@@ -99,7 +99,7 @@ func (m *masque) remplacer(s string) string {
 	return m.r.Replace(s)
 }
 
-// longueurMax rend la longueur du plus long motif.
+// longueurMax returns the length of the longest pattern.
 func (m *masque) longueurMax() int {
 	if m == nil || len(m.motifs) == 0 {
 		return 0
@@ -107,13 +107,13 @@ func (m *masque) longueurMax() int {
 	return len(m.motifs[0])
 }
 
-// limiteLigne : une ligne plus longue est coupée de force.
+// limiteLigne: a longer line is cut forcibly.
 const limiteLigne = 64 << 10
 
-// decoupeur rassemble les morceaux lus sur une sortie en lignes masquées.
-// Un secret coupé entre deux lectures est masqué : seule une ligne
-// complète, ou une ligne trop longue moins un tampon de recouvrement
-// (longueur du plus long motif), est émise.
+// decoupeur assembles the pieces read on an output into masked lines. A
+// secret cut between two reads is masked: only a complete line, or a line
+// that is too long minus an overlap buffer (length of the longest
+// pattern), is emitted.
 type decoupeur struct {
 	m      *masque
 	ligne  func(string)
@@ -143,13 +143,13 @@ func (d *decoupeur) ecrire(b []byte) {
 		d.emettre(d.tampon[:c])
 		d.tampon = d.tampon[c:]
 	}
-	// Le tampon garde sa place : on repart d'une copie compacte.
+	// The buffer keeps its slot: we restart from a compact copy.
 	d.tampon = append([]byte(nil), d.tampon...)
 }
 
-// coupure rend où couper un tampon trop long : la limite, reculée pour
-// garder de quoi reconnaître un secret commencé, avancée au-delà d'un
-// secret à cheval, jamais au milieu d'un caractère.
+// coupure returns where to cut a buffer that is too long: the limit,
+// moved back to keep enough to recognise a started secret, moved forward
+// past a secret straddling it, never in the middle of a character.
 func (d *decoupeur) coupure() int {
 	garde := max(d.m.longueurMax()-1, 0)
 	c := min(d.limite, len(d.tampon)-garde)
@@ -180,7 +180,7 @@ func (d *decoupeur) emettre(b []byte) {
 	d.ligne(d.m.remplacer(strings.TrimSuffix(string(b), "\r")))
 }
 
-// fermer émet la dernière ligne, sans fin de ligne.
+// fermer emits the last line, without a line ending.
 func (d *decoupeur) fermer() {
 	if len(d.tampon) > 0 {
 		d.emettre(d.tampon)

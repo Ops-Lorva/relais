@@ -1,14 +1,14 @@
-// Package scripts est le moteur de scripts du boîtier : magasin des
-// scripts signés (publiés par le hub, vérifiés avec les clés de
-// confiance) et des scripts locaux (déposés par un technicien), exécution
-// sous le compte relais-script par relais-script@<id>.service, étapes
-// (@etape), masquage des secrets, historique local. Contrat :
-// docs/en/scripts.md et docs/protocole-agent.md.
+// Package scripts is the box's scripts engine: store of the signed
+// scripts (published by the hub, verified with the trusted keys) and of
+// the local scripts (dropped by a technician), execution under the
+// relais-script account through relais-script@<id>.service, steps
+// (@etape), masking of secrets, local history. Contract:
+// docs/en/scripts.md and docs/protocole-agent.md.
 //
-// Fichiers : magasin.go (archives signées et locales), confiance.go
-// (confiance.json), moteur.go (lancement, suivi, arrêt), lanceur.go
-// (systemd ou direct, socket de l'exécuteur, « relais-agent executer »),
-// masque.go, etapes.go, historique.go, hub.go (messages du hub).
+// Files: magasin.go (signed and local archives), confiance.go
+// (confiance.json), moteur.go (start, follow, stop), lanceur.go (systemd
+// or direct, executor socket, "relais-agent executer"), masque.go,
+// etapes.go, historique.go, hub.go (hub messages).
 package scripts
 
 import (
@@ -30,26 +30,27 @@ import (
 	"github.com/Ops-Lorva/relais/internal/manifeste"
 )
 
-// Chemins sur le boîtier (docs/en/scripts.md).
+// Paths on the box (docs/en/scripts.md).
 const (
-	// CheminSocket est la socket où l'exécuteur (relais-agent executer) et
-	// la bibliothèque d'aide (relais-agent aide) joignent l'agent, avec le
-	// jeton de leur exécution. Dans le RuntimeDirectory relais-script de
-	// relais-agent.service, hors de /run/relais.
+	// CheminSocket is the socket where the executor (relais-agent executer)
+	// and the helper library (relais-agent aide) reach the agent, with their
+	// execution's token. In the relais-script RuntimeDirectory of
+	// relais-agent.service, outside /run/relais.
 	CheminSocket = "/run/relais-script/agent.sock"
-	// DossierExecutions porte un dossier par exécution (2770
-	// relais:relais-script, hérité du dossier 2750), seul endroit
-	// inscriptible du script, retiré à sa fin (PurgerExecution).
+	// DossierExecutions holds one folder per execution (2770
+	// relais:relais-script, inherited from the 2750 folder), the script's
+	// only writable place, removed at its end (PurgerExecution).
 	DossierExecutions = "/var/lib/relais-script/executions"
-	// DossierJetons (dans l'état de l'agent, 0700 relais) porte <id>.jeton,
-	// passé à l'unité par LoadCredential=jeton.
+	// DossierJetons (in the agent's state, 0700 relais) holds <id>.jeton,
+	// passed to the unit through LoadCredential=jeton.
 	DossierJetons = "executions"
-	// DossierAide porte la bibliothèque d'aide (relais.sh, relais.py).
+	// DossierAide holds the helper library (relais.sh, relais.py).
 	DossierAide = "/usr/lib/relais/aide"
 )
 
-// Variables d'environnement du script, en plus de RELAIS_PARAM_<ID> et
-// RELAIS_<ID>_<CHAMP> (agentproto.VariableParam, VariableIdentifiant).
+// Environment variables of the script, in addition to RELAIS_PARAM_<ID>
+// and RELAIS_<ID>_<CHAMP> (agentproto.VariableParam,
+// VariableIdentifiant).
 const (
 	EnvExecution   = "RELAIS_EXECUTION"
 	EnvConnexion   = "RELAIS_CONNEXION"
@@ -61,7 +62,7 @@ const (
 	EnvAidePython  = "RELAIS_AIDE_PY" // DossierAide/relais.py
 )
 
-// Erreurs rendues avant de lancer quoi que ce soit.
+// Errors returned before starting anything.
 var (
 	ErrIndisponible = errors.New("scripts : moteur non disponible")
 	ErrInconnu      = errors.New("scripts : script ou exécution inconnu")
@@ -69,24 +70,24 @@ var (
 	ErrOccupe       = errors.New("scripts : une exécution utilise déjà cette connexion")
 	ErrSignature    = errors.New("scripts : archive ou signature refusée")
 	ErrArchive      = errors.New("scripts : archive de script invalide")
-	// ErrDepotIntrus : dépôt TFTP sans adresse connue venu d'une autre
-	// adresse que l'équipement, écarté ; suivi de l'adresse.
+	// ErrDepotIntrus: TFTP drop without a known address coming from an
+	// address other than the device's, discarded; followed by the address.
 	ErrDepotIntrus = errors.New("scripts : dépôt TFTP d'une autre adresse que l'équipement, écarté")
 )
 
-// Script est un script présent sur le boîtier.
+// Script is a script present on the box.
 type Script struct {
 	Slug, Version string
 	Nom           string
-	Public        string // "client" | "technicien" ; un script local est toujours "technicien"
-	Local         bool   // déposé sur le boîtier, non signé
+	Public        string // "client" | "technicien"; a local script is always "technicien"
+	Local         bool   // dropped on the box, unsigned
 	Manifeste     manifeste.Manifeste
 }
 
-// Demande est un lancement. ID vide : l'agent en tire un
-// (agentproto.IDExecutionValide). Secrets : clés = noms de variables,
-// jamais gardés. Technicien faux (mode client) : seuls les scripts
-// permis en mode client se lancent (ErrRefuse sinon).
+// Demande is a start. Empty ID: the agent draws one
+// (agentproto.IDExecutionValide). Secrets: keys = variable names, never
+// kept. Technicien false (client mode): only the scripts allowed in
+// client mode start (ErrRefuse otherwise).
 type Demande struct {
 	ID            string
 	Slug, Version string
@@ -96,72 +97,71 @@ type Demande struct {
 	Connexion     string
 	Destination   string
 	UtilisateurID int64
-	Identifiant   string // technicien saisi sur le boîtier, "" depuis le hub
-	Origine       string // agentproto.OrigineHub | OrigineClient (du hub) | OrigineWeb | OrigineSSH
+	Identifiant   string // technician entered on the box, "" from the hub
+	Origine       string // agentproto.OrigineHub | OrigineClient (from the hub) | OrigineWeb | OrigineSSH
 	Technicien    bool
-	// Script : description signée envoyée par le hub, pour télécharger à
-	// la demande un script signé non publié sur ce boîtier ; nil sinon.
+	// Script: signed description sent by the hub, to download on demand a
+	// signed script not published on this box; nil otherwise.
 	Script *agentproto.ScriptPublie
 }
 
-// Cle est une clé de publication annoncée par le hub et refusée, en
-// attente d'acceptation par un technicien sur le boîtier.
+// Cle is a publishing key announced by the hub and refused, waiting for
+// acceptance by a technician on the box.
 type Cle struct {
 	ID        string
-	Empreinte string // affichée pour comparaison avec celle du hub
+	Empreinte string // displayed for comparison with the hub's
 	Publique  string
 	Recue     int64
 }
 
-// Moteur est le moteur de scripts, vu par le service local (page web,
-// menu) et par le lien au hub.
+// Moteur is the scripts engine, as seen by the local service (web page,
+// menu) and by the link to the hub.
 type Moteur interface {
-	// Lister rend les scripts présents ; technicien faux : seulement
-	// ceux permis en mode client.
+	// Lister returns the scripts present; technicien false: only those
+	// allowed in client mode.
 	Lister(technicien bool) []Script
 	Lancer(ctx context.Context, d Demande) (id string, err error)
-	// Suivre rend les étapes et les lignes (masquées) au fil de l'eau ;
-	// les deux canaux fermés, la fin se lit par la fonction.
+	// Suivre returns the steps and the (masked) lines as they come; once both
+	// channels are closed, the end is read through the function.
 	Suivre(id string) (<-chan agentproto.ExecutionEtat, <-chan string, func() agentproto.ExecutionFin, error)
 	Annuler(id string) error
-	// Historique rend les dernières exécutions, sans secret.
+	// Historique returns the last executions, without secrets.
 	Historique() []agentproto.ExecutionLocale
-	// Valeurs exécute « --lister champ » (source: script), 10 s au plus.
+	// Valeurs runs "--lister champ" (source: script), 10 s at most.
 	Valeurs(ctx context.Context, slug, version, champ string) ([]json.RawMessage, error)
-	// DeposerLocal ajoute un script local (archive zip) déposé par le
-	// technicien identifiant.
+	// DeposerLocal adds a local script (zip archive) dropped by technician
+	// identifiant.
 	DeposerLocal(identifiant string, zip io.Reader) (Script, error)
 	ClesEnAttente() []Cle
-	// AccepterCle rend de confiance la clé en attente d'empreinte donnée.
+	// AccepterCle makes trusted the pending key with the given fingerprint.
 	AccepterCle(identifiant, empreinte string) error
 }
 
-// Composants sont ce dont le moteur a besoin.
+// Composants are what the engine needs.
 type Composants struct {
-	Dossier string // état de l'agent
-	// Socket est celle de l'exécuteur et de l'aide ; vide : CheminSocket.
+	Dossier string // agent state
+	// Socket is the executor's and helper's; empty: CheminSocket.
 	Socket string
-	// Aide est le dossier de la bibliothèque d'aide ; vide : DossierAide.
+	// Aide is the folder of the helper library; empty: DossierAide.
 	Aide string
-	// Executions est le dossier des exécutions ; vide : DossierExecutions.
+	// Executions is the executions folder; empty: DossierExecutions.
 	Executions string
-	// Envoyer remonte un message au hub, ou le garde en file hors ligne
+	// Envoyer reports a message to the hub, or keeps it in the offline queue
 	// (execution.locale).
 	Envoyer func(agentproto.Message) error
-	// Console fait entrer un script dans la salle d'un port, pour la
-	// bibliothèque d'aide (relais_connect sur une console) ; nil : pas de
-	// console.
+	// Console lets a script into a port's room, for the helper library
+	// (relais_connect on a console); nil: no console.
 	Console func(port string, utilisateurID int64, identifiant string) (aide.Console, error)
-	// Fenetres sont les fenêtres de dépôt TFTP que les exécutions ouvrent
-	// (M2 de l'audit v1) ; nil : aucune, aucun dépôt admis.
+	// Fenetres are the TFTP drop windows the executions open (M2 of the v1
+	// audit); nil: none, no drop admitted.
 	Fenetres *fenetres.Fenetres
 }
 
-// Nouveau rend le moteur du boîtier ; il sert Socket jusqu'à la fin de
-// ctx. Les scripts tournent sous relais-script par
-// relais-script@<id>.service (ou relais-script-reseau@ pour « besoin:
-// reseau »). Un état illisible (confiance.json, historique) rend le
-// moteur absent.
+// Nouveau returns the box's engine; it serves Socket until the end of
+// ctx. The scripts run under relais-script through
+// relais-script@<id>.service (or relais-script-reseau@ for "besoin:
+// reseau"). An unreadable state (confiance.json, history) makes the
+// engine absent.
 func Nouveau(ctx context.Context, c Composants) Moteur {
 	uid := -1
 	if u, err := user.Lookup("relais-script"); err == nil {
@@ -172,10 +172,10 @@ func Nouveau(ctx context.Context, c Composants) Moteur {
 	return nouveauAvec(ctx, c, uid, dansUnite, systemctl)
 }
 
-// NouveauAvecSystemd est Nouveau, systemctl remplacé : pour les bancs
-// d'essai qui jouent eux-mêmes relais-script@<id>.service (jeton déposé
-// dans Dossier/executions, puis ExecuterSur). La socket admet alors l'uid
-// courant, sans contrôle de l'unité.
+// NouveauAvecSystemd is Nouveau, with systemctl replaced: for test
+// benches that themselves play relais-script@<id>.service (token dropped
+// into Dossier/executions, then ExecuterSur). The socket then admits the
+// current uid, without checking the unit.
 func NouveauAvecSystemd(ctx context.Context, c Composants, systemctl func(args ...string) error) Moteur {
 	return nouveauAvec(ctx, c, os.Getuid(), nil, systemctl)
 }
@@ -202,11 +202,11 @@ func nouveauAvec(ctx context.Context, c Composants, uid int, pair func(pid int, 
 	return m
 }
 
-// Executer est « relais-agent executer <id> », lancé par
-// relais-script@<id>.service sous relais-script : lit son jeton
-// (credential jeton), demande sa description à l'agent par CheminSocket,
-// lance le script dans le dossier courant (celui de l'exécution) et
-// relaie sa sortie.
+// Executer is "relais-agent executer <id>", started by
+// relais-script@<id>.service under relais-script: reads its token
+// (credential jeton), asks the agent for its description through
+// CheminSocket, starts the script in the current folder (the execution's)
+// and relays its output.
 func Executer(ctx context.Context, id string) error {
 	if !agentproto.IDExecutionValide(id) {
 		return fmt.Errorf("%w : id %q", ErrDemande, id)
@@ -226,14 +226,13 @@ func Executer(ctx context.Context, id string) error {
 	return executer(ctx, CheminSocket, id, strings.TrimSpace(string(jeton)), dossier)
 }
 
-// ExecuterSur est Executer hors de relais-script@.service, pour les bancs
-// d'essai (NouveauAvecSystemd) : socket, jeton et dossier de l'exécution
-// donnés.
+// ExecuterSur is Executer outside relais-script@.service, for test
+// benches (NouveauAvecSystemd): socket, token and execution folder given.
 func ExecuterSur(ctx context.Context, socket, id, jeton, dossier string) error {
 	return executer(ctx, socket, id, jeton, dossier)
 }
 
-// Indisponible est le moteur absent : aucun script, rien ne se lance.
+// Indisponible is the absent engine: no script, nothing starts.
 type Indisponible struct{}
 
 var _ Moteur = Indisponible{}

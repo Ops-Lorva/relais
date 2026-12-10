@@ -9,22 +9,23 @@ import (
 	"github.com/Ops-Lorva/relais/internal/agentproto"
 )
 
-// Confinement réseau des scripts : relais-script@.service ferme le tunnel
-// (RestrictNetworkInterfaces=~relais0), que systemd ignore sans rien dire
-// si le noyau n'a pas le BPF de cgroup qu'il demande (cgroup v2, noyau 5.7
-// au moins). L'agent le vérifie au démarrage : il le journalise et le
-// signale au hub, sans rien bloquer (red team J5, docs/en/scripts.md).
+// Network confinement of the scripts: relais-script@.service closes the
+// tunnel (RestrictNetworkInterfaces=~relais0), which systemd silently
+// ignores if the kernel lacks the cgroup BPF it requires (cgroup v2,
+// kernel 5.7 at least). The agent checks it at startup: it logs it and
+// reports it to the hub, without blocking anything (red team J5,
+// docs/en/scripts.md).
 var (
 	cheminControleurs  = "/sys/fs/cgroup/cgroup.controllers"
 	cheminVersionNoyau = "/proc/sys/kernel/osrelease"
 )
 
-// RefErreurReseau : référence du message erreur qui signale au hub un
-// confinement réseau non tenu.
+// RefErreurReseau: reference of the erreur message that reports to the
+// hub a network confinement not enforced.
 const RefErreurReseau = agentproto.RefScriptsReseau
 
-// ConfinementReseau rend pourquoi le tunnel n'est pas fermé aux scripts
-// sur ce noyau, "" s'il l'est.
+// ConfinementReseau returns why the tunnel is not closed to the scripts
+// on this kernel, "" if it is.
 func ConfinementReseau() string {
 	v, err := os.ReadFile(cheminVersionNoyau)
 	if err != nil {
@@ -33,8 +34,8 @@ func ConfinementReseau() string {
 	return confinementReseau(cheminControleurs, strings.TrimSpace(string(v)))
 }
 
-// confinementReseau : controleurs est le cgroup.controllers de la racine
-// cgroup v2, version la version du noyau (osrelease).
+// confinementReseau: controleurs is the cgroup.controllers of the cgroup
+// v2 root, version the kernel version (osrelease).
 func confinementReseau(controleurs, version string) string {
 	if _, err := os.Stat(controleurs); err != nil {
 		return "cgroup v2 absent : RestrictNetworkInterfaces est ignoré, le tunnel reste ouvert aux scripts"
@@ -46,7 +47,7 @@ func confinementReseau(controleurs, version string) string {
 	return ""
 }
 
-// versionNoyau lit « 6.12.63+deb13-amd64 » en 6 et 12.
+// versionNoyau reads "6.12.63+deb13-amd64" as 6 and 12.
 func versionNoyau(v string) (int, int, bool) {
 	p := strings.SplitN(v, ".", 3)
 	if len(p) < 2 {

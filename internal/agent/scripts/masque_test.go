@@ -5,7 +5,8 @@ import (
 	"testing"
 )
 
-// lignesDe passe morceaux dans un découpeur et rend les lignes émises.
+// lignesDe passes morceaux through a splitter and returns the emitted
+// lines.
 func lignesDe(m *masque, morceaux ...string) []string {
 	var l []string
 	d := nouveauDecoupeur(m, func(s string) { l = append(l, s) })
@@ -16,8 +17,8 @@ func lignesDe(m *masque, morceaux ...string) []string {
 	return l
 }
 
-// TestMasquageCoupe : un secret coupé entre deux lectures, ou au milieu
-// d'une ligne trop longue découpée de force, est masqué quand même.
+// TestMasquageCoupe: a secret cut between two reads, or in the middle of
+// a line that is too long and forcibly cut, is masked anyway.
 func TestMasquageCoupe(t *testing.T) {
 	m := nouveauMasque([]string{"Sup3r-Secret!"})
 	l := lignesDe(m, "mot de passe : Sup3", "r-Sec", "ret! fin\nsuite\n")
@@ -25,8 +26,8 @@ func TestMasquageCoupe(t *testing.T) {
 		t.Fatalf("lignes %q", l)
 	}
 
-	// Une ligne sans fin, plus longue que la limite : coupée de force, sans
-	// jamais couper le secret.
+	// A line without an ending, longer than the limit: forcibly cut, without
+	// ever cutting the secret.
 	for decalage := 0; decalage < 20; decalage++ {
 		d := []string{}
 		dec := nouveauDecoupeur(m, func(s string) { d = append(d, s) })
@@ -48,16 +49,15 @@ func TestMasquageCoupe(t *testing.T) {
 	}
 }
 
-// TestMasquageFormesEchappees : les formes échappées courantes d'un
-// secret sont masquées aussi, et chaque ligne d'un secret sur plusieurs
-// lignes (clé SSH).
+// TestMasquageFormesEchappees: the common escaped forms of a secret are
+// masked too, and each line of a multi-line secret (SSH key).
 func TestMasquageFormesEchappees(t *testing.T) {
 	secret := `p@ss w"rd/é&<x>'\`
 	m := nouveauMasque([]string{secret, "-----BEGIN KEY-----\nAAAAB3NzaC1yc2E\n-----END KEY-----\n", ""})
 	for _, forme := range []string{
 		secret,
 		`p@ss w\"rd/é&<x>'\\`,                // JSON, Go
-		`p@ss w\"rd/é\u0026\u003cx\u003e'\\`, // JSON avec échappement HTML
+		`p@ss w\"rd/é\u0026\u003cx\u003e'\\`, // JSON with HTML escaping
 		`p%40ss+w%22rd%2F%C3%A9%26%3Cx%3E%27%5C`,
 		`p@ss%20w%22rd%2F%C3%A9&%3Cx%3E%27%5C`,
 		`p@ss w&#34;rd/é&amp;&lt;x&gt;&#39;\`,

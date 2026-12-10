@@ -27,15 +27,15 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-// Flux de sortie d'un script.
+// Output streams of a script.
 const (
-	fluxSortie = 1 // sortie standard : lignes et @etape
-	fluxErreur = 2 // sortie d'erreur
+	fluxSortie = 1 // standard output: lines and @etape
+	fluxErreur = 2 // error output
 )
 
-// description est ce que l'exécuteur reçoit de l'agent pour lancer un
-// script : l'archive vérifiée, l'exécutable, ses arguments et tout son
-// environnement (secrets compris, jamais écrits).
+// description is what the executor receives from the agent to start a
+// script: the verified archive, the executable, its arguments and its
+// whole environment (secrets included, never written).
 type description struct {
 	ID         string   `json:"id"`
 	Zip        []byte   `json:"zip"`
@@ -44,32 +44,32 @@ type description struct {
 	Args       []string `json:"args,omitempty"`
 	Env        []string `json:"env"`
 
-	// Pour la bibliothèque d'aide, jamais envoyés à l'exécuteur.
+	// For the helper library, never sent to the executor.
 	Connexion     string `json:"-"`
 	Destination   string `json:"-"`
 	UtilisateurID int64  `json:"-"`
 }
 
-// lanceur démarre une exécution : directement (tests) ou par
-// relais-script@<id>.service (décision 4). sortie reçoit les octets lus,
-// par flux, dans l'ordre de chaque flux.
+// lanceur starts an execution: directly (tests) or through
+// relais-script@<id>.service (decision 4). sortie receives the bytes
+// read, per stream, in the order of each stream.
 type lanceur interface {
 	demarrer(d description, jeton string, reseau bool, sortie func(flux int, b []byte)) (processus, error)
 }
 
-// processus est une exécution démarrée.
+// processus is a started execution.
 type processus interface {
-	// arreter : SIGTERM au groupe, ou SIGKILL si force.
+	// arreter: SIGTERM to the group, or SIGKILL if force.
 	arreter(force bool)
-	// attendre rend le code du script une fois ses sorties lues.
+	// attendre returns the script's code once its outputs are read.
 	attendre() (int, error)
 }
 
-// --- Côté exécuteur : extraction et lancement du script ---
+// --- Executor side: extraction and start of the script ---
 
-// lancerScript extrait le script dans dossier/script et le lance, dossier
-// courant dossier, avec l'environnement de d seul, dans son propre groupe
-// de processus.
+// lancerScript extracts the script into dossier/script and starts it,
+// current folder dossier, with d's environment alone, in its own process
+// group.
 func lancerScript(d description, dossier string, sortie func(flux int, b []byte)) (*processusLocal, error) {
 	racine := filepath.Join(dossier, "script")
 	if err := extraire(d.Zip, d.Racine, d.Executable, racine); err != nil {
@@ -123,7 +123,7 @@ func (p *processusLocal) arreter(force bool) {
 	syscall.Kill(-p.cmd.Process.Pid, sig)
 }
 
-// attendre rend le code de sortie ; tué par un signal : 128 + signal.
+// attendre returns the exit code; killed by a signal: 128 + signal.
 func (p *processusLocal) attendre() (int, error) {
 	p.lectures.Wait()
 	err := p.cmd.Wait()
@@ -140,10 +140,10 @@ func (p *processusLocal) attendre() (int, error) {
 	return 0, nil
 }
 
-// --- Lanceur direct (tests) ---
+// --- Direct launcher (tests) ---
 
-// lanceurDirect lance le script dans un sous-processus de l'agent, dans
-// dossier/<id> (0700) : pour les tests, à la place de systemd.
+// lanceurDirect starts the script in a subprocess of the agent, in
+// dossier/<id> (0700): for the tests, in place of systemd.
 type lanceurDirect struct{ dossier string }
 
 func (l *lanceurDirect) demarrer(d description, _ string, _ bool, sortie func(int, []byte)) (processus, error) {
@@ -157,20 +157,20 @@ func (l *lanceurDirect) demarrer(d description, _ string, _ bool, sortie func(in
 	return lancerScript(d, dossier, sortie)
 }
 
-// --- Socket de l'exécuteur ---
+// --- Executor socket ---
 
-// Trames de la socket CheminSocket, une ligne JSON chacune :
+// Frames of the CheminSocket socket, one JSON line each:
 //
-//	exécuteur → agent  {"op":"executer","id":…,"jeton":…}
-//	agent → exécuteur  {"description":{…}} ou {"erreur":"…"}
-//	exécuteur → agent  {"f":1,"d":"<base64>"}…, puis {"fin":true,"code":N}
+//	executor → agent   {"op":"executer","id":…,"jeton":…}
+//	agent → executor   {"description":{…}} or {"erreur":"…"}
+//	executor → agent   {"f":1,"d":"<base64>"}…, then {"fin":true,"code":N}
 //
-// et, pour la bibliothèque d'aide (relais-agent aide, trames du paquet
-// aide) :
+// and, for the helper library (relais-agent aide, frames of the aide
+// package):
 //
 //	script → agent     {"op":"aide.<commande>","id":…,"jeton":…,"aide":{…}}
-//	agent → script     {"d":"<base64>"}…, puis {"fin":true,"code":N,"erreur":"…"},
-//	                   ou {"erreur":"…"} (jeton refusé)
+//	agent → script     {"d":"<base64>"}…, then {"fin":true,"code":N,"erreur":"…"},
+//	                   or {"erreur":"…"} (token refused)
 type trameSocket struct {
 	Op          string        `json:"op,omitempty"`
 	ID          string        `json:"id,omitempty"`
@@ -184,44 +184,44 @@ type trameSocket struct {
 	Code        int           `json:"code,omitempty"`
 }
 
-// attente est une exécution démarrée par systemd, en attente de son
-// exécuteur, puis suivie par lui.
+// attente is an execution started by systemd, waiting for its executor,
+// then followed by it.
 type attente struct {
 	d      description
 	jeton  string
 	sortie func(int, []byte)
 
-	prise    bool          // l'exécuteur s'est présenté (une seule fois)
-	connecte chan struct{} // fermé à la présentation
-	fini     chan struct{} // fermé à la fin
+	prise    bool          // the executor introduced itself (only once)
+	connecte chan struct{} // closed at the introduction
+	fini     chan struct{} // closed at the end
 	code     int
 	err      error
 }
 
-// serveur sert CheminSocket : n'admet que l'uid de relais-script (uid)
-// et le jeton d'une exécution en attente (exécuteur), ou en cours
-// (bibliothèque d'aide).
+// serveur serves CheminSocket: only admits relais-script's uid (uid) and
+// the token of an execution waiting (executor), or in progress (helper
+// library).
 type serveur struct {
 	uid int
-	// aide sert les opérations aide.* ; nil : refusées.
+	// aide serves the aide.* operations; nil: refused.
 	aide *aide.Service
-	// pair dit si le processus pid est dans l'unité de l'exécution id ;
-	// nil : non vérifié (lanceur des tests).
+	// pair says whether process pid is in the unit of execution id; nil: not
+	// checked (tests' launcher).
 	pair func(pid int, id string) bool
-	// fenetres : une exécution ouvre la fenêtre de dépôt TFTP de son
-	// équipement de son lancement à sa fin ; nil : aucune.
+	// fenetres: an execution opens the TFTP drop window of its device from
+	// its start to its end; nil: none.
 	fenetres *fenetres.Fenetres
 
 	mu       sync.Mutex
-	attentes map[string]*attente // par id
+	attentes map[string]*attente // by id
 }
 
 func nouveauServeur(uid int) *serveur {
 	return &serveur{uid: uid, attentes: map[string]*attente{}}
 }
 
-// servir écoute chemin jusqu'à la fin de ctx. La socket est ouverte à
-// tous (0666) : l'uid et le jeton font le tri.
+// servir listens on chemin until the end of ctx. The socket is open to
+// all (0666): the uid and the token do the sorting.
 func (s *serveur) servir(ctx context.Context, chemin string) error {
 	ln, err := net.Listen("unix", chemin)
 	if err != nil {
@@ -313,8 +313,8 @@ func (s *serveur) connexion(c net.Conn) {
 	}
 }
 
-// lireTrame lit une ligne JSON (16 Mio au plus : la description porte
-// l'archive).
+// lireTrame reads a JSON line (16 MiB at most: the description carries
+// the archive).
 func lireTrame(r *bufio.Reader, v any) error {
 	var b []byte
 	for {
@@ -332,7 +332,7 @@ func lireTrame(r *bufio.Reader, v any) error {
 	}
 }
 
-// prendre rend l'exécution en attente de q (id et jeton), une seule fois.
+// prendre returns the waiting execution of q (id and token), only once.
 func (s *serveur) prendre(q trameSocket) *attente {
 	if q.Op != "executer" {
 		return nil
@@ -348,12 +348,12 @@ func (s *serveur) prendre(q trameSocket) *attente {
 	return a
 }
 
-// servirAide sert une opération de la bibliothèque d'aide. Le jeton de
-// l'exécution vaut pour toutes ses opérations, tant qu'elle tourne : le
-// script l'appelle autant de fois qu'il faut. Il ne sort pas de l'unité :
-// le processus appelant doit être dans relais-script@<id>.service (cgroup,
-// vérifié par pair), ce qui ferme la porte à une autre exécution qui
-// lirait l'environnement de celle-ci (même uid relais-script).
+// servirAide serves an operation of the helper library. The execution's
+// token is valid for all its operations, while it runs: the script calls
+// it as many times as needed. It does not leave the unit: the calling
+// process must be in relais-script@<id>.service (cgroup, checked by
+// pair), which closes the door to another execution that would read this
+// one's environment (same relais-script uid).
 func (s *serveur) servirAide(c net.Conn, r *bufio.Reader, q trameSocket, pid int) {
 	a := s.enCours(q.ID, q.Jeton)
 	if a == nil || q.Aide == nil || s.aide == nil || (s.pair != nil && !s.pair(pid, a.d.ID)) {
@@ -364,8 +364,8 @@ func (s *serveur) servirAide(c net.Conn, r *bufio.Reader, q trameSocket, pid int
 	s.aide.Servir(x, strings.TrimPrefix(q.Op, aide.PrefixeOp), *q.Aide, r, c)
 }
 
-// enCours retrouve par son jeton l'exécution dont l'exécuteur s'est
-// présenté et qui n'est pas finie ; id, s'il est donné, doit être le sien.
+// enCours finds by its token the execution whose executor has introduced
+// itself and which is not finished; id, if given, must be its own.
 func (s *serveur) enCours(id, jeton string) *attente {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -386,13 +386,13 @@ func (s *serveur) enCours(id, jeton string) *attente {
 	return trouvee
 }
 
-// dansUnite dit si le processus pid tourne dans l'unité de l'exécution id.
+// dansUnite says whether process pid runs in the unit of execution id.
 func dansUnite(pid int, id string) bool {
 	return dansUniteDe(fmt.Sprintf("/proc/%d/cgroup", pid), id)
 }
 
-// dansUniteDe lit le fichier cgroup d'un processus : l'unité de
-// l'exécution id doit être un élément de son chemin.
+// dansUniteDe reads a process's cgroup file: the unit of execution id
+// must be an element of its path.
 func dansUniteDe(chemin, id string) bool {
 	b, err := os.ReadFile(chemin)
 	if err != nil {
@@ -400,7 +400,7 @@ func dansUniteDe(chemin, id string) bool {
 	}
 	unites := []string{fmt.Sprintf(uniteScript, id), fmt.Sprintf(uniteScriptReseau, id)}
 	for _, l := range strings.Split(string(b), "\n") {
-		// hiérarchie:contrôleurs:chemin
+		// hierarchy:controllers:path
 		champs := strings.SplitN(l, ":", 3)
 		if len(champs) != 3 {
 			continue
@@ -423,8 +423,8 @@ func (s *serveur) attendre(d description, jeton string, sortie func(int, []byte)
 	return a
 }
 
-// oublier retire l'exécution id : son jeton n'ouvre plus rien, sa session
-// d'aide est fermée.
+// oublier removes execution id: its token no longer opens anything, its
+// helper session is closed.
 func (s *serveur) oublier(id string) {
 	s.mu.Lock()
 	delete(s.attentes, id)
@@ -435,22 +435,22 @@ func (s *serveur) oublier(id string) {
 	}
 }
 
-// --- Lanceur systemd ---
+// --- systemd launcher ---
 
-// Gabarits des unités : relais-script-reseau@ ajoute CAP_NET_RAW pour les
-// scripts « besoin: reseau ».
+// Unit templates: relais-script-reseau@ adds CAP_NET_RAW for the
+// "besoin: reseau" scripts.
 const (
 	uniteScript       = "relais-script@%s.service"
 	uniteScriptReseau = "relais-script-reseau@%s.service"
 )
 
-// delaiExecuteur : l'exécuteur qui ne s'est pas présenté à temps est
-// abandonné (lancement impossible).
+// delaiExecuteur: an executor that did not introduce itself in time is
+// abandoned (start impossible).
 var delaiExecuteur = 30 * time.Second
 
-// lanceurSystemd démarre relais-script@<id>.service (polkit : start et
-// stop seulement), après avoir déposé le jeton de l'exécution dans
-// jetons/<id>.jeton (LoadCredential).
+// lanceurSystemd starts relais-script@<id>.service (polkit: start and
+// stop only), after dropping the execution's token into jetons/<id>.jeton
+// (LoadCredential).
 type lanceurSystemd struct {
 	jetons    string
 	srv       *serveur
@@ -495,7 +495,8 @@ type processusSystemd struct {
 	chemin string
 }
 
-// arreter : systemd envoie SIGTERM au groupe puis SIGKILL à TimeoutStopSec.
+// arreter: systemd sends SIGTERM to the group then SIGKILL at
+// TimeoutStopSec.
 func (p *processusSystemd) arreter(force bool) {
 	if err := p.l.systemctl("stop", "--no-block", p.unite); err != nil {
 		log.Printf("scripts : %v", err)
@@ -515,17 +516,18 @@ func (p *processusSystemd) attendre() (int, error) {
 	return p.a.code, p.a.err
 }
 
-// finir oublie l'attente et vide le jeton (fichier gardé, jamais
-// supprimé : un jeton vide n'ouvre plus rien).
+// finir forgets the waiting entry and empties the token (file kept, never
+// deleted: an empty token no longer opens anything).
 func (p *processusSystemd) finir() {
 	p.l.srv.oublier(p.a.d.ID)
 	agentclient.EcrireFichier(p.chemin, nil)
 }
 
-// --- Exécuteur : « relais-agent executer <id> » ---
+// --- Executor: "relais-agent executer <id>" ---
 
-// executer joint l'agent par socket avec jeton, reçoit la description de
-// l'exécution id, lance le script dans dossier et relaie ses sorties.
+// executer reaches the agent through socket with jeton, receives the
+// description of execution id, starts the script in dossier and relays
+// its outputs.
 func executer(ctx context.Context, socket, id, jeton, dossier string) error {
 	var dl net.Dialer
 	c, err := dl.DialContext(ctx, "unix", socket)
@@ -571,7 +573,7 @@ func executer(ctx context.Context, socket, id, jeton, dossier string) error {
 	return err
 }
 
-// jetonAleatoire rend 32 octets aléatoires en hexadécimal.
+// jetonAleatoire returns 32 random bytes in hexadecimal.
 func jetonAleatoire() string {
 	var b [32]byte
 	rand.Read(b[:])

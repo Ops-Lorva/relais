@@ -16,8 +16,8 @@ import (
 	"github.com/Ops-Lorva/relais/internal/agentproto"
 )
 
-// demanderAide passe une opération aide.* sur la socket ; rend la sortie,
-// la fin (nil : présentation refusée).
+// demanderAide passes an aide.* operation on the socket; returns the
+// output, the end (nil: introduction refused).
 func demanderAide(t *testing.T, socket string, q trameSocket) (string, *trameSocket) {
 	t.Helper()
 	c, err := net.Dial("unix", socket)
@@ -44,11 +44,11 @@ func demanderAide(t *testing.T, socket string, q trameSocket) (string, *trameSoc
 	}
 }
 
-// TestJetonExecution : le jeton d'une exécution ouvre les opérations
-// aide.* autant de fois qu'il faut tant qu'elle tourne, et seulement
-// pour elle : ni avant son exécuteur, ni après sa fin, ni avec un autre
-// identifiant, ni depuis un processus hors de son unité ; l'exécution
-// est retrouvée par son jeton, avec sa connexion.
+// TestJetonExecution: an execution's token opens the aide.* operations
+// as many times as needed while it runs, and only for it: neither before
+// its executor, nor after its end, nor with another identifier, nor from
+// a process outside its unit; the execution is found by its token, with
+// its connection.
 func TestJetonExecution(t *testing.T) {
 	m, sd, srv := bancSocket(t)
 	srv.aide = aide.Nouveau(aide.Composants{Dossier: t.TempDir()})
@@ -61,7 +61,7 @@ func TestJetonExecution(t *testing.T) {
 		return fin
 	}
 
-	// Avant l'exécuteur : refusé.
+	// Before the executor: refused.
 	srv.attendre(description{ID: "x-0"}, "jeton-0", func(int, []byte) {})
 	if ipVers("x-0", "jeton-0") != nil {
 		t.Fatal("admis avant l'exécuteur")
@@ -90,7 +90,7 @@ func TestJetonExecution(t *testing.T) {
 	if f := ipVers("", jeton); f == nil || f.Code != 0 {
 		t.Fatalf("sans identifiant (retrouvée par le jeton) : %+v", f)
 	}
-	// La connexion de l'exécution est connue de l'aide.
+	// The execution's connection is known to the helper.
 	if _, f := demanderAide(t, socket, trameSocket{Op: "aide.connect", ID: id, Jeton: jeton, Aide: &aide.Requete{}}); f == nil || f.Code != aide.CodeEchec || !strings.Contains(f.Erreur, "SSH") {
 		t.Fatalf("connect : %+v", f)
 	}
@@ -99,11 +99,11 @@ func TestJetonExecution(t *testing.T) {
 			t.Fatalf("%+v admis", c)
 		}
 	}
-	// Opération sans corps, ou exécuteur présenté une seconde fois.
+	// Operation without a body, or executor introduced a second time.
 	if _, f := demanderAide(t, socket, trameSocket{Op: "aide.fin", ID: id, Jeton: jeton}); f != nil {
 		t.Fatal("aide sans corps admise")
 	}
-	// Hors de l'unité de l'exécution : refusé.
+	// Outside the execution's unit: refused.
 	srv.pair = func(int, string) bool { return false }
 	if ipVers(id, jeton) != nil {
 		t.Fatal("admis hors de l'unité")
@@ -119,7 +119,7 @@ func TestJetonExecution(t *testing.T) {
 	}
 }
 
-// TestDansUnite : un processus n'est de l'exécution que dans son unité.
+// TestDansUnite: a process belongs to the execution only within its unit.
 func TestDansUnite(t *testing.T) {
 	dir := t.TempDir()
 	ecrire := func(contenu string) string {
@@ -146,10 +146,10 @@ func TestDansUnite(t *testing.T) {
 	}
 }
 
-// TestFenetreTFTPDeLExecution : une exécution ouvre la fenêtre de dépôt
-// TFTP de sa cible (connexion SSH) dès son lancement ; relais_ip_vers y
-// ajoute l'adresse donnée ; la fin de l'exécution la ferme (M2 de l'audit
-// v1).
+// TestFenetreTFTPDeLExecution: an execution opens the TFTP drop window of
+// its target (SSH connection) as soon as it starts; relais_ip_vers adds
+// the given address to it; the end of the execution closes it (M2 of the
+// v1 audit).
 func TestFenetreTFTPDeLExecution(t *testing.T) {
 	m, sd, srv := bancSocket(t)
 	fen := fenetres.Nouvelles()
@@ -194,10 +194,10 @@ func TestFenetreTFTPDeLExecution(t *testing.T) {
 	}
 }
 
-// TestDepotIntrusFaitEchouer (recette v1) : une exécution sur la console
-// dont le dépôt sans adresse connue vient d'une autre adresse que celle
-// que le script annonce ensuite échoue, avec un message qui le dit, même
-// si le script sort à 0.
+// TestDepotIntrusFaitEchouer (v1 acceptance test): an execution on the
+// console whose drop without a known address comes from an address other
+// than the one the script announces afterwards fails, with a message
+// saying so, even if the script exits with 0.
 func TestDepotIntrusFaitEchouer(t *testing.T) {
 	m, _, srv := bancSocket(t)
 	fen := fenetres.Nouvelles()

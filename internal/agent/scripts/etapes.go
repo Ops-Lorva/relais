@@ -9,12 +9,12 @@ import (
 	"github.com/Ops-Lorva/relais/internal/agentproto"
 )
 
-// motifEtape : « @etape N [ok|ko|encours [message]] » sur la sortie
-// standard ; sans statut, l'étape est annoncée (en cours).
+// motifEtape: "@etape N [ok|ko|encours [message]]" on standard output;
+// without a status, the step is announced (in progress).
 var motifEtape = regexp.MustCompile(`^@etape ([0-9]{1,4})(?: +(ok|ko|encours)(?: +(.*))?)? *$`)
 
-// lireEtape lit une ligne d'étape ; n est le nombre d'étapes du
-// manifeste. Faux : ligne ordinaire.
+// lireEtape reads a step line; n is the number of steps of the manifest.
+// False: ordinary line.
 func lireEtape(ligne string, n int) (agentproto.ExecutionEtat, bool) {
 	m := motifEtape.FindStringSubmatch(ligne)
 	if m == nil {
@@ -31,7 +31,7 @@ func lireEtape(ligne string, n int) (agentproto.ExecutionEtat, bool) {
 	return agentproto.ExecutionEtat{Etape: rang, Statut: statut, Message: strings.TrimSpace(m[3])}, true
 }
 
-// dernieresEtapes rend le dernier état de chaque étape, dans l'ordre.
+// dernieresEtapes returns the last state of each step, in order.
 func dernieresEtapes(l []agentproto.ExecutionEtat) []agentproto.ExecutionEtat {
 	par := map[int]agentproto.ExecutionEtat{}
 	for _, e := range l {

@@ -23,26 +23,25 @@ import (
 	"github.com/Ops-Lorva/relais/internal/manifeste"
 )
 
-// ErrDemande : demande de lancement mal formée (id, connexion,
-// destination).
+// ErrDemande: malformed start request (id, connection, destination).
 var ErrDemande = errors.New("scripts : demande invalide")
 
-// errExecuteurAbsent : l'exécuteur ne s'est jamais présenté.
+// errExecuteurAbsent: the executor never introduced itself.
 var errExecuteurAbsent = errors.New("exécuteur jamais présenté")
 
 const (
-	// dureeMaxPlafond borne duree_max (et la remplace si absente).
+	// dureeMaxPlafond bounds duree_max (and replaces it if missing).
 	dureeMaxPlafond = 4 * time.Hour
-	// delaiArret : SIGKILL après SIGTERM.
+	// delaiArret: SIGKILL after SIGTERM.
 	delaiArret = 10 * time.Second
-	// delaiLister borne « --lister ».
+	// delaiLister bounds "--lister".
 	delaiLister = 10 * time.Second
-	// maxEvenements : étapes et lignes gardées pour Suivre ; au-delà, les
-	// plus anciennes sont oubliées.
+	// maxEvenements: steps and lines kept for Suivre; beyond it, the oldest
+	// are forgotten.
 	maxEvenements = 20000
-	// gardeesFinies : exécutions finies gardées pour Suivre.
+	// gardeesFinies: finished executions kept for Suivre.
 	gardeesFinies = 50
-	// abandonSuivi : un suivi qui ne lit plus est abandonné.
+	// abandonSuivi: a follower that no longer reads is abandoned.
 	abandonSuivi = time.Minute
 )
 
@@ -50,7 +49,7 @@ var (
 	motifConnexion = regexp.MustCompile(`^(console:[A-Za-z0-9._-]{1,64}|(ssh|telnet):[A-Za-z0-9.:%\[\]_-]{1,253})$`)
 	motifParam     = regexp.MustCompile(`^[a-z][a-z0-9_]{0,63}$`)
 	motifSecret    = regexp.MustCompile(`^RELAIS_[A-Z0-9_]{1,96}$`)
-	// reservees : variables posées par l'agent, jamais par un secret.
+	// reservees: variables set by the agent, never by a secret.
 	reservees = []string{EnvExecution, EnvConnexion, EnvConsole, EnvDestination, EnvSocket, EnvJeton, EnvAide, EnvAidePython}
 )
 
@@ -60,25 +59,25 @@ type moteur struct {
 	conf        *confiance
 	g           *magasin
 	hist        *historique
-	lues        *lectures // dernière lecture d'inventaire par connexion
+	lues        *lectures // last inventory read per connection
 	l           lanceur
 	envoyer     func(agentproto.Message) error
 	maintenant  func() time.Time
-	socket      string // Composants.Socket, donnée aux scripts
+	socket      string // Composants.Socket, given to the scripts
 	dossierAide string
-	// Remplacés en test.
+	// Replaced in tests.
 	delaiArret, delaiLister time.Duration
 
 	mu          sync.Mutex
 	telecharger func(context.Context, agentproto.ScriptPublie) ([]byte, error)
-	aide        *aide.Service // dépôts des scripts ; nil en test
-	// fenetres : dépôts TFTP retenus, conclus à la fin (Composants.Fenetres).
+	aide        *aide.Service // scripts' drops; nil in tests
+	// fenetres: held TFTP drops, concluded at the end (Composants.Fenetres).
 	fenetres   *fenetres.Fenetres
 	executions map[string]*execution
 	finies     []string
-	connexions map[string]string // connexion → id de l'exécution
+	connexions map[string]string // connection → execution id
 	enCours    sync.WaitGroup
-	listeMu    sync.Mutex // une liste reçue à la fois
+	listeMu    sync.Mutex // one received list at a time
 }
 
 var _ Moteur = (*moteur)(nil)
@@ -124,28 +123,28 @@ func nouveauMoteur(ctx context.Context, c Composants, l lanceur) (*moteur, error
 	return m, nil
 }
 
-// attendreTout attend la fin des exécutions en cours.
+// attendreTout waits for the end of the executions in progress.
 func (m *moteur) attendreTout() { m.enCours.Wait() }
 
-// evenement est une étape ou une ligne d'une exécution.
+// evenement is a step or a line of an execution.
 type evenement struct {
 	etape *agentproto.ExecutionEtat
 	ligne string
 }
 
-// execution est une exécution en cours ou finie. Ni secret ni jeton n'y
-// sont gardés : seul le masque (dans les découpeurs du lanceur) les
-// connaît, le temps de l'exécution.
+// execution is an execution in progress or finished. Neither secret nor
+// token is kept in it: only the mask (in the launcher's splitters) knows
+// them, for the duration of the execution.
 type execution struct {
 	id     string
-	d      Demande // sans Secrets
+	d      Demande // without Secrets
 	script Script
 	debut  time.Time
 
 	mu             sync.Mutex
-	change         chan struct{} // fermé, puis remplacé, à chaque événement
+	change         chan struct{} // closed, then replaced, at each event
 	evts           []evenement
-	base           int // événements oubliés
+	base           int // forgotten events
 	etapes         []agentproto.ExecutionEtat
 	dernieres      []string
 	derniereErreur string
@@ -153,8 +152,8 @@ type execution struct {
 	p              processus
 	arret          int
 	minuteurs      []*time.Timer
-	// donnees : lignes structurées (lignes.ParExecutionMax au plus),
-	// retirées de la sortie lisible ; ignorees : mal formées ou en trop.
+	// donnees: structured lines (lignes.ParExecutionMax at most), removed
+	// from the readable output; ignorees: malformed or in excess.
 	donnees  []lignes.Ligne
 	ignorees int
 }
@@ -193,8 +192,8 @@ func (x *execution) ligneSortie(l string) {
 	x.ajouter(evenement{ligne: l})
 }
 
-// donnee garde une ligne structurée de la sortie standard (déjà masquée),
-// ou la compte si elle est mal formée ou en trop.
+// donnee keeps a structured line of the standard output (already
+// masked), or counts it if it is malformed or in excess.
 func (x *execution) donnee(l string) {
 	d, ok := lignes.Analyser(l)
 	x.mu.Lock()
@@ -206,9 +205,10 @@ func (x *execution) donnee(l string) {
 	x.donnees = append(x.donnees, d)
 }
 
-// parties découpe les lignes structurées de l'exécution id en messages
-// execution.donnees de agentproto.DonneesOctetsMax au plus (JSON des
-// lignes ; une ligne seule passe toujours) ; aucun sans ligne ni ignorée.
+// parties splits the structured lines of execution id into
+// execution.donnees messages of agentproto.DonneesOctetsMax at most (JSON
+// of the lines; a single line always goes through); none without a line
+// or an ignored one.
 func parties(id string, donnees []lignes.Ligne, ignorees int) []agentproto.ExecutionDonnees {
 	if len(donnees) == 0 && ignorees == 0 {
 		return nil
@@ -245,9 +245,9 @@ func idAleatoire(prefixe string) string {
 	return prefixe + hex.EncodeToString(b[:])
 }
 
-// trouver rend le script d'une demande : local, ou signé (téléchargé à la
-// demande pour le hub, décision 6). Hors du hub, un script signé doit être
-// publié vers ce boîtier.
+// trouver returns the script of a request: local, or signed (downloaded
+// on demand for the hub, decision 6). Outside the hub, a signed script
+// must be published to this box.
 func (m *moteur) trouver(ctx context.Context, d Demande) (entree, error) {
 	if d.Local {
 		return m.g.local(d.Slug, d.Version)
@@ -275,8 +275,8 @@ func (m *moteur) trouver(ctx context.Context, d Demande) (entree, error) {
 	return e, err
 }
 
-// environnement rend l'environnement du script (docs/en/scripts.md) et les
-// valeurs à masquer.
+// environnement returns the script's environment (docs/en/scripts.md)
+// and the values to mask.
 func (m *moteur) environnement(d Demande, jeton string) ([]string, []string) {
 	env := map[string]string{}
 	for k, v := range d.Params {
@@ -312,7 +312,7 @@ func (m *moteur) environnement(d Demande, jeton string) ([]string, []string) {
 	return l, secrets
 }
 
-// environnementBase : bibliothèque d'aide (PATH, PYTHONPATH), langue.
+// environnementBase: helper library (PATH, PYTHONPATH), language.
 func environnementBase(aide string) map[string]string {
 	return map[string]string{
 		EnvAide: aide + "/relais.sh", EnvAidePython: aide + "/relais.py",
@@ -424,7 +424,7 @@ func (m *moteur) Lancer(ctx context.Context, d Demande) (string, error) {
 	return d.ID, nil
 }
 
-// finir clôt x : code, historique, remontée d'une exécution locale.
+// finir closes x: code, history, report of a local execution.
 func (m *moteur) finir(x *execution, masque *masque, code int, err error) {
 	x.mu.Lock()
 	switch {
@@ -439,9 +439,9 @@ func (m *moteur) finir(x *execution, masque *masque, code int, err error) {
 	for _, t := range x.minuteurs {
 		t.Stop()
 	}
-	// Dépôts TFTP retenus : gardés si l'exécution réussit, sauf intrus
-	// (dépôt sans adresse connue venu d'une autre adresse que celles que
-	// le script a annoncées), qui la fait échouer.
+	// Held TFTP drops: kept if the execution succeeds, except an intruder
+	// (drop without a known address coming from an address other than those
+	// the script announced), which makes it fail.
 	if intrus := m.fenetres.Conclure(x.id, code == 0); intrus.IsValid() && code == 0 {
 		code = agentproto.CodeDepotRefuse
 		x.derniereErreur = fmt.Sprintf("%v : %s", ErrDepotIntrus, intrus)
@@ -468,15 +468,15 @@ func (m *moteur) finir(x *execution, masque *masque, code int, err error) {
 	x.donnees = nil
 	x.mu.Unlock()
 
-	// Inventaire : sa lecture reste proposée aux formulaires locaux.
+	// Inventory: its read stays offered to the local forms.
 	if x.script.Manifeste.ARole(manifeste.RoleInventaire) {
 		if err := m.lues.noter(x.d.Connexion, time.Unix(fin.Fin, 0), lues); err != nil {
 			log.Printf("scripts : lecture de %s : %v", x.id, err)
 		}
 	}
 
-	// Lignes structurées d'abord, par la file hors ligne : le hub les a
-	// avant execution.fin ou execution.locale.
+	// Structured lines first, through the offline queue: the hub has them
+	// before execution.fin or execution.locale.
 	for _, p := range donnees {
 		if msg, err := agentproto.Nouveau(agentproto.TExecutionDonnees, p); err == nil {
 			if err := m.envoyer(msg); err != nil {
@@ -485,8 +485,8 @@ func (m *moteur) finir(x *execution, masque *masque, code int, err error) {
 		}
 	}
 
-	// Historique et remontée avant la fin visible : qui suit l'exécution
-	// la retrouve déjà dans l'historique.
+	// History and report before the visible end: whoever follows the
+	// execution already finds it in the history.
 	if err := m.hist.ajouter(locale); err != nil {
 		log.Printf("scripts : historique : %v", err)
 	}
@@ -517,8 +517,8 @@ func (m *moteur) finir(x *execution, masque *masque, code int, err error) {
 	m.mu.Unlock()
 }
 
-// arreter demande l'arrêt de x (SIGTERM, puis SIGKILL après delaiArret) ;
-// code est celui de la fin si aucun arrêt n'était déjà demandé.
+// arreter requests the stop of x (SIGTERM, then SIGKILL after
+// delaiArret); code is the end's code if no stop was already requested.
 func (m *moteur) arreter(x *execution, code int) bool {
 	x.mu.Lock()
 	defer x.mu.Unlock()
@@ -604,8 +604,8 @@ func (m *moteur) Suivre(id string) (<-chan agentproto.ExecutionEtat, <-chan stri
 
 func (m *moteur) Historique() []agentproto.ExecutionLocale { return m.hist.liste() }
 
-// Valeurs exécute « --lister champ » sans paramètre ni secret, delaiLister
-// au plus ; une valeur JSON (chaîne ou objet) par ligne.
+// Valeurs runs "--lister champ" without parameters or secrets, delaiLister
+// at most; one JSON value (string or object) per line.
 func (m *moteur) Valeurs(ctx context.Context, slug, version, champ string) ([]json.RawMessage, error) {
 	e, err := m.g.publie(slug, version)
 	if errors.Is(err, ErrInconnu) {
@@ -694,7 +694,7 @@ func (m *moteur) DeposerLocal(identifiant string, zip io.Reader) (Script, error)
 
 func (m *moteur) ClesEnAttente() []Cle { return m.conf.attente() }
 
-// AccepterCle rend de confiance une clé en attente et le dit au hub.
+// AccepterCle makes a pending key trusted and tells the hub.
 func (m *moteur) AccepterCle(identifiant, empreinte string) error {
 	if err := m.conf.accepter(identifiant, empreinte); err != nil {
 		return err

@@ -20,10 +20,10 @@ import (
 	"github.com/Ops-Lorva/relais/internal/agentproto"
 )
 
-// systemdFaux tient le rôle de systemd pour relais-script@<id>.service :
-// « start » lit le jeton déposé (LoadCredential), crée le dossier de
-// l'exécution (StateDirectory, 0700) et lance l'exécuteur ; « stop »
-// l'interrompt (SIGTERM au script).
+// systemdFaux plays systemd's role for relais-script@<id>.service: "start"
+// reads the dropped token (LoadCredential), creates the execution's
+// folder (StateDirectory, 0700) and starts the executor; "stop"
+// interrupts it (SIGTERM to the script).
 type systemdFaux struct {
 	t       *testing.T
 	jetons  string
@@ -69,8 +69,8 @@ func (s *systemdFaux) systemctl(args ...string) error {
 	return nil
 }
 
-// bancSocket est un moteur dont le lanceur est celui de systemd, avec
-// systemdFaux et la vraie socket de l'exécuteur (uid courant admis).
+// bancSocket is an engine whose launcher is systemd's, with systemdFaux
+// and the executor's real socket (current uid admitted).
 func bancSocket(t *testing.T) (*moteur, *systemdFaux, *serveur) {
 	t.Helper()
 	ctx, arreter := context.WithCancel(context.Background())
@@ -99,10 +99,10 @@ func bancSocket(t *testing.T) (*moteur, *systemdFaux, *serveur) {
 	return m, sd, srv
 }
 
-// TestExecuteurParSocket : par systemd, l'exécuteur reçoit la description
-// par la socket avec le jeton déposé pour l'unité, et relaie la sortie ;
-// le jeton est vidé à la fin ; « besoin: reseau » choisit
-// relais-script-reseau@ ; l'annulation arrête l'unité.
+// TestExecuteurParSocket: through systemd, the executor receives the
+// description through the socket with the token dropped for the unit, and
+// relays the output; the token is emptied at the end; "besoin: reseau"
+// picks relais-script-reseau@; the cancellation stops the unit.
 func TestExecuteurParSocket(t *testing.T) {
 	m, sd, _ := bancSocket(t)
 	id := lancer(t, m, Demande{ID: "x-1", Slug: "etapes", Version: "1.0.0", Params: map[string]string{"cible": "sw1"},
@@ -135,7 +135,7 @@ func TestExecuteurParSocket(t *testing.T) {
 		}
 	}
 
-	// L'unité refusée par systemd : lancement impossible, connexion libre.
+	// The unit refused by systemd: start impossible, connection free.
 	sd.refuser = true
 	if _, err := m.Lancer(context.Background(), Demande{ID: "x-3", Slug: "etapes", Version: "1.0.0", Connexion: "console:console1", Origine: "hub", Technicien: true}); err == nil {
 		t.Fatal("unité refusée : lancement rendu")
@@ -147,8 +147,8 @@ func TestExecuteurParSocket(t *testing.T) {
 	suivre(t, m, "x-4")
 }
 
-// TestJetonExecuteur : la socket refuse un jeton faux, un second
-// exécuteur pour la même exécution, et un autre uid.
+// TestJetonExecuteur: the socket refuses a wrong token, a second executor
+// for the same execution, and another uid.
 func TestJetonExecuteur(t *testing.T) {
 	ctx, arreter := context.WithCancel(context.Background())
 	defer arreter()
@@ -184,8 +184,8 @@ func TestJetonExecuteur(t *testing.T) {
 	if r := demander(trameSocket{Op: "executer", ID: "x-1", Jeton: "bon-jeton"}); r.Description != nil {
 		t.Fatal("second exécuteur admis")
 	}
-	// Un autre uid que celui de relais-script : connexion fermée sans
-	// réponse.
+	// An uid other than relais-script's: connection closed without an
+	// answer.
 	autre := nouveauServeur(os.Getuid() + 1)
 	socket = filepath.Join(t.TempDir(), "autre.sock")
 	if err := autre.servir(ctx, socket); err != nil {
@@ -197,12 +197,12 @@ func TestJetonExecuteur(t *testing.T) {
 	}
 }
 
-// TestIsolementReel (Pi, root, paquet installé) : un script lancé par
-// relais-script@.service ne lit ni l'état de l'agent ni les ports série,
-// n'écrit que dans son dossier (0700), et le tunnel lui est fermé.
-// RELAIS_TEST_PI=1 sur le boîtier de recette, en root, relais-agent
-// arrêté (le test sert CheminSocket à sa place) ; magasin et confiance
-// de test dans un dossier temporaire, jetons dans /var/lib/relais
+// TestIsolementReel (Pi, root, package installed): a script started by
+// relais-script@.service reads neither the agent's state nor the serial
+// ports, only writes in its folder (0700), and the tunnel is closed to
+// it. RELAIS_TEST_PI=1 on the acceptance box, as root, relais-agent
+// stopped (the test serves CheminSocket in its place); test store and
+// trust in a temporary folder, tokens in /var/lib/relais
 // (LoadCredential).
 func TestIsolementReel(t *testing.T) {
 	if os.Getenv("RELAIS_TEST_PI") == "" {
@@ -247,8 +247,8 @@ func TestIsolementReel(t *testing.T) {
 	}
 }
 
-// TestExecuterHorsUnite : sans credential (hors de relais-script@), ou
-// avec un id invalide, l'exécuteur refuse net.
+// TestExecuterHorsUnite: without a credential (outside relais-script@),
+// or with an invalid id, the executor refuses outright.
 func TestExecuterHorsUnite(t *testing.T) {
 	t.Setenv("CREDENTIALS_DIRECTORY", "")
 	if err := Executer(context.Background(), "x-1"); err == nil || !strings.Contains(err.Error(), "CREDENTIALS_DIRECTORY") {
@@ -259,9 +259,9 @@ func TestExecuterHorsUnite(t *testing.T) {
 	}
 }
 
-// TestEnvironnementDuMoteur : le script joint la socket servie par le
-// moteur (Composants.Socket) et l'aide de Composants.Aide ; vides, celles
-// du paquet.
+// TestEnvironnementDuMoteur: the script reaches the socket served by the
+// engine (Composants.Socket) and the helper from Composants.Aide; when
+// empty, the package's.
 func TestEnvironnementDuMoteur(t *testing.T) {
 	for _, c := range []struct {
 		socket, aide          string

@@ -14,7 +14,7 @@ import (
 	"github.com/Ops-Lorva/relais/internal/signature"
 )
 
-// cleTest est une clé de publication de test.
+// cleTest is a test publishing key.
 type cleTest struct {
 	id, publique string
 	priv         ed25519.PrivateKey
@@ -29,8 +29,8 @@ func nouvelleCle(t *testing.T) cleTest {
 	return cleTest{signature.ID(pub), base64.StdEncoding.EncodeToString(pub), priv}
 }
 
-// annonce rend le message cle_publication de k, signé par par (rotation)
-// si par n'est pas nil.
+// annonce returns k's cle_publication message, signed by par (rotation)
+// if par is not nil.
 func (k cleTest) annonce(par *cleTest) agentproto.ClePublication {
 	c := agentproto.ClePublication{ID: k.id, Publique: k.publique}
 	if par != nil {
@@ -49,9 +49,9 @@ func chargerTest(t *testing.T, dossier string) *confiance {
 	return c
 }
 
-// TestCleNonConfiance : la première clé reçue est gardée ; une autre,
-// sans rotation signée, est refusée et mise en attente ; une charge signée
-// par une clé hors de confiance.json est refusée.
+// TestCleNonConfiance: the first key received is kept; another one,
+// without a signed rotation, is refused and put on hold; a payload signed
+// by a key outside confiance.json is refused.
 func TestCleNonConfiance(t *testing.T) {
 	dossier := t.TempDir()
 	a, b := nouvelleCle(t), nouvelleCle(t)
@@ -62,7 +62,7 @@ func TestCleNonConfiance(t *testing.T) {
 	if e := c.recevoir(b.annonce(nil), time.Unix(200, 0)); len(e.Cles) != 1 || e.Refusee != b.id {
 		t.Fatalf("seconde clé non signée : %+v", e)
 	}
-	// Une clé dont l'id ne correspond pas à la clé publique est ignorée.
+	// A key whose id does not match the public key is ignored.
 	faux := b.annonce(&a)
 	faux.ID = "0000000000000000"
 	if e := c.recevoir(faux, time.Unix(300, 0)); e.Refusee != "0000000000000000" || len(c.attente()) != 1 {
@@ -80,7 +80,7 @@ func TestCleNonConfiance(t *testing.T) {
 		t.Fatal("signature d'une autre clé acceptée sous l'id de confiance")
 	}
 
-	// Relu depuis le disque, par l'aide root (T11) aussi.
+	// Reread from disk, by the root helper (T11) too.
 	c2 := chargerTest(t, dossier)
 	if l := c2.cles(); len(l) != 1 || l[0] != a.id {
 		t.Fatalf("relu : %v", l)
@@ -99,8 +99,8 @@ func TestCleNonConfiance(t *testing.T) {
 	}
 }
 
-// TestRotationSignee : une clé signée par une clé de confiance est
-// acceptée ; signée par une clé hors confiance, ou mal signée, refusée.
+// TestRotationSignee: a key signed by a trusted key is accepted; signed
+// by an untrusted key, or badly signed, refused.
 func TestRotationSignee(t *testing.T) {
 	a, b, x := nouvelleCle(t), nouvelleCle(t), nouvelleCle(t)
 	c := chargerTest(t, t.TempDir())
@@ -117,15 +117,15 @@ func TestRotationSignee(t *testing.T) {
 	if e.Refusee != "" || len(e.Cles) != 2 || len(c.attente()) != 0 {
 		t.Fatalf("rotation signée : %+v, attente %+v", e, c.attente())
 	}
-	// Déjà de confiance : rien ne change.
+	// Already trusted: nothing changes.
 	if e := c.recevoir(b.annonce(nil), time.Unix(5, 0)); e.Refusee != "" || len(e.Cles) != 2 {
 		t.Fatalf("clé connue : %+v", e)
 	}
 }
 
-// TestCleAccepteeLocalement : un technicien accepte sur le boîtier la clé
-// en attente dont l'empreinte (ou l'id) lui est montrée ; une autre
-// empreinte ne change rien.
+// TestCleAccepteeLocalement: a technician accepts on the box the pending
+// key whose fingerprint (or id) is shown to them; another fingerprint
+// changes nothing.
 func TestCleAccepteeLocalement(t *testing.T) {
 	dossier := t.TempDir()
 	a, b := nouvelleCle(t), nouvelleCle(t)
