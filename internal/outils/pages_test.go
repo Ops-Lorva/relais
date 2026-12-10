@@ -11,15 +11,15 @@ import (
 	"github.com/Ops-Lorva/relais/internal/app/apptest"
 )
 
-// TestPageOutils : la page propose les interfaces remontées, les profils
-// de scan et les durées ; le shell n'y figure pas.
+// TestPageOutils: the page offers the reported interfaces, the scan
+// profiles and the durations; the shell does not appear there.
 func TestPageOutils(t *testing.T) {
 	b := nouveauBanc(t)
 	w := servir(b.hub(lea), httptest.NewRequest("GET", "/devices/1/tools", nil))
 	if w.Code != http.StatusOK {
 		t.Fatalf("%d", w.Code)
 	}
-	// Un outil à la fois (TestOngletOutils) : les cinq pages réunies.
+	// One tool at a time (TestOngletOutils): the five pages together.
 	corps := w.Body.String()
 	for _, o := range []string{"traceroute", "dns", "scan", "capture"} {
 		corps += servir(b.hub(lea), httptest.NewRequest("GET", "/devices/1/tools?t="+o, nil)).Body.String()
@@ -37,15 +37,15 @@ func TestPageOutils(t *testing.T) {
 	}
 }
 
-// TestCiblesProposees : passerelle, voisins CDP/LLDP, réseaux du boîtier,
-// hôtes du dernier scan et cibles récentes de l'utilisateur.
+// TestCiblesProposees: gateway, CDP/LLDP neighbours, box networks, hosts
+// of the last scan and the user's recent targets.
 func TestCiblesProposees(t *testing.T) {
 	b := nouveauBanc(t)
 	scan := b.lancer(lea, 1, "scan", url.Values{"profil": {"decouverte"}, "cible": {"192.0.2.0/24"}})
 	b.recevoir(1, agentproto.TOutilFin, agentproto.OutilFin{ID: scan, Resultat: &agentproto.ResultatOutil{Type: "scan", Debut: 1, Fin: 2,
 		Hotes: []agentproto.HoteScan{{IP: "192.0.2.50", Nom: "imprimante"}}}})
 	b.lancer(lea, 1, "ping", url.Values{"saisie": {"198.51.100.7"}, "nombre": {"4"}})
-	// Une cible de Marc n'est pas proposée à Léa.
+	// A target of Marc's is not offered to Léa.
 	if _, err := b.d.DB.Exec(`INSERT INTO outils_executions (id, boitier_id, type, params, lance_par, lance_le, fini_le) VALUES ('o-marc', 1, 'ping', '{"cible":"203.0.113.9","nombre":"4"}', 2, 5, 6)`); err != nil {
 		t.Fatal(err)
 	}
@@ -61,9 +61,9 @@ func TestCiblesProposees(t *testing.T) {
 	}
 }
 
-// TestServeursDNSProposes : le formulaire DNS ne propose que les serveurs
-// remontés par le boîtier (IPv4, hors boucle locale), pas la passerelle
-// ni les voisins, qu'il refuserait.
+// TestServeursDNSProposes: the DNS form only offers the servers reported
+// by the box (IPv4, excluding loopback), not the gateway nor the
+// neighbours, which it would refuse.
 func TestServeursDNSProposes(t *testing.T) {
 	b := nouveauBanc(t)
 	corps := servir(b.hub(lea), httptest.NewRequest("GET", "/devices/1/tools?t=dns", nil)).Body.String()
@@ -79,8 +79,8 @@ func TestServeursDNSProposes(t *testing.T) {
 	}
 }
 
-// TestScanGarde : le résultat d'un scan est gardé scellé et affiché en
-// table ; l'historique du boîtier le liste.
+// TestScanGarde: a scan's result is kept sealed and displayed as a
+// table; the box's history lists it.
 func TestScanGarde(t *testing.T) {
 	b := nouveauBanc(t)
 	id := b.lancer(lea, 1, "scan", url.Values{"profil": {"ssh-telnet"}, "cible": {"192.0.2.0/24"}})
@@ -103,9 +103,9 @@ func TestScanGarde(t *testing.T) {
 	}
 }
 
-// TestOutilsAutreSite : ni page, ni lancement, ni résultat, ni flux, ni
-// arrêt, ni capture d'un boîtier invisible ; une exécution d'un autre
-// boîtier ne se lit pas par l'URL de celui-ci.
+// TestOutilsAutreSite: neither page, nor launch, nor result, nor stream,
+// nor stop, nor capture of an invisible box; an execution of another box
+// cannot be read through this one's URL.
 func TestOutilsAutreSite(t *testing.T) {
 	b := nouveauBanc(t)
 	id := b.lancer(lea, 1, "ping", url.Values{"cible": {"192.0.2.1"}, "nombre": {"4"}})

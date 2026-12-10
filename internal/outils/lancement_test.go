@@ -20,14 +20,14 @@ import (
 	"github.com/Ops-Lorva/relais/internal/store"
 )
 
-// Utilisateurs du banc : Léa voit le site 1, Marc le site 2, Bruno est admin.
+// Bench users: Léa sees site 1, Marc site 2, Bruno is admin.
 var (
 	lea   = &app.Utilisateur{ID: 1, Nom: "Léa", Role: "technicien", Droits: droits.Technicien(), Sites: []int64{1}}
 	marc  = &app.Utilisateur{ID: 2, Nom: "Marc", Role: "technicien", Droits: droits.Technicien(), Sites: []int64{2}}
 	bruno = &app.Utilisateur{ID: 3, Nom: "Bruno", Role: "admin"}
 )
 
-// reseauRelais01 est le réseau remonté par le boîtier 1.
+// reseauRelais01 is the network reported by box 1.
 const reseauRelais01 = `{"profil":"dhcp","adresses":["192.0.2.10/24"],"passerelle":"192.0.2.1",
 	"voisin":{"nom":"sw-coeur","port":"Gi1/0/1","protocole":"cdp","adresse":"192.0.2.2"},
 	"voisins":[{"nom":"sw-coeur","port":"Gi1/0/1","protocole":"cdp","adresse":"192.0.2.2"}],
@@ -61,8 +61,8 @@ func nouveauBanc(t *testing.T) *banc {
 	return b
 }
 
-// hub rend les routes du paquet derrière le middleware d'authentification,
-// avec une session ouverte par passkey (dispensée d'élévation).
+// hub returns the package's routes behind the authentication middleware,
+// with a session opened by passkey (exempt from elevation).
 func (b *banc) hub(u *app.Utilisateur) http.Handler {
 	return b.hubSession(u, b.session(u.ID, "passkey"))
 }
@@ -75,7 +75,7 @@ func (b *banc) hubSession(u *app.Utilisateur, c *http.Cookie) http.Handler {
 	})
 }
 
-// session ouvre une session web complète, ouverte par le facteur donné.
+// session opens a complete web session, opened by the given factor.
 func (b *banc) session(id int64, facteur string) *http.Cookie {
 	jeton := fmt.Sprintf("session-%d-%s-%d", id, facteur, time.Now().UnixNano())
 	if _, err := b.d.DB.Exec(`INSERT INTO sessions_web (jeton_hash, utilisateur_id, cree_le, expire_le, etat, facteur) VALUES (?, ?, ?, ?, 'ok', ?)`,
@@ -91,14 +91,14 @@ func servir(h http.Handler, r *http.Request) *httptest.ResponseRecorder {
 	return w
 }
 
-// poster envoie un formulaire.
+// poster sends a form.
 func poster(h http.Handler, chemin string, v url.Values) *httptest.ResponseRecorder {
 	r := httptest.NewRequest(http.MethodPost, chemin, strings.NewReader(v.Encode()))
 	r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	return servir(h, r)
 }
 
-// lancer lance un outil comme u et rend l'ID de l'exécution.
+// lancer launches a tool as u and returns the execution's ID.
 func (b *banc) lancer(u *app.Utilisateur, boitier int64, outil string, v url.Values) string {
 	b.t.Helper()
 	w := poster(b.hub(u), fmt.Sprintf("/devices/%d/tools/%s", boitier, outil), v)
@@ -113,7 +113,7 @@ func (b *banc) lancer(u *app.Utilisateur, boitier int64, outil string, v url.Val
 	return id
 }
 
-// lancements rend les outil.lancer envoyés.
+// lancements returns the outil.lancer messages sent.
 func (b *banc) lancements() []agentproto.OutilLancer {
 	var l []agentproto.OutilLancer
 	for _, e := range b.fa.Envois() {
@@ -128,7 +128,7 @@ func (b *banc) lancements() []agentproto.OutilLancer {
 	return l
 }
 
-// recevoir fait recevoir au hub un message du boîtier.
+// recevoir makes the hub receive a message from the box.
 func (b *banc) recevoir(boitier int64, t string, v any) {
 	b.t.Helper()
 	m, err := agentproto.Nouveau(t, v)
@@ -154,10 +154,10 @@ func (b *banc) journal(action string) []string {
 	return l
 }
 
-// evenementSSE est un événement lu sur le flux d'une exécution.
+// evenementSSE is an event read on an execution's stream.
 type evenementSSE struct{ Nom, Donnee string }
 
-// suivre ouvre le flux SSE de l'exécution et rend ses événements.
+// suivre opens the execution's SSE stream and returns its events.
 func suivre(t *testing.T, srv *httptest.Server, c *http.Cookie, chemin string) <-chan evenementSSE {
 	t.Helper()
 	ctx, annuler := context.WithCancel(context.Background())
@@ -212,8 +212,8 @@ func attendreEvenement(t *testing.T, ev <-chan evenementSSE) evenementSSE {
 	return evenementSSE{}
 }
 
-// TestLancerPing : le ping part vers le boîtier avec ses paramètres, ses
-// lignes sont relayées en SSE, sa fin est gardée scellée et journalisée.
+// TestLancerPing: the ping goes to the box with its parameters, its lines
+// are relayed over SSE, its end is kept sealed and logged.
 func TestLancerPing(t *testing.T) {
 	b := nouveauBanc(t)
 	id := b.lancer(lea, 1, "ping", url.Values{"cible": {"192.0.2.1"}, "nombre": {"4"}})
@@ -232,7 +232,7 @@ func TestLancerPing(t *testing.T) {
 	ev := suivre(t, srv, c, "/devices/1/tools/runs/"+id+"/events")
 	b.recevoir(1, agentproto.TOutilLigne, agentproto.OutilLigne{ID: id, Ligne: "PING 192.0.2.1 56(84) bytes of data."})
 	b.recevoir(1, agentproto.TOutilLigne, agentproto.OutilLigne{ID: id, Ligne: "64 bytes from 192.0.2.1: icmp_seq=1\n64 bytes from 192.0.2.1: icmp_seq=2"})
-	// Une ligne d'un autre boîtier pour le même ID est ignorée.
+	// A line from another box for the same ID is ignored.
 	b.recevoir(2, agentproto.TOutilLigne, agentproto.OutilLigne{ID: id, Ligne: "intrus"})
 	var lignes []string
 	for len(lignes) < 3 {
@@ -267,8 +267,8 @@ func TestLancerPing(t *testing.T) {
 	if err := json.Unmarshal(clair, &r); err != nil || r.Type != "ping" || len(r.Lignes) != 1 {
 		t.Fatalf("résultat %s", clair)
 	}
-	// La page du résultat montre la sortie gardée ; le flux d'une
-	// exécution finie rend tout de suite sa fin.
+	// The result page shows the kept output; the stream of a finished
+	// execution returns its end at once.
 	w := servir(b.hub(lea), httptest.NewRequest("GET", "/devices/1/tools/runs/"+id, nil))
 	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), "4 packets transmitted, 4 received") || strings.Contains(w.Body.String(), "data-flux") {
 		t.Fatalf("page du résultat : %d\n%s", w.Code, w.Body.String())
@@ -279,8 +279,8 @@ func TestLancerPing(t *testing.T) {
 	}
 }
 
-// TestLancementRefuse : boîtier hors ligne, cible invalide, réseau trop
-// grand, interface inconnue, outil inconnu : rien n'est envoyé.
+// TestLancementRefuse: box offline, invalid target, network too big,
+// unknown interface, unknown tool: nothing is sent.
 func TestLancementRefuse(t *testing.T) {
 	b := nouveauBanc(t)
 	cas := []struct {
@@ -293,7 +293,7 @@ func TestLancementRefuse(t *testing.T) {
 		{"traceroute", url.Values{"cible": {""}}, http.StatusUnprocessableEntity},
 		{"dns", url.Values{"nom": {"a b"}}, http.StatusUnprocessableEntity},
 		{"dns", url.Values{"nom": {"sw1.example.test"}, "serveur": {"pas une ip"}}, http.StatusUnprocessableEntity},
-		// La passerelle n'est pas un DNS du boîtier : il la refuserait.
+		// The gateway is not a DNS of the box: it would refuse it.
 		{"dns", url.Values{"nom": {"sw1.example.test"}, "serveur": {"192.0.2.1"}}, http.StatusUnprocessableEntity},
 		{"scan", url.Values{"profil": {"decouverte"}, "cible": {"10.0.0.0/16"}}, http.StatusUnprocessableEntity},
 		{"scan", url.Values{"profil": {"tout"}, "cible": {"192.0.2.0/24"}}, http.StatusUnprocessableEntity},
@@ -321,8 +321,8 @@ func TestLancementRefuse(t *testing.T) {
 	}
 }
 
-// TestSaisieLibre : une cible saisie l'emporte sur la cible choisie ; un
-// nom d'hôte est accepté ; un réseau de scan est ramené à son préfixe.
+// TestSaisieLibre: an entered target wins over the chosen target; a host
+// name is accepted; a scan network is brought back to its prefix.
 func TestSaisieLibre(t *testing.T) {
 	b := nouveauBanc(t)
 	b.lancer(lea, 1, "traceroute", url.Values{"cible": {"192.0.2.1"}, "saisie": {"sw1.example.test"}})
@@ -335,8 +335,8 @@ func TestSaisieLibre(t *testing.T) {
 	}
 }
 
-// TestCaptureElevation : lancer une capture exige l'élévation, comme la
-// console ; un ping non.
+// TestCaptureElevation: launching a capture requires elevation, like the
+// console; a ping does not.
 func TestCaptureElevation(t *testing.T) {
 	b := nouveauBanc(t)
 	c := b.session(lea.ID, "totp")
@@ -363,8 +363,8 @@ func TestCaptureElevation(t *testing.T) {
 	}
 }
 
-// TestLimiteSimultanes : quatre outils au plus en cours par boîtier, une
-// seule capture et un seul scan ; la fin d'un outil libère sa place.
+// TestLimiteSimultanes: four tools at most in progress per box, a single
+// capture and a single scan; the end of a tool frees its slot.
 func TestLimiteSimultanes(t *testing.T) {
 	b := nouveauBanc(t)
 	scan := url.Values{"profil": {"decouverte"}, "cible": {"192.0.2.0/24"}}
@@ -378,7 +378,7 @@ func TestLimiteSimultanes(t *testing.T) {
 	if w := poster(b.hub(lea), "/devices/1/tools/ping", url.Values{"cible": {"192.0.2.1"}, "nombre": {"4"}}); w.Code != http.StatusConflict {
 		t.Fatalf("cinquième outil : %d", w.Code)
 	}
-	// L'autre boîtier n'est pas concerné.
+	// The other box is not concerned.
 	b.lancer(marc, 2, "ping", url.Values{"saisie": {"198.51.100.1"}, "nombre": {"4"}})
 	b.recevoir(1, agentproto.TOutilFin, agentproto.OutilFin{ID: premier, Erreur: "scan déjà en cours"})
 	b.lancer(lea, 1, "ping", url.Values{"cible": {"192.0.2.1"}, "nombre": {"4"}})
@@ -389,8 +389,8 @@ func TestLimiteSimultanes(t *testing.T) {
 	}
 }
 
-// TestArreter : l'arrêt part vers le boîtier et est journalisé ; une
-// exécution finie ne s'arrête plus.
+// TestArreter: the stop goes to the box and is logged; a finished
+// execution no longer stops.
 func TestArreter(t *testing.T) {
 	b := nouveauBanc(t)
 	id := b.lancer(lea, 1, "traceroute", url.Values{"cible": {"192.0.2.1"}})
@@ -417,8 +417,8 @@ func TestArreter(t *testing.T) {
 	}
 }
 
-// TestDelaiDepasse : une exécution sans fin est close par le hub, et le
-// boîtier reçoit l'arrêt.
+// TestDelaiDepasse: an execution without an end is closed by the hub, and
+// the box receives the stop.
 func TestDelaiDepasse(t *testing.T) {
 	avant := delaiMax
 	delaiMax = func(string, map[string]string) time.Duration { return 50 * time.Millisecond }
@@ -449,8 +449,8 @@ func TestDelaiDepasse(t *testing.T) {
 	}
 }
 
-// TestOrphelinsClos : au démarrage, une exécution laissée en cours par un
-// hub arrêté est close comme interrompue.
+// TestOrphelinsClos: at startup, an execution left in progress by a
+// stopped hub is closed as interrupted.
 func TestOrphelinsClos(t *testing.T) {
 	d := apptest.Deps(t)
 	if _, err := d.DB.Exec(`INSERT INTO boitiers (id, nom) VALUES (1, 'Relais-01')`); err != nil {
@@ -467,9 +467,9 @@ func TestOrphelinsClos(t *testing.T) {
 	}
 }
 
-// TestAgentTropAncien : un agent 0.3.1 ignore outil.lancer ; le hub
-// refuse le lancement plutôt que d'occuper un emplacement jusqu'au délai,
-// et la page dit de mettre l'agent à jour. Un agent « dev » est récent.
+// TestAgentTropAncien: a 0.3.1 agent ignores outil.lancer; the hub
+// refuses the launch rather than occupying a slot until the timeout, and
+// the page says to update the agent. A "dev" agent is recent.
 func TestAgentTropAncien(t *testing.T) {
 	b := nouveauBanc(t)
 	b.d.DB.Exec(`UPDATE boitiers SET version_agent = '0.3.1' WHERE id = 1`)

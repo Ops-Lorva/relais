@@ -27,28 +27,27 @@ import (
 	"github.com/Ops-Lorva/relais/internal/ui"
 )
 
-// tailleMaxDepot borne le corps d'un dépôt ; remplacée par les tests.
+// tailleMaxDepot bounds a drop's body; replaced by the tests.
 var tailleMaxDepot int64 = agentproto.TailleMaxCapture
 
-// dossierCaptures range les captures chiffrées sous <Donnees>, une
-// sous-dossier par boîtier ; elles partent dans les sauvegardes comme les
-// enregistrements de console. Les dépôts en cours (.depot-*) sont cachés,
-// donc hors des sauvegardes.
+// dossierCaptures files the encrypted captures under <Donnees>, one
+// subfolder per box; they go into the backups like the console
+// recordings. The drops in progress (.depot-*) are hidden, hence outside
+// the backups.
 const dossierCaptures = "captures"
 
 var errTropGros = errors.New("capture trop grosse")
 
-// avantEnregistrer est appelé entre la vérification « déjà gardée » et
-// l'insertion ; remplacé par les tests pour y glisser un dépôt concurrent.
+// avantEnregistrer is called between the "already kept" check and the
+// insertion; replaced by the tests to slip a concurrent drop in there.
 var avantEnregistrer = func() {}
 
-// HandlerCaptures sert POST /agent/v1/captures?outil=<id> : le boîtier,
-// authentifié par son jeton, dépose la capture d'un outil (corps pcapng,
-// agentproto.TailleMaxCapture au plus, empreinte dans
-// agentproto.EnteteSHA256). 201 gardée, ou déjà reçue avec la même
-// empreinte ; 400 empreinte absente ou fausse (rien n'est gardé) ; 404
-// outil inconnu de ce boîtier ; 409 une autre capture est déjà gardée pour
-// cet outil ; 413 trop grosse ; 401 jeton refusé.
+// HandlerCaptures serves POST /agent/v1/captures?outil=<id>: the box,
+// authenticated by its token, drops a tool's capture (pcapng body,
+// agentproto.TailleMaxCapture at most, hash in agentproto.EnteteSHA256).
+// 201 kept, or already received with the same hash; 400 hash missing or
+// wrong (nothing is kept); 404 tool unknown to this box; 409 another
+// capture is already kept for this tool; 413 too big; 401 token refused.
 func HandlerCaptures(d *app.Deps) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		ctx := r.Context()
@@ -110,7 +109,7 @@ func HandlerCaptures(d *app.Deps) http.Handler {
 		if err := enregistrer(ctx, d, boitierID, outil, nomFichier, taille, sha, temp); err != nil {
 			mettreDeCote(d, temp)
 			if estDoublon(err) {
-				// Un dépôt concurrent de la même exécution est passé avant.
+				// A concurrent drop of the same execution got in first.
 				http.Error(w, "autre capture déjà gardée", http.StatusConflict)
 				return
 			}
@@ -122,9 +121,9 @@ func HandlerCaptures(d *app.Deps) http.Handler {
 	})
 }
 
-// ecrireTemporaire chiffre le corps dans un fichier caché du dossier des
-// captures du boîtier ; rend son chemin relatif à Donnees, sa taille en
-// clair et sa somme SHA-256.
+// ecrireTemporaire encrypts the body into a hidden file of the box's
+// captures folder; returns its path relative to Donnees, its plaintext
+// size and its SHA-256 sum.
 func ecrireTemporaire(d *app.Deps, boitierID int64, src io.Reader) (string, int64, []byte, error) {
 	dossier := dossierCaptures + "/" + strconv.FormatInt(boitierID, 10)
 	if err := os.MkdirAll(filepath.Join(d.Cfg.Donnees, filepath.FromSlash(dossier)), 0o700); err != nil {
@@ -159,8 +158,8 @@ func ecrireTemporaire(d *app.Deps, boitierID int64, src io.Reader) (string, int6
 	return chemin, n, h.Sum(nil), nil
 }
 
-// mettreDeCote renomme un dépôt refusé ou inachevé (chemin relatif à
-// Donnees) en .echec : jamais supprimé, toujours caché.
+// mettreDeCote renames a refused or unfinished drop (path relative to
+// Donnees) to .echec: never deleted, always hidden.
 func mettreDeCote(d *app.Deps, chemin string) {
 	complet := filepath.Join(d.Cfg.Donnees, filepath.FromSlash(chemin))
 	if err := os.Rename(complet, complet+".echec"); err != nil && !errors.Is(err, os.ErrNotExist) {
@@ -168,8 +167,8 @@ func mettreDeCote(d *app.Deps, chemin string) {
 	}
 }
 
-// enregistrer ajoute la ligne captures et place le fichier chiffré sous
-// son ID.
+// enregistrer adds the captures row and places the encrypted file under
+// its ID.
 func enregistrer(ctx context.Context, d *app.Deps, boitierID int64, outil, nom string, taille int64, sha, temp string) error {
 	tx, err := d.DB.BeginTx(ctx, nil)
 	if err != nil {
@@ -199,8 +198,8 @@ func enregistrer(ctx context.Context, d *app.Deps, boitierID int64, outil, nom s
 	return nil
 }
 
-// estDoublon dit si err vient de l'index unique captures(outil_id,
-// boitier_id).
+// estDoublon says whether err comes from the unique index
+// captures(outil_id, boitier_id).
 func estDoublon(err error) bool {
 	return err != nil && strings.Contains(err.Error(), "UNIQUE constraint failed")
 }
@@ -210,8 +209,8 @@ func erreurDepot(w http.ResponseWriter, err error) {
 	http.Error(w, "erreur interne", http.StatusInternalServerError)
 }
 
-// telecharger sert GET /devices/{id}/tools/runs/{run}/capture, sous
-// élévation : la capture déchiffrée, en pièce jointe ; journalisé.
+// telecharger serves GET /devices/{id}/tools/runs/{run}/capture, under
+// elevation: the decrypted capture, as an attachment; logged.
 func (h *hub) telecharger(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	b, ok := h.boitierVisible(w, r)
@@ -247,7 +246,7 @@ func (h *hub) telecharger(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": e.Capture.Nom}))
 	w.Header().Set("Content-Length", strconv.FormatInt(e.Capture.Taille, 10))
 	if _, err := io.Copy(w, src); err != nil {
-		// En-têtes partis : la réponse s'arrête là.
+		// Headers sent: the response stops there.
 		log.Printf("outils: lecture de la capture de %s : %v", e.ID, err)
 	}
 }

@@ -1,11 +1,11 @@
-// Sortie en direct d'un outil lancé depuis le hub : pour chaque
-// pre[data-flux], suit le flux SSE, ajoute chaque ligne reçue, puis
-// recharge la page à la fin pour afficher le résultat gardé ; data-erreur
-// est ajouté si le flux se coupe.
+// Live output of a tool launched from the hub: for each pre[data-flux],
+// follows the SSE stream, appends each line received, then reloads the
+// page at the end to display the kept result; data-erreur is added if the
+// stream is cut.
 (function () {
   function suivre(pre) {
     var source = new EventSource(pre.dataset.flux);
-    // Chaque connexion reprend la sortie depuis le début.
+    // Each connection takes the output up again from the start.
     source.onopen = function () { pre.textContent = ''; };
     source.addEventListener('ligne', function (ev) {
       var bas = pre.scrollTop + pre.clientHeight >= pre.scrollHeight - 4;

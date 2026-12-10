@@ -9,8 +9,7 @@ import (
 	"github.com/Ops-Lorva/relais/internal/app"
 )
 
-// Releve est le dernier scan qu'un boîtier d'un site a mené à bien sur
-// une cible.
+// Releve is the last scan a box of a site completed on a target.
 type Releve struct {
 	Hotes              []agentproto.HoteScan
 	Le                 int64
@@ -18,9 +17,9 @@ type Releve struct {
 	Boitier, Execution string
 }
 
-// DernierReleve rend le dernier scan fini sans erreur d'un boîtier du
-// site sur la cible (un sous-réseau, tel que le hub le normalise), et
-// faux s'il n'y en a pas.
+// DernierReleve returns the last scan finished without error by a box of
+// the site on the target (a subnet, as the hub normalises it), and false
+// if there is none.
 func DernierReleve(ctx context.Context, d *app.Deps, siteID int64, cible string) (Releve, bool, error) {
 	var v Releve
 	var scelle []byte
@@ -43,8 +42,8 @@ func DernierReleve(ctx context.Context, d *app.Deps, siteID int64, cible string)
 	return v, true, nil
 }
 
-// DerniersPorts rend le dernier scan de ports fini sans erreur d'un
-// boîtier du site sur la cible, et faux s'il n'y en a pas.
+// DerniersPorts returns the last port scan finished without error by a
+// box of the site on the target, and false if there is none.
 func DerniersPorts(ctx context.Context, d *app.Deps, siteID int64, cible string) (Releve, bool, error) {
 	var v Releve
 	var scelle []byte
@@ -67,8 +66,8 @@ func DerniersPorts(ctx context.Context, d *app.Deps, siteID int64, cible string)
 	return v, true, nil
 }
 
-// ScanEnCours rend le boîtier et l'exécution d'un scan en cours d'un
-// boîtier du site sur la cible, et faux s'il n'y en a pas.
+// ScanEnCours returns the box and the execution of a scan in progress by
+// a box of the site on the target, and false if there is none.
 func ScanEnCours(ctx context.Context, d *app.Deps, siteID int64, cible string) (boitierID int64, execution string, ok bool, err error) {
 	err = d.DB.QueryRowContext(ctx, `SELECT b.id, e.id FROM outils_executions e JOIN boitiers b ON b.id = e.boitier_id
 		WHERE b.site_id = ? AND e.type = 'scan' AND e.fini_le IS NULL AND json_extract(e.params, '$.cible') = ?
@@ -79,5 +78,5 @@ func ScanEnCours(ctx context.Context, d *app.Deps, siteID int64, cible string) (
 	return boitierID, execution, err == nil, err
 }
 
-// PrefixeScanMin : un scan vise un sous-réseau de cette longueur au moins.
+// PrefixeScanMin: a scan targets a subnet of at least this length.
 const PrefixeScanMin = prefixeScanMin

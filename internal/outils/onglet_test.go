@@ -10,9 +10,9 @@ import (
 	"github.com/Ops-Lorva/relais/internal/app/apptest"
 )
 
-// TestOngletOutils : l'onglet Outils de la fiche montre un outil à la
-// fois, choisi par ?t= dans un sélecteur segmenté (ping par défaut, valeur
-// inconnue ignorée), puis les derniers résultats du boîtier.
+// TestOngletOutils: the sheet's Tools tab shows one tool at a time,
+// chosen by ?t= in a segmented selector (ping by default, unknown value
+// ignored), then the box's latest results.
 func TestOngletOutils(t *testing.T) {
 	b := nouveauBanc(t)
 	id := b.lancer(lea, 1, "ping", url.Values{"saisie": {"198.51.100.7"}, "nombre": {"4"}})
@@ -44,7 +44,7 @@ func TestOngletOutils(t *testing.T) {
 			t.Errorf("t=%q", x)
 		}
 	}
-	// Le résultat d'un outil reste dans l'onglet.
+	// A tool's result stays in the tab.
 	if corps = page("/devices/1/tools/runs/" + id); !strings.Contains(corps, `aria-current="page">Outils`) {
 		t.Error("résultat hors de l'onglet")
 	}

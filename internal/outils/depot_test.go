@@ -21,7 +21,7 @@ import (
 	"github.com/Ops-Lorva/relais/internal/store"
 )
 
-// pcapFactice tient lieu de capture : le hub ne lit pas son contenu.
+// pcapFactice stands in for a capture: the hub does not read its content.
 var pcapFactice = append([]byte{0x0a, 0x0d, 0x0d, 0x0a}, []byte("trafic du client : mot de passe telnet en clair")...)
 
 func empreinte(b []byte) string {
@@ -29,7 +29,7 @@ func empreinte(b []byte) string {
 	return hex.EncodeToString(s[:])
 }
 
-// jetons donne aux boîtiers 1 et 2 leur jeton d'agent.
+// jetons gives boxes 1 and 2 their agent token.
 func (b *banc) jetons() {
 	b.t.Helper()
 	for id, j := range map[int64]string{1: "jeton-relais-01", 2: "jeton-relais-02"} {
@@ -57,14 +57,14 @@ func (b *banc) nombreCaptures() int {
 	return n
 }
 
-// lancerCapture lance une capture comme Léa (session passkey).
+// lancerCapture launches a capture as Léa (passkey session).
 func (b *banc) lancerCapture() string {
 	return b.lancer(lea, 1, "capture", url.Values{"interface": {"eth0"}, "duree": {"60"}})
 }
 
-// TestCaptureDeposee : jeton, outil, empreinte et taille sont vérifiés ;
-// une empreinte fausse ne garde rien ; un dépôt rejoué rend 201 sans
-// doubler la capture.
+// TestCaptureDeposee: token, tool, hash and size are checked; a wrong
+// hash keeps nothing; a replayed drop returns 201 without duplicating the
+// capture.
 func TestCaptureDeposee(t *testing.T) {
 	b := nouveauBanc(t)
 	b.jetons()
@@ -107,7 +107,7 @@ func TestCaptureDeposee(t *testing.T) {
 	if taille != int64(len(pcapFactice)) || sha != bonne || !strings.HasSuffix(nom, ".pcapng") || !strings.HasPrefix(nom, "Relais-01") {
 		t.Fatalf("capture : %d %s %s", taille, sha, nom)
 	}
-	// Nom daté dans le fuseau du hub (Europe/Paris par défaut), pas en UTC.
+	// Name dated in the hub's time zone (Europe/Paris by default), not in UTC.
 	var lance int64
 	b.d.DB.QueryRow(`SELECT lance_le FROM outils_executions WHERE id = ?`, id).Scan(&lance)
 	paris, _ := time.LoadLocation("Europe/Paris")
@@ -116,8 +116,9 @@ func TestCaptureDeposee(t *testing.T) {
 	}
 }
 
-// TestCaptureTropGrosse : un corps annoncé au-delà de 200 Mio est refusé
-// d'emblée ; un corps qui dépasse sans l'annoncer aussi, sans rien garder.
+// TestCaptureTropGrosse: a body announced beyond 200 MiB is refused
+// outright; a body that exceeds it without announcing it too, without
+// keeping anything.
 func TestCaptureTropGrosse(t *testing.T) {
 	avant := tailleMaxDepot
 	tailleMaxDepot = 16
@@ -140,9 +141,9 @@ func TestCaptureTropGrosse(t *testing.T) {
 	}
 }
 
-// TestCaptureChiffree : la capture est chiffrée au repos, téléchargée en
-// clair en pièce jointe (journalisé) et part dans les sauvegardes comme
-// les enregistrements de console.
+// TestCaptureChiffree: the capture is encrypted at rest, downloaded in
+// clear as an attachment (logged) and goes into the backups like the
+// console recordings.
 func TestCaptureChiffree(t *testing.T) {
 	b := nouveauBanc(t)
 	b.jetons()
@@ -198,7 +199,7 @@ func TestCaptureChiffree(t *testing.T) {
 	}
 }
 
-// TestCaptureAbsente : sans capture déposée, pas de téléchargement.
+// TestCaptureAbsente: without a dropped capture, no download.
 func TestCaptureAbsente(t *testing.T) {
 	b := nouveauBanc(t)
 	id := b.lancerCapture()
@@ -207,10 +208,10 @@ func TestCaptureAbsente(t *testing.T) {
 	}
 }
 
-// TestTelechargementElevation : télécharger une capture exige
-// l'élévation, comme la lancer : c'est du trafic client. Une session TOTP
-// sans jeton est refusée et rien n'est journalisé ; avec un jeton valable
-// en paramètre (formulaire GET [data-elevation]), la capture part.
+// TestTelechargementElevation: downloading a capture requires elevation,
+// like launching it: it is customer traffic. A TOTP session without a
+// token is refused and nothing is logged; with a valid token as a
+// parameter (GET form [data-elevation]), the capture goes out.
 func TestTelechargementElevation(t *testing.T) {
 	b := nouveauBanc(t)
 	b.jetons()
@@ -246,10 +247,10 @@ func TestTelechargementElevation(t *testing.T) {
 	}
 }
 
-// TestDepotsConcurrents : deux dépôts d'une même exécution qui passent
-// tous deux la vérification « déjà gardée » ne gardent qu'une capture ;
-// l'index unique captures(outil_id, boitier_id) refuse le second en 409
-// et son fichier chiffré est mis de côté, pas rangé.
+// TestDepotsConcurrents: two drops of the same execution that both pass
+// the "already kept" check only keep one capture; the unique index
+// captures(outil_id, boitier_id) refuses the second with 409 and its
+// encrypted file is set aside, not filed.
 func TestDepotsConcurrents(t *testing.T) {
 	b := nouveauBanc(t)
 	b.jetons()

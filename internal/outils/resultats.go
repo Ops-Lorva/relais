@@ -19,15 +19,15 @@ import (
 	"github.com/Ops-Lorva/relais/internal/ui"
 )
 
-// intervalleVeille espace les commentaires qui gardent un flux SSE ouvert.
+// intervalleVeille spaces the comments that keep an SSE stream open.
 const intervalleVeille = 25 * time.Second
 
-// ligneExecution est une exécution lue en base.
+// ligneExecution is an execution read from the database.
 type ligneExecution struct {
 	ID      string
 	Type    string
 	Params  map[string]string
-	Par     string // nom de l'utilisateur qui l'a lancée
+	Par     string // name of the user who launched it
 	Lance   int64
 	Fini    *int64
 	scelle  []byte
@@ -35,20 +35,20 @@ type ligneExecution struct {
 	Capture *captureGardee
 }
 
-// captureGardee est la capture déposée pour une exécution.
+// captureGardee is the capture dropped for an execution.
 type captureGardee struct {
 	Nom    string
 	Taille int64
 	chemin string
 }
 
-// Resume décrit la demande en une ligne.
+// Resume describes the request in one line.
 func (e ligneExecution) Resume() string { return resume(e.Type, e.Params) }
 
-// EnCours dit si l'exécution n'a pas de fin.
+// EnCours says whether the execution has no end.
 func (e ligneExecution) EnCours() bool { return e.Fini == nil }
 
-// lireExecution lit l'exécution id du boîtier, avec sa capture.
+// lireExecution reads the box's execution id, with its capture.
 func lireExecution(ctx context.Context, d *app.Deps, boitierID int64, id string) (ligneExecution, bool, error) {
 	var e ligneExecution
 	var params, erreur sql.NullString
@@ -77,7 +77,7 @@ func lireExecution(ctx context.Context, d *app.Deps, boitierID int64, id string)
 	return e, true, nil
 }
 
-// ouvrirResultat rend le résultat scellé d'une exécution, ou nil.
+// ouvrirResultat returns an execution's sealed result, or nil.
 func ouvrirResultat(d *app.Deps, scelle []byte) (*agentproto.ResultatOutil, error) {
 	if len(scelle) == 0 {
 		return nil, nil
@@ -93,17 +93,17 @@ func ouvrirResultat(d *app.Deps, scelle []byte) (*agentproto.ResultatOutil, erro
 	return &r, nil
 }
 
-// vueResultat est la donnée du gabarit resultat.
+// vueResultat is the data of the resultat template.
 type vueResultat struct {
 	Tete    fiche.TeteBoitier
 	Boitier boitier
 	ligneExecution
 	Lignes []string
 	Hotes  []hote
-	Motif  string // erreur traduite si elle vient du hub
+	Motif  string // translated error if it comes from the hub
 }
 
-// hote est un hôte d'un scan, ports en liste lisible.
+// hote is a host of a scan, ports as a readable list.
 type hote struct{ agentproto.HoteScan }
 
 func (h hote) ListePorts() string {
@@ -114,8 +114,8 @@ func (h hote) ListePorts() string {
 	return strings.Join(s, ", ")
 }
 
-// motif traduit une erreur posée par le hub (tools.end.*) ; celle d'un
-// boîtier est rendue telle quelle.
+// motif translates an error set by the hub (tools.end.*); a box's is
+// returned as is.
 func motif(ctx context.Context, erreur string) string {
 	if strings.HasPrefix(erreur, "tools.end.") {
 		return i18n.TC(ctx, erreur)
@@ -123,8 +123,8 @@ func motif(ctx context.Context, erreur string) string {
 	return erreur
 }
 
-// resultat sert GET /devices/{id}/tools/runs/{run} : la sortie en direct
-// d'une exécution en cours, ou son résultat.
+// resultat serves GET /devices/{id}/tools/runs/{run}: the live output of
+// an execution in progress, or its result.
 func (h *hub) resultat(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	b, ok := h.boitierVisible(w, r)
@@ -160,9 +160,9 @@ func (h *hub) resultat(w http.ResponseWriter, r *http.Request) {
 	ui.Afficher(w, r, gabarits, "resultat", ui.Page{Titre: titre, Nav: "boitiers", Donnees: v})
 }
 
-// flux sert GET /devices/{id}/tools/runs/{run}/events en text/event-stream :
-// un événement « ligne » par ligne de sortie, puis « fin ». Une exécution
-// finie rend « fin » tout de suite.
+// flux serves GET /devices/{id}/tools/runs/{run}/events as
+// text/event-stream: one "ligne" event per output line, then "fin". A
+// finished execution returns "fin" at once.
 func (h *hub) flux(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	b, ok := h.boitierVisible(w, r)
@@ -191,7 +191,7 @@ func (h *hub) flux(w http.ResponseWriter, r *http.Request) {
 	}
 	veille := time.NewTicker(intervalleVeille)
 	defer veille.Stop()
-	curseur := 0 // lignes déjà envoyées, depuis le début de l'exécution
+	curseur := 0 // lines already sent, since the start of the execution
 	for {
 		e.mu.Lock()
 		if curseur < e.perdues {
@@ -219,7 +219,7 @@ func (h *hub) flux(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// historique rend les dernières exécutions du boîtier.
+// historique returns the box's latest executions.
 func historique(ctx context.Context, d *app.Deps, boitierID int64) ([]ligneExecution, error) {
 	rows, err := d.DB.QueryContext(ctx, `SELECT x.id, x.type, x.params, IFNULL(u.nom, ''), x.lance_le, x.fini_le, IFNULL(x.erreur, ''),
 		EXISTS (SELECT 1 FROM captures c WHERE c.outil_id = x.id AND c.boitier_id = x.boitier_id)
@@ -248,7 +248,7 @@ func historique(ctx context.Context, d *app.Deps, boitierID int64) ([]ligneExecu
 	return l, rows.Err()
 }
 
-// dernierScan rend les hôtes du dernier scan réussi du boîtier.
+// dernierScan returns the hosts of the box's last successful scan.
 func dernierScan(ctx context.Context, d *app.Deps, boitierID int64) []agentproto.HoteScan {
 	var scelle []byte
 	err := d.DB.QueryRowContext(ctx, `SELECT resultat FROM outils_executions WHERE boitier_id = ? AND type = 'scan'

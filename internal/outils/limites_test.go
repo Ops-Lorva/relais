@@ -9,8 +9,8 @@ import (
 	"github.com/Ops-Lorva/relais/internal/agentproto"
 )
 
-// Le hub ne propose que ce que le boîtier accepte : sans quoi une
-// capture d'une heure ou 50 pings partent pour être refusés là-bas.
+// The hub only offers what the box accepts: otherwise a one-hour capture
+// or 50 pings go out only to be refused there.
 func TestLimitesAligneesSurLeBoitier(t *testing.T) {
 	if want := []int{30, 60, 300, 900}; !slices.Equal(dureesCapture, want) {
 		t.Errorf("durées = %v, attendu %v", dureesCapture, want)
@@ -30,8 +30,8 @@ func TestLimitesAligneesSurLeBoitier(t *testing.T) {
 	}
 }
 
-// Le hub ne propose comme serveur DNS que ce que le boîtier accepte :
-// les serveurs qu'il a remontés, jamais une adresse de son LAN.
+// The hub only offers as DNS server what the box accepts: the servers it
+// has reported, never an address of its LAN.
 func TestServeursDNSAlignesSurLeBoitier(t *testing.T) {
 	r := agentproto.Reseau{Passerelle: "10.1.10.1", Adresses: []string{"10.1.10.20/24"},
 		DNS: []string{"10.1.10.53", "127.0.0.53", "2001:db8::53", "pas une ip"}}

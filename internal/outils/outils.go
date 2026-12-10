@@ -1,12 +1,12 @@
-// Package outils lance les outils d'un boîtier depuis sa fiche (ping,
-// traceroute, DNS, scan, capture), relaie leur sortie et garde sur le hub,
-// chiffrés au repos, les captures et les résultats de scan.
+// Package outils launches a box's tools from its sheet (ping, traceroute,
+// DNS, scan, capture), relays their output and keeps on the hub,
+// encrypted at rest, the captures and the scan results.
 //
-// Droits : technicien du site du boîtier (ou admin), comme la console.
-// Lancer ou télécharger une capture exige en plus l'élévation
-// (auth.ExigerElevation) : elle donne accès au trafic du client, comme une
-// console. Ping, traceroute, DNS et scan n'en demandent pas. Lancement,
-// arrêt et téléchargement sont journalisés.
+// Rights: technician of the box's site (or admin), like the console.
+// Launching or downloading a capture additionally requires elevation
+// (auth.ExigerElevation): it gives access to the customer's traffic, like
+// a console. Ping, traceroute, DNS and scan do not ask for it. Launch,
+// stop and download are logged.
 package outils
 
 import (
@@ -38,9 +38,9 @@ func init() { i18n.Enregistrer(catalogues, "i18n") }
 
 var gabarits = ui.Analyser(gabaritsFS, "gabarits/*.html")
 
-// Register monte les pages des outils (/devices/{id}/tools), écoute les
-// messages outil.* des boîtiers et clôt les exécutions qu'un hub arrêté a
-// laissées en cours.
+// Register mounts the tools pages (/devices/{id}/tools), listens to the
+// boxes' outil.* messages and closes the executions a stopped hub left in
+// progress.
 func Register(mux *http.ServeMux, d *app.Deps) {
 	h := nouveauHub(d)
 	if err := h.clore(context.Background()); err != nil {
@@ -57,23 +57,23 @@ func Register(mux *http.ServeMux, d *app.Deps) {
 	mux.HandleFunc("GET /devices/{id}/tools/runs/{run}/events", auth.Droit(h.flux, droits.OutilsLancer))
 	mux.HandleFunc("POST /devices/{id}/tools/runs/{run}/stop", auth.Droit(h.arreter, droits.OutilsLancer))
 	mux.HandleFunc("GET /devices/{id}/tools/runs/{run}/capture", auth.Droit(auth.ExigerElevation(d, h.telecharger), droits.OutilsLancer))
-	mux.HandleFunc("POST /devices/{id}/tools/runs/{run}/capture", auth.Droit(auth.ExigerElevation(d, h.telecharger), droits.OutilsLancer)) // jeton dans le corps
+	mux.HandleFunc("POST /devices/{id}/tools/runs/{run}/capture", auth.Droit(auth.ExigerElevation(d, h.telecharger), droits.OutilsLancer)) // token in the body
 }
 
-// Erreurs posées par le hub sur une exécution (colonne erreur) : clés de
-// traduction, les autres erreurs viennent du boîtier telles quelles.
+// Errors set by the hub on an execution (erreur column): translation
+// keys, the other errors come from the box as is.
 const (
 	erreurDelai      = "tools.end.timeout"
 	erreurInterrompu = "tools.end.interrupted"
 	erreurHorsLigne  = "tools.end.offline"
 )
 
-// delaiMax est la durée au-delà de laquelle le hub clôt une exécution
-// sans fin (boîtier perdu) et demande son arrêt ; remplacée par les tests.
+// delaiMax is the duration beyond which the hub closes an execution
+// without an end (box lost) and asks for its stop; replaced by the tests.
 var delaiMax = func(typ string, params map[string]string) time.Duration {
 	switch typ {
 	case agentproto.OutilCapture:
-		// Durée de la capture, plus le téléversement de 200 Mio au plus.
+		// Capture duration, plus the upload of 200 MiB at most.
 		return time.Duration(atoi(params["duree"]))*time.Second + 20*time.Minute
 	case agentproto.OutilScan:
 		return 30 * time.Minute

@@ -26,30 +26,31 @@ import (
 	"github.com/Ops-Lorva/relais/internal/ui"
 )
 
-// Choix proposés par les formulaires (les mêmes que sur le boîtier).
+// Choices offered by the forms (the same as on the box).
 var (
-	dureesCapture = []int{30, 60, 300, 900} // secondes, DureeMaxCapture au plus
+	dureesCapture = []int{30, 60, 300, 900} // seconds, DureeMaxCapture at most
 	profilsScan   = []string{"decouverte", "ports-courants", "ssh-telnet"}
-	nombresPing   = []int{4, 10, 20} // PingMax au plus
+	nombresPing   = []int{4, 10, 20} // PingMax at most
 )
 
 const (
-	// enCoursMax borne les outils en cours sur un même boîtier ; le
-	// boîtier n'accepte de plus qu'une capture et un scan à la fois.
+	// enCoursMax bounds the tools in progress on the same box; the box also
+	// only accepts one capture and one scan at a time.
 	enCoursMax = 4
-	// lignesMemoire : lignes gardées en mémoire par exécution pour le
-	// suivi en direct ; lignesResultat : lignes gardées avec le résultat.
+	// lignesMemoire: lines kept in memory per execution for live tracking;
+	// lignesResultat: lines kept with the result.
 	lignesMemoire  = 1000
 	lignesResultat = 200
-	// prefixeScanMin : un scan vise un /22 au plus.
+	// prefixeScanMin: a scan targets a /22 at most.
 	prefixeScanMin = 22
 	tailleFiltre   = 256
 )
 
-// nomHote : nom DNS saisi, jamais lu comme une option d'outil.
+// nomHote: DNS name entered, never read as a tool option.
 var nomHote = regexp.MustCompile(`^[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,62}\.)*[a-zA-Z0-9-]{1,63}\.?$`)
 
-// hub tient les exécutions en cours, le temps de relayer leur sortie.
+// hub holds the executions in progress, for as long as it relays their
+// output.
 type hub struct {
 	d *app.Deps
 
@@ -57,7 +58,7 @@ type hub struct {
 	enCours map[string]*execution
 }
 
-// execution est un outil en cours sur un boîtier.
+// execution is a tool in progress on a box.
 type execution struct {
 	id        string
 	boitierID int64
@@ -65,17 +66,17 @@ type execution struct {
 
 	mu       sync.Mutex
 	minuteur *time.Timer
-	lignes   []string // les lignesMemoire dernières
-	perdues  int      // lignes retirées du début de lignes
+	lignes   []string // the last lignesMemoire
+	perdues  int      // lines removed from the start of lignes
 	fini     bool
-	signal   chan struct{} // fermé, puis remplacé, à chaque changement
+	signal   chan struct{} // closed, then replaced, at each change
 }
 
 func nouveauHub(d *app.Deps) *hub {
 	return &hub{d: d, enCours: map[string]*execution{}}
 }
 
-// prevenir réveille les suivis ; e.mu tenu.
+// prevenir wakes up the trackers; e.mu held.
 func (e *execution) prevenir() {
 	close(e.signal)
 	e.signal = make(chan struct{})
@@ -95,31 +96,31 @@ func (e *execution) ajouter(lignes []string) {
 	e.prevenir()
 }
 
-// dernieres rend les n dernières lignes reçues.
+// dernieres returns the last n lines received.
 func (e *execution) dernieres(n int) []string {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	return append([]string(nil), e.lignes[max(0, len(e.lignes)-n):]...)
 }
 
-// clore clôt les exécutions qu'un hub arrêté a laissées en cours.
+// clore closes the executions a stopped hub left in progress.
 func (h *hub) clore(ctx context.Context) error {
 	_, err := h.d.DB.ExecContext(ctx, `UPDATE outils_executions SET fini_le = ?, erreur = ? WHERE fini_le IS NULL`, time.Now().Unix(), erreurInterrompu)
 	return err
 }
 
-// boitier est un boîtier vu par un utilisateur.
+// boitier is a box as seen by a user.
 type boitier struct {
 	ID     int64
 	Nom    string
 	Site   string
 	Reseau agentproto.Reseau
-	// Ancien : l'agent annoncé précède agentproto.VersionAgentMin et
-	// ignore les outils.
+	// Ancien: the announced agent predates agentproto.VersionAgentMin and
+	// ignores the tools.
 	Ancien bool
 }
 
-// Titre rend « Relais-04 · Clinique Nord » ou « Relais-04 ».
+// Titre returns "Relais-04 · Clinique Nord" or "Relais-04".
 func (b boitier) Titre() string {
 	if b.Site == "" {
 		return b.Nom
@@ -127,8 +128,8 @@ func (b boitier) Titre() string {
 	return b.Nom + " · " + b.Site
 }
 
-// boitierVisible lit le boîtier {id} de la requête ; un boîtier absent,
-// révoqué ou invisible rend 404, déjà écrit.
+// boitierVisible reads the request's box {id}; an absent, revoked or
+// invisible box returns 404, already written.
 func (h *hub) boitierVisible(w http.ResponseWriter, r *http.Request) (boitier, bool) {
 	ctx := r.Context()
 	var b boitier
@@ -159,8 +160,8 @@ func (h *hub) boitierVisible(w http.ResponseWriter, r *http.Request) (boitier, b
 	return b, true
 }
 
-// lancer sert POST /devices/{id}/tools/{outil}. Une capture exige
-// l'élévation.
+// lancer serves POST /devices/{id}/tools/{outil}. A capture requires
+// elevation.
 func (h *hub) lancer(w http.ResponseWriter, r *http.Request) {
 	switch r.PathValue("outil") {
 	case agentproto.OutilCapture:
@@ -221,8 +222,8 @@ func (h *hub) lancerOutil(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, "/devices/"+strconv.FormatInt(b.ID, 10)+"/tools/runs/"+e.id, http.StatusSeeOther)
 }
 
-// reserver inscrit une nouvelle exécution du boîtier, dans la limite des
-// outils simultanés ; sinon rend la clé de l'erreur.
+// reserver records a new execution of the box, within the limit of
+// simultaneous tools; otherwise returns the error's key.
 func (h *hub) reserver(boitierID int64, typ string) (*execution, string) {
 	var hasard [8]byte
 	rand.Read(hasard[:])
@@ -252,7 +253,7 @@ func (h *hub) retirer(id string) {
 	delete(h.enCours, id)
 }
 
-// execution rend l'exécution en cours id du boîtier, ou nil.
+// execution returns the box's execution in progress id, or nil.
 func (h *hub) execution(boitierID int64, id string) *execution {
 	h.mu.Lock()
 	defer h.mu.Unlock()
@@ -270,8 +271,8 @@ func (h *hub) envoyer(boitierID int64, t string, v any) error {
 	return h.d.Agents.Envoyer(boitierID, m)
 }
 
-// recevoirLigne relaie outil.ligne ; une ligne d'une exécution finie, ou
-// d'un autre boîtier, est ignorée.
+// recevoirLigne relays outil.ligne; a line of a finished execution, or of
+// another box, is ignored.
 func (h *hub) recevoirLigne(boitierID int64, m agentproto.Message) {
 	var l agentproto.OutilLigne
 	if err := m.Lire(&l); err != nil {
@@ -285,7 +286,7 @@ func (h *hub) recevoirLigne(boitierID int64, m agentproto.Message) {
 	e.ajouter(lignes)
 }
 
-// recevoirFin garde la fin d'une exécution.
+// recevoirFin keeps the end of an execution.
 func (h *hub) recevoirFin(boitierID int64, m agentproto.Message) {
 	var f agentproto.OutilFin
 	if err := m.Lire(&f); err != nil {
@@ -298,8 +299,8 @@ func (h *hub) recevoirFin(boitierID int64, m agentproto.Message) {
 	h.finir(boitierID, f.ID, f.Resultat, erreur)
 }
 
-// finir clôt l'exécution en cours id du boîtier : résultat scellé, erreur,
-// suivis prévenus. Rend faux si elle n'était pas en cours.
+// finir closes the box's execution in progress id: sealed result, error,
+// trackers notified. Returns false if it was not in progress.
 func (h *hub) finir(boitierID int64, id string, res *agentproto.ResultatOutil, erreur string) bool {
 	h.mu.Lock()
 	e := h.enCours[id]
@@ -346,7 +347,7 @@ func (h *hub) finir(boitierID int64, id string, res *agentproto.ResultatOutil, e
 	return true
 }
 
-// arreter sert POST /devices/{id}/tools/runs/{run}/stop.
+// arreter serves POST /devices/{id}/tools/runs/{run}/stop.
 func (h *hub) arreter(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	b, ok := h.boitierVisible(w, r)
@@ -376,8 +377,8 @@ func (h *hub) arreter(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, "/devices/"+strconv.FormatInt(b.ID, 10)+"/tools/runs/"+id, http.StatusSeeOther)
 }
 
-// valider lit les paramètres de l'outil typ ; rend la clé de l'erreur si
-// la demande est refusée.
+// valider reads the parameters of tool typ; returns the error's key if
+// the request is refused.
 func valider(typ string, r *http.Request, b boitier) (map[string]string, string) {
 	switch typ {
 	case agentproto.OutilPing, agentproto.OutilTraceroute:
@@ -434,7 +435,7 @@ func valider(typ string, r *http.Request, b boitier) (map[string]string, string)
 			return nil, "tools.error.duration"
 		}
 		p := map[string]string{"interface": iface, "duree": strconv.Itoa(duree), "taille_max": strconv.Itoa(agentproto.TailleMaxCapture)}
-		// Le filtre BPF est vérifié par le boîtier avant tout lancement.
+		// The BPF filter is checked by the box before any launch.
 		filtre := strings.TrimSpace(r.PostFormValue("filtre"))
 		if len(filtre) > tailleFiltre || strings.ContainsFunc(filtre, unicode.IsControl) {
 			return nil, "tools.error.filter"
@@ -447,8 +448,8 @@ func valider(typ string, r *http.Request, b boitier) (map[string]string, string)
 	return nil, "tools.error.not_found"
 }
 
-// choix rend la cible saisie si elle l'est, sinon celle choisie dans le
-// champ nom.
+// choix returns the entered target if there is one, otherwise the one
+// chosen in field nom.
 func choix(r *http.Request, nom string) string {
 	if s := strings.TrimSpace(r.PostFormValue("saisie")); s != "" {
 		return s
@@ -456,7 +457,7 @@ func choix(r *http.Request, nom string) string {
 	return strings.TrimSpace(r.PostFormValue(nom))
 }
 
-// cibleHote : adresse IPv4 ou nom d'hôte.
+// cibleHote: IPv4 address or host name.
 func cibleHote(c string) (string, bool) {
 	if a, err := netip.ParseAddr(c); err == nil {
 		return a.String(), a.Is4()
@@ -464,7 +465,7 @@ func cibleHote(c string) (string, bool) {
 	return c, nomHote.MatchString(c)
 }
 
-// resume décrit en une ligne la demande d'un outil.
+// resume describes a tool's request in one line.
 func resume(typ string, p map[string]string) string {
 	switch typ {
 	case agentproto.OutilDNS:

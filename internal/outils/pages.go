@@ -17,15 +17,15 @@ import (
 )
 
 const (
-	ciblesRecentes = 5  // cibles récentes de l'utilisateur proposées
-	hotesProposes  = 64 // hôtes du dernier scan proposés
+	ciblesRecentes = 5  // user's recent targets offered
+	hotesProposes  = 64 // hosts of the last scan offered
 )
 
-// vueOutils est la donnée du gabarit outils.
+// vueOutils is the data of the outils template.
 type vueOutils struct {
 	Tete    fiche.TeteBoitier
 	Boitier boitier
-	// Outil montré (ping, traceroute, dns, scan, capture) et sélecteur.
+	// Tool shown (ping, traceroute, dns, scan, capture) and selector.
 	Outil      string
 	Segments   []segment
 	EnLigne    bool
@@ -33,24 +33,24 @@ type vueOutils struct {
 	Durees     []duree
 	Profils    []string
 	Nombres    []int
-	Reseaux    []string // réseaux du boîtier, cibles de scan
-	Cibles     []cible  // passerelle, voisins, hôtes du dernier scan, récentes
-	DNS        []string // serveurs DNS acceptés par le boîtier
+	Reseaux    []string // box networks, scan targets
+	Cibles     []cible  // gateway, neighbours, hosts of the last scan, recent
+	DNS        []string // DNS servers accepted by the box
 	Historique []ligneExecution
 }
 
 type cible struct{ Adresse, Libelle string }
 
-// segment est un bouton du sélecteur d'outil.
+// segment is a button of the tool selector.
 type segment struct {
 	URL, Outil string
 	On         bool
 }
 
-// ordreOutils : outils de l'onglet, dans l'ordre du sélecteur.
+// ordreOutils: the tab's tools, in selector order.
 var ordreOutils = []string{"ping", "traceroute", "dns", "scan", "capture"}
 
-// outilDe rend l'outil demandé s'il est connu, ping sinon.
+// outilDe returns the requested tool if it is known, ping otherwise.
 func outilDe(t string) string {
 	if slices.Contains(ordreOutils, t) {
 		return t
@@ -58,8 +58,8 @@ func outilDe(t string) string {
 	return ordreOutils[0]
 }
 
-// teteOutils lit l'en-tête de la fiche, onglet Outils ; ok faux : réponse
-// déjà écrite.
+// teteOutils reads the sheet's header, Tools tab; ok false: response
+// already written.
 func (h *hub) teteOutils(w http.ResponseWriter, r *http.Request, b boitier) (fiche.TeteBoitier, bool) {
 	ctx := r.Context()
 	t, err := fiche.Boitier(ctx, h.d, app.UtilisateurDe(ctx), b.ID)
@@ -75,7 +75,7 @@ func (h *hub) teteOutils(w http.ResponseWriter, r *http.Request, b boitier) (fic
 	return t, true
 }
 
-// duree est une durée de capture proposée : N secondes, minutes ou heures.
+// duree is an offered capture duration: N seconds, minutes or hours.
 type duree struct {
 	Secondes, N int
 	Unite       string // "s" | "min" | "h"
@@ -96,7 +96,7 @@ func durees() []duree {
 	return l
 }
 
-// page sert GET /devices/{id}/tools.
+// page serves GET /devices/{id}/tools.
 func (h *hub) page(w http.ResponseWriter, r *http.Request) {
 	b, ok := h.boitierVisible(w, r)
 	if !ok {
@@ -105,8 +105,8 @@ func (h *hub) page(w http.ResponseWriter, r *http.Request) {
 	h.afficherPage(w, r, b, http.StatusOK, "")
 }
 
-// afficherPage rend la page des outils, avec un message d'erreur s'il y
-// en a un.
+// afficherPage renders the tools page, with an error message if there is
+// one.
 func (h *hub) afficherPage(w http.ResponseWriter, r *http.Request, b boitier, code int, message string) {
 	ctx := r.Context()
 	t, ok := h.teteOutils(w, r, b)
@@ -115,7 +115,7 @@ func (h *hub) afficherPage(w http.ResponseWriter, r *http.Request, b boitier, co
 	}
 	v := vueOutils{Tete: t, Boitier: b, EnLigne: h.d.Agents.EnLigne(b.ID), Interfaces: b.Reseau.Interfaces,
 		Durees: durees(), Profils: profilsScan, Nombres: nombresPing}
-	// Après un refus, l'outil posté ; sinon celui de ?t=.
+	// After a refusal, the posted tool; otherwise the one from ?t=.
 	v.Outil = outilDe(r.URL.Query().Get("t"))
 	if o := r.PathValue("outil"); o != "" {
 		v.Outil = outilDe(o)
@@ -137,7 +137,7 @@ func (h *hub) afficherPage(w http.ResponseWriter, r *http.Request, b boitier, co
 	ui.Afficher(w, r, gabarits, "outils", ui.Page{Titre: b.Nom + " · " + i18n.TC(ctx, "tools.title"), Nav: "boitiers", Donnees: v, Message: message, Code: code})
 }
 
-// reseaux rend les réseaux IPv4 du boîtier qu'un scan peut viser.
+// reseaux returns the box's IPv4 networks a scan can target.
 func reseaux(r agentproto.Reseau) []string {
 	adresses := slices.Clone(r.Adresses)
 	for _, i := range r.Interfaces {
@@ -158,9 +158,9 @@ func reseaux(r agentproto.Reseau) []string {
 	return l
 }
 
-// serveursDNS rend les serveurs DNS IPv4 remontés par le boîtier, les
-// seuls que son outil DNS accepte, hors boucle locale (le résolveur du
-// système est le choix vide).
+// serveursDNS returns the IPv4 DNS servers reported by the box, the only
+// ones its DNS tool accepts, excluding loopback (the system's resolver is
+// the empty choice).
 func serveursDNS(r agentproto.Reseau) []string {
 	var l []string
 	for _, s := range r.DNS {
@@ -171,9 +171,8 @@ func serveursDNS(r agentproto.Reseau) []string {
 	return l
 }
 
-// cibles rend les cibles proposées : passerelle, voisins CDP/LLDP, hôtes
-// du dernier scan, puis les cibles récentes de l'utilisateur sur ce
-// boîtier.
+// cibles returns the offered targets: gateway, CDP/LLDP neighbours, hosts
+// of the last scan, then the user's recent targets on this box.
 func (h *hub) cibles(ctx context.Context, b boitier, u *app.Utilisateur) ([]cible, error) {
 	var l []cible
 	ajouter := func(adresse, libelle string) {
