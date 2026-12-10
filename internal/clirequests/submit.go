@@ -131,7 +131,7 @@ func Submit(ctx context.Context, d *app.Deps, u *app.Utilisateur, s Submission) 
 	if err != nil {
 		return nil, err
 	}
-	class, verdicts, err := classifyFor(ctx, d, t.platform, s.Commands, t.box, t.equipment)
+	class, verdicts, err := classifyFor(ctx, d, t.platform, s.Commands, t.box, t.address)
 	if err != nil {
 		return nil, err
 	}
@@ -323,12 +323,13 @@ func resolve(ctx context.Context, d *app.Deps, s Submission) (target, error) {
 	return t, nil
 }
 
-// classifyFor classifies cmds for platform p on device e reached through
-// box: a batch that is not read-only and may change the switch port the
-// box is plugged into is hard. That port is named by the box's CDP/LLDP
-// neighbour that is e; when no neighbour is e, the hub cannot tell, and
-// any such batch entering an interface is hard.
-func classifyFor(ctx context.Context, d *app.Deps, p cliguard.Platform, cmds []string, box int64, e docsite.Equipement) (cliguard.Class, []cliguard.Verdict, error) {
+// classifyFor classifies cmds for platform p on the device at address
+// (its declared connection's) reached through box: a line that is not
+// read-only and may change the switch port the box is plugged into is
+// hard. That port is named by the box's CDP/LLDP neighbour announcing
+// address; when none does, the hub cannot tell, and any such line
+// entering an interface is hard.
+func classifyFor(ctx context.Context, d *app.Deps, p cliguard.Platform, cmds []string, box int64, address string) (cliguard.Class, []cliguard.Verdict, error) {
 	class, verdicts, err := cliguard.Classify(p, cmds)
 	if err != nil {
 		return 0, nil, fmt.Errorf("%w: %w", ErrInvalid, err)
@@ -336,7 +337,7 @@ func classifyFor(ctx context.Context, d *app.Deps, p cliguard.Platform, cmds []s
 	if class == cliguard.ReadOnly {
 		return class, verdicts, nil
 	}
-	ports, known, err := boxPorts(ctx, d, box, e)
+	ports, known, err := boxPorts(ctx, d, box, address)
 	if err != nil {
 		return 0, nil, err
 	}
@@ -356,12 +357,13 @@ func classifyFor(ctx context.Context, d *app.Deps, p cliguard.Platform, cmds []s
 	return class, verdicts, nil
 }
 
-// boxPorts returns the ports of device e that face box, as the box's
-// CDP/LLDP neighbours that are e name them (last state the box reported);
-// known: at least one neighbour is e. A neighbour is e when its announced
-// management address is one of e's documented addresses, or its system
-// name, up to the first dot, is e's name (case ignored).
-func boxPorts(ctx context.Context, d *app.Deps, box int64, e docsite.Equipement) ([]string, bool, error) {
+// boxPorts returns the ports of the device at address (the declared
+// connection's) that face box, as the box's CDP/LLDP neighbours announcing
+// that management address name them (last state the box reported);
+// known: at least one neighbour does. The equipment record (its other
+// addresses, its name) is not used: an API key may edit it, and the hub
+// cannot tell who last did, so a neighbour it designates could be any.
+func boxPorts(ctx context.Context, d *app.Deps, box int64, address string) ([]string, bool, error) {
 	var raw sql.NullString
 	if err := d.DB.QueryRowContext(ctx, `SELECT reseau_json FROM boitiers WHERE id = ?`, box).Scan(&raw); err != nil {
 		return nil, false, err
@@ -377,20 +379,10 @@ func boxPorts(ctx context.Context, d *app.Deps, box int64, e docsite.Equipement)
 	if r.Voisin != nil {
 		neighbours = append(neighbours, *r.Voisin)
 	}
-	addresses := []string{e.Adresse}
-	for _, i := range append(slices.Clone(e.Interfaces), e.AdressesPorts...) {
-		addresses = append(addresses, i.Adresse)
-	}
-	short := func(s string) string {
-		s, _, _ = strings.Cut(strings.ToLower(strings.TrimSpace(s)), ".")
-		return s
-	}
 	var ports []string
 	known := false
 	for _, v := range neighbours {
-		byAddress := v.Adresse != "" && slices.ContainsFunc(addresses, func(a string) bool { return sameAddress(a, v.Adresse) })
-		byName := short(v.Nom) != "" && short(v.Nom) == short(e.Nom)
-		if byAddress || byName {
+		if v.Adresse != "" && sameAddress(address, v.Adresse) {
 			known = true
 			ports = append(ports, v.Port)
 		}

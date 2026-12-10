@@ -366,9 +366,10 @@ func TestBoxPort(t *testing.T) {
 	if r.Status != StatusDone || r.Class != cliguard.Approval {
 		t.Fatalf("another port: %+v", r)
 	}
-	// Matched by name when the neighbour announces no address.
+	// A neighbour without an address is not trusted by its name: unknown,
+	// any interface is hard.
 	b.setNeighbours(agentproto.Voisin{Nom: "SW-CORE", Port: "Gi1/0/7"})
-	if r = b.mustSubmit("conf t", "interface range gi1/0/1 - 8", "shutdown"); r.Class != cliguard.Hard {
+	if r = b.mustSubmit("conf t", "interface range gi1/0/9 - 10", "shutdown"); r.Class != cliguard.Hard {
 		t.Fatalf("by name: %+v", r)
 	}
 	// Read-only stays read-only.
@@ -391,6 +392,30 @@ func TestBoxPortUnknown(t *testing.T) {
 		if r := b.mustSubmit("conf t", "ntp server 10.0.0.1", "end"); r.Status != StatusDone {
 			t.Fatalf("%v: other: %+v", neighbours, r)
 		}
+	}
+}
+
+// TestBoxPortWrongNeighbour: a neighbour matched only through what the
+// equipment record says (an address of its interfaces, its name), which
+// an AI may edit, does not name the box's port: the neighbour is then
+// unknown and any interface change is hard. Only a neighbour announcing
+// the declared connection's address does.
+func TestBoxPortWrongNeighbour(t *testing.T) {
+	b := newBench(t)
+	EnableGo(context.Background(), b.d, b.key, b.user, b.user, time.Hour)
+	b.exec(`UPDATE site_equipements SET interfaces = '[{"nom":"vlan9","adresse":"10.0.0.9"}]' WHERE id = ?`, b.equip)
+	b.setNeighbours(agentproto.Voisin{Nom: "other-switch", Port: "Gi0/1", Adresse: "10.0.0.9"},
+		agentproto.Voisin{Nom: "third-switch", Port: "Gi0/2", Adresse: "10.0.0.8"})
+	if r := b.mustSubmit("conf t", "interface gi1/0/5", "shutdown"); r.Class != cliguard.Hard {
+		t.Fatalf("matched by a record's address: %+v", r.Classification)
+	}
+	b.setNeighbours(agentproto.Voisin{Nom: "sw-core", Port: "Gi1/0/7"}, agentproto.Voisin{Nom: "x", Port: "Gi0/2", Adresse: "10.0.0.8"})
+	if r := b.mustSubmit("conf t", "interface gi1/0/5", "shutdown"); r.Class != cliguard.Hard {
+		t.Fatalf("matched by the record's name: %+v", r.Classification)
+	}
+	b.setNeighbours(agentproto.Voisin{Nom: "renamed", Port: "Gi1/0/7", Adresse: "10.0.0.2"}, agentproto.Voisin{Nom: "x", Port: "Gi0/2", Adresse: "10.0.0.8"})
+	if r := b.mustSubmit("conf t", "interface gi1/0/5", "shutdown"); r.Class != cliguard.Approval {
+		t.Fatalf("matched by the connection's address: %+v", r.Classification)
 	}
 }
 

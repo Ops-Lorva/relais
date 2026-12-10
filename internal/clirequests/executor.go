@@ -377,7 +377,7 @@ func check(ctx context.Context, d *app.Deps, r *Request) (*app.Utilisateur, docs
 	} else if err != nil {
 		return nil, none, "", err
 	}
-	class, _, err := classifyFor(ctx, d, platform, r.Commands, r.BoxID, e)
+	class, _, err := classifyFor(ctx, d, platform, r.Commands, r.BoxID, r.Address)
 	if errors.Is(err, ErrInvalid) || err == nil && class != r.Class {
 		return nil, none, ErrorClassChanged, nil
 	}
