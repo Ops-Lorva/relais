@@ -14,7 +14,7 @@ import (
 	"rsc.io/qr"
 )
 
-// verifierStructure contrôle en-tête, table xref, trailer et startxref.
+// verifierStructure checks header, xref table, trailer and startxref.
 func verifierStructure(t *testing.T, b []byte) {
 	t.Helper()
 	if !bytes.HasPrefix(b, []byte("%PDF-1.4\n")) {
@@ -86,7 +86,7 @@ func TestPDFValide(t *testing.T) {
 	}
 }
 
-// pdftotext rend le texte lu par pdftotext, ou saute le test.
+// pdftotext returns the text read by pdftotext, or skips the test.
 func pdftotext(t *testing.T, b []byte) string {
 	t.Helper()
 	if _, err := exec.LookPath("pdftotext"); err != nil {
@@ -145,7 +145,7 @@ func TestQRDecodable(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// Le module en haut à gauche (motif de repérage) est le premier noir.
+	// The top-left module (finder pattern) is the first black one.
 	x0, haut := math.Inf(1), math.Inf(-1)
 	for _, m := range modules {
 		x0, haut = math.Min(x0, m.x), math.Max(haut, m.y)

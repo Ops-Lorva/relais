@@ -1,8 +1,8 @@
-// Package ecran sert l'écran d'un navigateur du boîtier ouvert sur la page
-// d'un équipement du site (flux web) : un serveur X virtuel qui parle RFB
-// sur un socket Unix, Chromium en plein écran, et un filtre par lequel
-// passent toutes ses requêtes. Il tourne sous le compte relais-web
-// (relais-web@.service), qui ne lit pas l'état de l'agent.
+// Package ecran serves the screen of a browser of the box opened on the
+// page of a device of the site (web stream): a virtual X server speaking
+// RFB on a Unix socket, Chromium full screen, and a filter through which
+// all its requests go. It runs under the relais-web account
+// (relais-web@.service), which does not read the agent's state.
 package ecran
 
 import (
@@ -24,28 +24,30 @@ import (
 	"github.com/Ops-Lorva/relais/internal/agentproto"
 )
 
-// Socket est le socket de relais-web.socket (groupe relais).
+// Socket is the relais-web.socket socket (relais group).
 const Socket = "/run/relais-web/web.sock"
 
-// Demande est la première ligne (JSON) envoyée par l'agent au service.
+// Demande is the first line (JSON) sent by the agent to the service.
 type Demande struct {
-	// URL : page à ouvrir, forme canonique d'agentproto.CibleWeb.
+	// URL: page to open, canonical form of agentproto.CibleWeb.
 	URL string `json:"url"`
-	// Largeur, Hauteur : taille de l'écran en pixels.
+	// Largeur, Hauteur: screen size in pixels.
 	Largeur int `json:"largeur"`
 	Hauteur int `json:"hauteur"`
-	// Interdits : réseaux que le navigateur ne joint pas (adresses du
-	// boîtier, réseaux de ses tunnels), en notation CIDR.
+	// Interdits: networks the browser does not reach (the box's addresses,
+	// its tunnels' networks), in CIDR notation.
 	Interdits []string `json:"interdits,omitempty"`
 }
 
-// Reponse est la ligne (JSON) rendue par le service avant le flux RFB.
+// Reponse is the line (JSON) returned by the service before the RFB
+// stream.
 type Reponse struct {
-	// Erreur : vide si l'écran est prêt, sinon une des raisons Raison*.
+	// Erreur: empty if the screen is ready, otherwise one of the Raison*
+	// reasons.
 	Erreur string `json:"erreur,omitempty"`
 }
 
-// Raisons de refus, envoyées telles quelles au hub.
+// Refusal reasons, sent as is to the hub.
 const (
 	RaisonNavigateurAbsent = "navigateur absent"
 	RaisonEcranAbsent      = "écran virtuel absent"
@@ -58,13 +60,13 @@ const (
 	delaiEcran   = 8 * time.Second
 )
 
-// Programmes cherchés dans le PATH, dans l'ordre.
+// Programs looked up in the PATH, in order.
 var (
 	navigateurs = []string{"chromium", "chromium-browser"}
 	serveursX   = []string{"Xtigervnc", "Xvnc"}
 )
 
-// trouver rend le chemin du premier programme présent.
+// trouver returns the path of the first program present.
 func trouver(noms []string) string {
 	for _, n := range noms {
 		if p, err := exec.LookPath(n); err == nil {
@@ -74,11 +76,11 @@ func trouver(noms []string) string {
 	return ""
 }
 
-// Disponible dit si le boîtier a de quoi servir un flux web.
+// Disponible says whether the box has what it takes to serve a web stream.
 func Disponible() bool { return trouver(navigateurs) != "" && trouver(serveursX) != "" }
 
-// LireDemande lit et valide la demande ; l'adresse est revérifiée ici,
-// sous le compte du service.
+// LireDemande reads and validates the request; the address is checked
+// again here, under the service's account.
 func LireDemande(r *bufio.Reader) (Demande, []netip.Prefix, error) {
 	var d Demande
 	ligne, err := r.ReadBytes('\n')
@@ -111,11 +113,11 @@ func repondre(conn net.Conn, erreur string) {
 	conn.SetWriteDeadline(time.Time{})
 }
 
-// Servir sert une connexion de l'agent (relais-agent ecran-web) : lit la
-// demande, démarre le filtre, le serveur X et le navigateur dans dossier
-// (vide, propre à l'instance, jeté à la fin : aucun profil ne survit),
-// répond, puis relaie le flux RFB jusqu'à la fermeture d'un des deux
-// bouts. Tout ce qui a été lancé est tué au retour.
+// Servir serves a connection from the agent (relais-agent ecran-web):
+// reads the request, starts the filter, the X server and the browser in
+// dossier (empty, specific to the instance, discarded at the end: no
+// profile survives), answers, then relays the RFB stream until one of the
+// two ends closes. Everything that was started is killed on return.
 func Servir(conn net.Conn, dossier string) error {
 	defer conn.Close()
 	conn.SetReadDeadline(time.Now().Add(delaiDemande))
@@ -135,8 +137,8 @@ func Servir(conn net.Conn, dossier string) error {
 		repondre(conn, RaisonEcranAbsent)
 		return errors.New(RaisonEcranAbsent)
 	}
-	// Tout ce qui est lancé est tué avant le retour, par groupe de
-	// processus ; systemd tue ensuite ce qui resterait du cgroup.
+	// Everything started is killed before returning, by process group;
+	// systemd then kills whatever would remain in the cgroup.
 	var lances []*exec.Cmd
 	defer func() {
 		for _, c := range lances {
@@ -175,9 +177,9 @@ func Servir(conn net.Conn, dossier string) error {
 	return nil
 }
 
-// lancerEcran démarre le serveur X virtuel, sans écoute TCP ni
-// authentification RFB : le seul accès est le socket Unix de dossier
-// (0600), et rend la connexion RFB avec le numéro d'affichage.
+// lancerEcran starts the virtual X server, without TCP listening or RFB
+// authentication: the only access is the Unix socket in dossier (0600),
+// and returns the RFB connection with the display number.
 func lancerEcran(programme, dossier string, largeur, hauteur int) (*exec.Cmd, net.Conn, string, error) {
 	socket := filepath.Join(dossier, "rfb.sock")
 	lit, ecrit, err := os.Pipe()
@@ -221,8 +223,8 @@ func lancerEcran(programme, dossier string, largeur, hauteur int) (*exec.Cmd, ne
 	}
 }
 
-// lancerNavigateur ouvre la page en plein écran, profil neuf dans dossier,
-// toutes les requêtes par le filtre (boucle locale comprise).
+// lancerNavigateur opens the page full screen, fresh profile in dossier,
+// all requests through the filter (loopback included).
 func lancerNavigateur(programme, dossier, affichage, filtre string, d Demande) (*exec.Cmd, error) {
 	c := exec.Command(programme,
 		"--user-data-dir="+filepath.Join(dossier, "profil"),
@@ -232,8 +234,8 @@ func lancerNavigateur(programme, dossier, affichage, filtre string, d Demande) (
 		"--disable-default-apps", "--no-pings", "--password-store=basic", "--disable-gpu",
 		"--disable-dev-shm-usage", "--renderer-process-limit=2",
 		"--disable-features=Translate,MediaRouter,OptimizationHints,PasswordManagerOnboarding,AutofillServerCommunication",
-		// Les équipements ont des certificats auto-signés : pas d'écran
-		// d'avertissement à passer à chaque ouverture (profil jetable).
+		// Devices have self-signed certificates: no warning screen to click
+		// through at each opening (disposable profile).
 		"--ignore-certificate-errors",
 		"--window-position=0,0", "--window-size="+strconv.Itoa(d.Largeur)+","+strconv.Itoa(d.Hauteur),
 		"--kiosk", d.URL)
@@ -251,14 +253,14 @@ func lancerNavigateur(programme, dossier, affichage, filtre string, d Demande) (
 	return c, nil
 }
 
-// tuer tue le groupe de processus de c.
+// tuer kills c's process group.
 func tuer(c *exec.Cmd) {
 	if c.Process != nil {
 		syscall.Kill(-c.Process.Pid, syscall.SIGKILL)
 	}
 }
 
-// environnement : rien du service, un HOME jetable.
+// environnement: nothing from the service, a disposable HOME.
 func environnement(dossier, affichage string) []string {
 	e := []string{"HOME=" + dossier, "PATH=/usr/bin:/bin", "LANG=C.UTF-8", "XDG_RUNTIME_DIR=" + dossier,
 		"XDG_CONFIG_HOME=" + filepath.Join(dossier, "config"), "XDG_CACHE_HOME=" + filepath.Join(dossier, "cache")}

@@ -47,7 +47,7 @@ func TestCertificatNonReecrit(t *testing.T) {
 		t.Fatalf("%q %v", empreinte, err)
 	}
 
-	// Déjà là : rien n'est réécrit.
+	// Already there: nothing is rewritten.
 	cree, err = Certificat(dossier, []string{"autre"}, nil, false, maintenant)
 	if err != nil || cree {
 		t.Fatalf("%v %v", cree, err)
@@ -55,7 +55,7 @@ func TestCertificatNonReecrit(t *testing.T) {
 	if apres, _ := os.ReadFile(cert); !bytes.Equal(avant, apres) {
 		t.Fatal("certificat réécrit")
 	}
-	// Une clé seule (certificat perdu) n'est pas écrasée non plus.
+	// A key alone (certificate lost) is not overwritten either.
 	if err := os.Rename(cert, cert+".perdu"); err != nil {
 		t.Fatal(err)
 	}
@@ -66,7 +66,7 @@ func TestCertificatNonReecrit(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// Renouveler : nouveaux fichiers, anciens gardés sous un autre nom.
+	// Renew: new files, old ones kept under another name.
 	cree, err = Certificat(dossier, []string{"relais-04"}, nil, true, maintenant.Add(time.Hour))
 	if err != nil || !cree {
 		t.Fatalf("%v %v", cree, err)

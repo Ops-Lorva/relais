@@ -25,8 +25,8 @@ func TestFiltrePermis(t *testing.T) {
 	}
 }
 
-// Le filtre refuse en 403 ce qui sort du réseau du site, en clair comme
-// en CONNECT, sans rien composer.
+// The filter refuses with 403 whatever leaves the site's network, in
+// clear as with CONNECT, without dialling anything.
 func TestFiltreRefuse(t *testing.T) {
 	f, err := EcouterFiltre(nil)
 	if err != nil {

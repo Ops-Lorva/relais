@@ -9,7 +9,7 @@ import (
 	"rsc.io/qr"
 )
 
-// Dimensions en points PDF (1/72 de pouce).
+// Dimensions in PDF points (1/72 inch).
 const (
 	mm             = 72 / 25.4
 	largeurEtiq    = 62 * mm
@@ -22,18 +22,18 @@ const (
 	ecartRepere    = 4.0
 )
 
-// Formats rend les formats de l'étiquette : la bande de 62 × 100 mm des
-// imprimantes d'étiquettes, ou une feuille A4 avec repères de coupe.
+// Formats returns the label's formats: the 62 × 100 mm strip of label
+// printers, or an A4 sheet with crop marks.
 func Formats() []string { return []string{"62x100", "a4"} }
 
-// Polices de base du PDF : aucune n'est embarquée.
+// Base PDF fonts: none is embedded.
 const (
 	helvetica     = "/F1"
 	helveticaGras = "/F2"
 	courier       = "/F3"
 )
 
-// PDF rend l'étiquette en PDF 1.4.
+// PDF returns the label as PDF 1.4.
 func PDF(e Etiquette, format, langue string) ([]byte, error) {
 	tx, ok := textes[langue]
 	if !ok {
@@ -59,13 +59,13 @@ func PDF(e Etiquette, format, langue string) ([]byte, error) {
 	return p.pdf(), nil
 }
 
-// page est une page en cours de dessin.
+// page is a page being drawn.
 type page struct {
 	largeur, hauteur float64
 	contenu          bytes.Buffer
 }
 
-// dessiner place l'étiquette, coin bas gauche en (ox, oy).
+// dessiner places the label, bottom-left corner at (ox, oy).
 func (p *page) dessiner(ox, oy float64, e Etiquette, tx textesEtiquette, code *qr.Code) {
 	l := largeurEtiq - 2*marge
 	x := ox + marge
@@ -82,8 +82,8 @@ func (p *page) dessiner(ox, oy float64, e Etiquette, tx textesEtiquette, code *q
 	y -= 12
 	p.texte(courier, ajuster(e.MotDePasse, courier, 11, l), x, y, e.MotDePasse)
 
-	// QR : un rectangle par module noir, sans zone de silence dessinée
-	// (la marge blanche autour en tient lieu, quatre modules environ).
+	// QR: one rectangle per black module, no quiet zone drawn (the white
+	// margin around stands in for it, about four modules).
 	y -= 13
 	module := coteQR / float64(code.Size)
 	qx := ox + (largeurEtiq-coteQR)/2
@@ -118,7 +118,7 @@ func (p *page) dessiner(ox, oy float64, e Etiquette, tx textesEtiquette, code *q
 	}
 }
 
-// reperes trace les repères de coupe aux quatre coins du rectangle.
+// reperes draws the crop marks at the four corners of the rectangle.
 func (p *page) reperes(x, y, l, h float64) {
 	p.contenu.WriteString("0.5 w\n")
 	for _, c := range [][2]float64{{x, y}, {x + l, y}, {x, y + h}, {x + l, y + h}} {
@@ -142,8 +142,8 @@ func (p *page) texte(police string, taille, x, y float64, s string) {
 	fmt.Fprintf(&p.contenu, "BT %s %s Tf 1 0 0 1 %s %s Tm (%s) Tj ET\n", police, nombre(taille), nombre(x), nombre(y), chainePDF(s))
 }
 
-// pdf écrit le document : catalogue, pages, page, contenu, trois polices
-// de base, puis la table xref et le trailer.
+// pdf writes the document: catalog, pages, page, content, three base
+// fonts, then the xref table and the trailer.
 func (p *page) pdf() []byte {
 	police := func(nom string) string {
 		return "<< /Type /Font /Subtype /Type1 /BaseFont /" + nom + " /Encoding /WinAnsiEncoding >>"
@@ -174,7 +174,7 @@ func (p *page) pdf() []byte {
 	return b.Bytes()
 }
 
-// nombre écrit un nombre avec deux décimales au plus.
+// nombre writes a number with two decimals at most.
 func nombre(v float64) string {
 	s := strconv.FormatFloat(v, 'f', 2, 64)
 	s = strings.TrimRight(strings.TrimRight(s, "0"), ".")
@@ -184,7 +184,7 @@ func nombre(v float64) string {
 	return s
 }
 
-// chainePDF code s en WinAnsi et l'échappe pour une chaîne PDF ( … ).
+// chainePDF encodes s in WinAnsi and escapes it for a PDF string ( … ).
 func chainePDF(s string) string {
 	var b strings.Builder
 	for _, c := range winAnsi(s) {
@@ -196,15 +196,15 @@ func chainePDF(s string) string {
 	return b.String()
 }
 
-// Caractères WinAnsi hors de Latin-1.
+// WinAnsi characters outside Latin-1.
 var cp1252 = map[rune]byte{
 	'€': 0x80, '‚': 0x82, '„': 0x84, '…': 0x85, '‘': 0x91, '’': 0x92,
 	'“': 0x93, '”': 0x94, '•': 0x95, '–': 0x96, '—': 0x97,
 	'‐': '-', '‑': '-', ' ': 0xa0,
 }
 
-// winAnsi code s pour les polices de base ; un caractère sans équivalent
-// devient « ? ».
+// winAnsi encodes s for the base fonts; a character without an
+// equivalent becomes "?".
 func winAnsi(s string) []byte {
 	var b []byte
 	for _, r := range s {
@@ -220,7 +220,8 @@ func winAnsi(s string) []byte {
 	return b
 }
 
-// Chasses de Helvetica (millièmes de corps), de l'espace au tilde.
+// Helvetica advance widths (thousandths of the font size), from space to
+// tilde.
 var chasseHelvetica = [95]int{
 	278, 278, 355, 556, 556, 889, 667, 191, 333, 333, 389, 584, 278, 333, 278, 278,
 	556, 556, 556, 556, 556, 556, 556, 556, 556, 556, 278, 278, 584, 584, 584, 556,
@@ -230,7 +231,7 @@ var chasseHelvetica = [95]int{
 	556, 556, 333, 500, 278, 556, 500, 722, 500, 500, 500, 334, 260, 334, 584,
 }
 
-// largeur rend la largeur de s pour un corps de 1 point.
+// largeur returns the width of s for a font size of 1 point.
 func largeur(s, police string) float64 {
 	total := 0
 	for _, c := range winAnsi(s) {
@@ -245,13 +246,13 @@ func largeur(s, police string) float64 {
 	}
 	l := float64(total) / 1000
 	if police == helveticaGras {
-		l *= 1.08 // le gras est un peu plus large
+		l *= 1.08 // bold is a little wider
 	}
 	return l
 }
 
-// ajuster rend le corps le plus grand, au plus taille, qui fait tenir s
-// dans l points (4 points au moins).
+// ajuster returns the largest font size, at most taille, that makes s fit
+// within l points (4 points at least).
 func ajuster(s, police string, taille, l float64) float64 {
 	if w := largeur(s, police); w > 0 && w*taille > l {
 		taille = max(l/w, 4)

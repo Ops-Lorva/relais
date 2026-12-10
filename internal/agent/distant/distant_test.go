@@ -22,8 +22,8 @@ import (
 	"github.com/Ops-Lorva/relais/internal/agentproto"
 )
 
-// fauxOutils joue les outils du boîtier : chaque outil lancé rend un
-// identifiant local dont le test pousse les lignes puis le résultat.
+// fauxOutils plays the box's tools: each tool started returns a local
+// identifier whose lines then result the test pushes.
 type fauxOutils struct {
 	mu       sync.Mutex
 	appels   []string
@@ -111,7 +111,7 @@ func (f *fauxOutils) lesArrets() []string {
 	return append([]string(nil), f.arrets...)
 }
 
-// finir clôt la tâche id avec modifier appliqué au résultat.
+// finir closes task id with modifier applied to the result.
 func (f *fauxOutils) finir(t *testing.T, id string, modifier func(*outils.Resultat)) {
 	t.Helper()
 	ft := f.attendreTache(t, id)
@@ -137,7 +137,7 @@ func (f *fauxOutils) attendreTache(t *testing.T, id string) *fausseTache {
 	return nil
 }
 
-// fauxHub reçoit les messages du boîtier.
+// fauxHub receives the box's messages.
 type fauxHub struct {
 	recus chan agentproto.Message
 }
@@ -147,7 +147,7 @@ func (h *fauxHub) envoyer(m agentproto.Message) error {
 	return nil
 }
 
-// attendre rend le prochain message de type typ, en sautant les autres.
+// attendre returns the next message of type typ, skipping the others.
 func (h *fauxHub) attendre(t *testing.T, typ string) agentproto.Message {
 	t.Helper()
 	for {
@@ -261,8 +261,8 @@ func TestOutilDistantDNS(t *testing.T) {
 	}
 }
 
-// Les lignes arrivées en rafale sont regroupées : 50 messages par seconde
-// au plus, rien de perdu.
+// Lines arriving in bursts are grouped: 50 messages per second at most,
+// nothing lost.
 func TestLignesRegroupees(t *testing.T) {
 	o := nouveauxFauxOutils()
 	d, h := nouveauDistant(t, o, "")
@@ -317,8 +317,8 @@ func TestDemandeRefusee(t *testing.T) {
 	}
 }
 
-// Une cible refusée sur le boîtier l'est aussi depuis le hub, pour la même
-// raison.
+// A target refused on the box is also refused from the hub, for the same
+// reason.
 func TestValidationIdentique(t *testing.T) {
 	dossier := t.TempDir()
 	o := outils.Nouveau(dossier, execInterdit{t})
@@ -363,7 +363,7 @@ func TestValidationIdentique(t *testing.T) {
 	}
 }
 
-// execInterdit échoue le test si une commande est lancée.
+// execInterdit fails the test if a command is run.
 type execInterdit struct{ t *testing.T }
 
 func (e execInterdit) Lancer(_ context.Context, nom string, args ...string) ([]byte, error) {
@@ -393,7 +393,7 @@ func TestArretDistant(t *testing.T) {
 	if f := h.fin(t); f.Resultat == nil || f.Resultat.Erreur != "interrompu" {
 		t.Fatalf("fin %+v", f)
 	}
-	// Fini : un nouvel arrêt est ignoré.
+	// Finished: a new stop is ignored.
 	if err := d.arreter(message(t, agentproto.TOutilArreter, agentproto.OutilArreter{ID: "o-5"})); err != nil {
 		t.Fatal(err)
 	}
@@ -402,8 +402,8 @@ func TestArretDistant(t *testing.T) {
 	}
 }
 
-// fauxDepot sert POST /agent/v1/captures et rend les codes prévus, l'un
-// après l'autre (le dernier ensuite).
+// fauxDepot serves POST /agent/v1/captures and returns the planned codes,
+// one after the other (the last one afterwards).
 type fauxDepot struct {
 	mu      sync.Mutex
 	codes   []int
@@ -430,8 +430,8 @@ func (f *fauxDepot) nombre() int {
 	return f.appels
 }
 
-// capturer lance une capture distante finie sur un fichier pcapng écrit
-// dans le dossier d'état.
+// capturer starts a finished remote capture on a pcapng file written in
+// the state folder.
 func capturer(t *testing.T, d *distant, o *fauxOutils, contenu string) string {
 	t.Helper()
 	if err := os.MkdirAll(filepath.Join(d.dossier, outils.DossierCaptures), 0o750); err != nil {
@@ -469,7 +469,7 @@ func TestCaptureTeleversee(t *testing.T) {
 		depot.entete.Get("Authorization") != "Bearer jeton-boitier" {
 		t.Fatalf("dépôt %d %q %q %v", depot.appels, depot.corps, depot.requete, depot.entete)
 	}
-	// Déposée : la copie locale est marquée, jamais supprimée.
+	// Dropped: the local copy is marked, never deleted.
 	if _, err := os.Stat(chemin); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("copie locale encore là : %v", err)
 	}
@@ -478,8 +478,8 @@ func TestCaptureTeleversee(t *testing.T) {
 	}
 }
 
-// 409 : une autre capture est déjà gardée pour cet outil, inutile de
-// recommencer ; la copie locale reste.
+// 409: another capture is already kept for this tool, no point retrying;
+// the local copy stays.
 func TestCaptureConflit(t *testing.T) {
 	for _, code := range []int{http.StatusConflict, http.StatusNotFound, http.StatusRequestEntityTooLarge, http.StatusBadRequest, http.StatusUnauthorized} {
 		depot := &fauxDepot{codes: []int{code, http.StatusCreated}}
@@ -517,8 +517,8 @@ func TestCaptureRevoque(t *testing.T) {
 	}
 }
 
-// Hub injoignable puis revenu : le dépôt reprend, outil.fin attend que le
-// lien soit rouvert.
+// Hub unreachable then back: the drop resumes, outil.fin waits for the
+// link to be reopened.
 func TestCaptureHorsLigne(t *testing.T) {
 	depot := &fauxDepot{codes: []int{http.StatusCreated}}
 	srv := httptest.NewServer(depot)

@@ -13,11 +13,11 @@ import (
 
 const delaiFiltre = 10 * time.Second
 
-// Filtre est le mandataire HTTP du navigateur, sur la boucle locale : il
-// ne relaie que vers une adresse littérale privée (agentproto.HoteWebPermis)
-// hors des réseaux interdits. Un nom, Internet, la boucle locale, le
-// boîtier lui-même et ses tunnels répondent 403 : une page d'équipement
-// qui redirige ailleurs ne sort pas du réseau du client.
+// Filtre is the browser's HTTP proxy, on loopback: it only relays to a
+// private literal address (agentproto.HoteWebPermis) outside the
+// forbidden networks. A name, the Internet, loopback, the box itself and
+// its tunnels answer 403: a device page that redirects elsewhere does not
+// leave the client's network.
 type Filtre struct {
 	net.Listener
 	interdits []netip.Prefix
@@ -25,7 +25,7 @@ type Filtre struct {
 	transport *http.Transport
 }
 
-// EcouterFiltre démarre le filtre sur un port libre de la boucle locale.
+// EcouterFiltre starts the filter on a free loopback port.
 func EcouterFiltre(interdits []netip.Prefix) (*Filtre, error) {
 	l, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
@@ -39,13 +39,13 @@ func EcouterFiltre(interdits []netip.Prefix) (*Filtre, error) {
 	return f, nil
 }
 
-// Close arrête le filtre et coupe ses connexions.
+// Close stops the filter and cuts its connections.
 func (f *Filtre) Close() error {
 	f.transport.CloseIdleConnections()
 	return f.serveur.Close()
 }
 
-// Permis dit si hote (« adresse:port ») peut être joint.
+// Permis says whether hote ("address:port") may be reached.
 func (f *Filtre) Permis(hote string) bool {
 	ap, ok := agentproto.HoteWebPermis(hote)
 	if !ok {
@@ -59,7 +59,7 @@ func (f *Filtre) Permis(hote string) bool {
 	return true
 }
 
-// composer est le seul point de sortie : il revérifie l'adresse.
+// composer is the only way out: it checks the address again.
 func (f *Filtre) composer(ctx context.Context, reseau, adresse string) (net.Conn, error) {
 	if !f.Permis(adresse) {
 		return nil, &net.AddrError{Err: RaisonCibleRefusee, Addr: adresse}
@@ -112,7 +112,7 @@ func (f *Filtre) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	io.Copy(w, rep.Body)
 }
 
-// tunnel sert CONNECT (https, WebSocket chiffré) : octets tels quels.
+// tunnel serves CONNECT (https, encrypted WebSocket): bytes as is.
 func (f *Filtre) tunnel(w http.ResponseWriter, r *http.Request) {
 	if !f.Permis(r.Host) {
 		refuser(w)

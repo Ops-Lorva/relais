@@ -17,19 +17,19 @@ import (
 	"time"
 )
 
-// Fichiers du certificat de la page web, sous le dossier d'état.
+// Files of the web page's certificate, under the state folder.
 const (
 	FichierCertificat = "web/cert.pem"
 	FichierCle        = "web/cle.pem"
 )
 
-// dureeCertificat : dix ans, la vie d'un boîtier.
+// dureeCertificat: ten years, the life of a box.
 const dureeCertificat = 10
 
-// Certificat tire le certificat auto-signé de la page web (ECDSA P-256,
-// dix ans, noms et adresses en SAN) dans dossier/web, en 0600. Jamais
-// réécrit s'il existe : rend faux. renouveler en tire un nouveau ; les
-// anciens fichiers sont renommés en .avant-<date>, jamais supprimés.
+// Certificat draws the web page's self-signed certificate (ECDSA P-256,
+// ten years, names and addresses in SAN) into dossier/web, in 0600. Never
+// rewritten if it exists: returns false. renouveler draws a new one; the
+// old files are renamed .avant-<date>, never deleted.
 func Certificat(dossier string, noms []string, adresses []netip.Addr, renouveler bool, maintenant time.Time) (bool, error) {
 	cert, cle := filepath.Join(dossier, FichierCertificat), filepath.Join(dossier, FichierCle)
 	if err := os.MkdirAll(filepath.Dir(cert), 0o700); err != nil {
@@ -88,7 +88,7 @@ func Certificat(dossier string, noms []string, adresses []netip.Addr, renouveler
 	if err != nil {
 		return false, err
 	}
-	// La clé d'abord : un certificat sans clé ne sert à rien.
+	// The key first: a certificate without a key is useless.
 	if err := ecrireNeuf(cle, pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: pkcs8})); err != nil {
 		return false, err
 	}
@@ -98,7 +98,8 @@ func Certificat(dossier string, noms []string, adresses []netip.Addr, renouveler
 	return true, nil
 }
 
-// EmpreinteCertificat rend GroupesEmpreinte du certificat de la page web.
+// EmpreinteCertificat returns GroupesEmpreinte of the web page's
+// certificate.
 func EmpreinteCertificat(dossier string) (string, error) {
 	b, err := os.ReadFile(filepath.Join(dossier, FichierCertificat))
 	if err != nil {
@@ -116,7 +117,8 @@ func existe(chemin string) bool {
 	return err == nil
 }
 
-// ecrireNeuf crée chemin en 0600, sans jamais écraser ni suivre un lien.
+// ecrireNeuf creates chemin in 0600, never overwriting or following a
+// link.
 func ecrireNeuf(chemin string, b []byte) error {
 	f, err := os.OpenFile(chemin, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
 	if err != nil {
