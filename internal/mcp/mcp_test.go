@@ -16,22 +16,23 @@ import (
 	"github.com/Ops-Lorva/relais/internal/store"
 )
 
-// Clés des comptes du banc : Léa (groupe « IA terrain », site 1 seul),
-// Marc (groupe Technicien livré, sans le droit des clés), Ada (admin).
+// Keys of the test bench's accounts: Léa (group "IA terrain", site 1
+// only), Marc (shipped Technicien group, without the keys right), Ada
+// (admin).
 const (
 	cleLea  = "rls_cle-de-lea"
 	cleMarc = "rls_cle-de-marc"
 	cleAda  = "rls_cle-de-ada"
 )
 
-// Valeurs scellées de l'identifiant de SW-01 : jamais dans une réponse.
+// Sealed values of SW-01's credential: never in a response.
 const (
 	secretUtilisateur = "admin-secret-42"
 	secretMdp         = "MotDePasse!9"
 )
 
-// banc rend un hub avec le serveur MCP derrière le middleware du site, et
-// sa documentation : Clinique Nord (1) et Cabinet Est (2).
+// banc returns a hub with the MCP server behind the site middleware, and
+// its documentation: Clinique Nord (1) and Cabinet Est (2).
 func banc(t *testing.T) (*app.Deps, http.Handler, [][]byte) {
 	t.Helper()
 	d := apptest.Deps(t)
@@ -93,7 +94,7 @@ func banc(t *testing.T) (*app.Deps, http.Handler, [][]byte) {
 	return d, auth.Middleware(d, mux), scelles
 }
 
-// reponse est une réponse JSON-RPC lue.
+// reponse is a JSON-RPC response read.
 type reponse struct {
 	Code   int
 	Result map[string]any
@@ -105,7 +106,7 @@ type reponse struct {
 	Brut string
 }
 
-// poster envoie corps à POST /mcp avec la clé et les en-têtes donnés.
+// poster sends corps to POST /mcp with the given key and headers.
 func poster(h http.Handler, cle string, corps any, entetes map[string]string) *httptest.ResponseRecorder {
 	b, _ := json.Marshal(corps)
 	r := httptest.NewRequest("POST", "/mcp", strings.NewReader(string(b)))
@@ -145,8 +146,8 @@ func lire(t *testing.T, w *httptest.ResponseRecorder) reponse {
 	return x
 }
 
-// moderne envoie une requête de la révision 2026-07-28 : _meta et
-// en-têtes miroirs.
+// moderne sends a revision 2026-07-28 request: _meta and mirrored
+// headers.
 func moderne(t *testing.T, h http.Handler, cle, methode string, params map[string]any) reponse {
 	t.Helper()
 	if params == nil {
@@ -164,7 +165,7 @@ func moderne(t *testing.T, h http.Handler, cle, methode string, params map[strin
 	return lire(t, poster(h, cle, map[string]any{"jsonrpc": "2.0", "id": 1, "method": methode, "params": params}, entetes))
 }
 
-// appeler appelle un outil et rend le texte de son résultat et isError.
+// appeler calls a tool and returns the text of its result and isError.
 func appeler(t *testing.T, h http.Handler, cle, nom string, args map[string]any) (string, bool) {
 	t.Helper()
 	x := moderne(t, h, cle, "tools/call", map[string]any{"name": nom, "arguments": args})
@@ -183,7 +184,7 @@ func appeler(t *testing.T, h http.Handler, cle, nom string, args map[string]any)
 	return bloc["text"].(string), erreur
 }
 
-// donnees rend le texte d'un outil réussi, décodé.
+// donnees returns the text of a successful tool, decoded.
 func donnees(t *testing.T, h http.Handler, cle, nom string, args map[string]any) map[string]any {
 	t.Helper()
 	texte, erreur := appeler(t, h, cle, nom, args)
@@ -197,9 +198,9 @@ func donnees(t *testing.T, h http.Handler, cle, nom string, args map[string]any)
 	return m
 }
 
-// TestRefus : sans clé, clé inconnue ou révoquée, compte désactivé : 401
-// avec WWW-Authenticate ; compte sans le droit des clés : 403. Une page
-// du hub ne s'ouvre pas avec une clé.
+// TestRefus: without a key, unknown or revoked key, disabled account: 401
+// with WWW-Authenticate; account without the keys right: 403. A hub page
+// does not open with a key.
 func TestRefus(t *testing.T) {
 	d, h, _ := banc(t)
 	corps := map[string]any{"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": map[string]any{"protocolVersion": "2025-11-25", "capabilities": map[string]any{}, "clientInfo": map[string]any{"name": "banc", "version": "1"}}}
@@ -239,7 +240,7 @@ func TestRefus(t *testing.T) {
 	}
 }
 
-// TestMethodesHTTP : seul POST sert ; GET et DELETE : 405.
+// TestMethodesHTTP: only POST serves; GET and DELETE: 405.
 func TestMethodesHTTP(t *testing.T) {
 	_, h, _ := banc(t)
 	for _, m := range []string{"GET", "DELETE"} {
@@ -253,8 +254,8 @@ func TestMethodesHTTP(t *testing.T) {
 	}
 }
 
-// TestOrigine : un client MCP n'envoie ni Origin ni Sec-Fetch-Site et
-// passe ; une page d'une autre origine qui poste avec la clé est refusée.
+// TestOrigine: an MCP client sends neither Origin nor Sec-Fetch-Site and
+// passes; a page from another origin that posts with the key is refused.
 func TestOrigine(t *testing.T) {
 	_, h, _ := banc(t)
 	corps := map[string]any{"jsonrpc": "2.0", "id": 1, "method": "ping"}
@@ -269,8 +270,8 @@ func TestOrigine(t *testing.T) {
 	}
 }
 
-// TestHerite : un client de la révision 2025-11-25 ouvre par initialize,
-// puis appelle sans session.
+// TestHerite: a revision 2025-11-25 client opens with initialize, then
+// calls without a session.
 func TestHerite(t *testing.T) {
 	_, h, _ := banc(t)
 	x := lire(t, poster(h, cleLea, map[string]any{"jsonrpc": "2.0", "id": "a", "method": "initialize", "params": map[string]any{
@@ -284,7 +285,7 @@ func TestHerite(t *testing.T) {
 	if c, _ := x.Result["capabilities"].(map[string]any); c["tools"] == nil {
 		t.Errorf("capacités : %v", x.Result)
 	}
-	// Une version inconnue se voit proposer la plus récente des héritées.
+	// An unknown version is offered the most recent of the legacy ones.
 	x = lire(t, poster(h, cleLea, map[string]any{"jsonrpc": "2.0", "id": 2, "method": "initialize", "params": map[string]any{
 		"protocolVersion": "2024-01-01", "capabilities": map[string]any{}, "clientInfo": map[string]any{"name": "banc", "version": "1"}}}, nil))
 	if x.Result["protocolVersion"] != "2025-11-25" {
@@ -306,7 +307,7 @@ func TestHerite(t *testing.T) {
 	if contenu, _ := x.Result["content"].([]any); len(contenu) != 1 || !strings.Contains(x.Brut, "Clinique Nord") {
 		t.Errorf("tools/call : %s", x.Brut)
 	}
-	// Sans en-tête : 2025-03-26, encore servie.
+	// Without a header: 2025-03-26, still served.
 	if x = lire(t, poster(h, cleLea, map[string]any{"jsonrpc": "2.0", "id": 6, "method": "ping"}, nil)); x.Error != nil {
 		t.Errorf("sans en-tête : %s", x.Brut)
 	}
@@ -318,8 +319,8 @@ func TestHerite(t *testing.T) {
 	}
 }
 
-// TestModerne : révision 2026-07-28, sans handshake ; versions, en-têtes
-// miroirs et méthodes inconnues comme le veut le transport.
+// TestModerne: revision 2026-07-28, without handshake; versions, mirrored
+// headers and unknown methods as the transport requires.
 func TestModerne(t *testing.T) {
 	_, h, _ := banc(t)
 	x := moderne(t, h, cleLea, "server/discover", nil)
@@ -377,7 +378,7 @@ func TestModerne(t *testing.T) {
 	if x = moderne(t, h, cleLea, "ping", nil); x.Code != http.StatusNotFound || x.Error == nil || x.Error.Code != -32601 {
 		t.Errorf("ping retiré : %d %s", x.Code, x.Brut)
 	}
-	// Mcp-Name : en clair ou en base64, il doit dire l'outil du corps.
+	// Mcp-Name: in clear or in base64, it must name the tool of the body.
 	appel := map[string]any{"jsonrpc": "2.0", "id": 10, "method": "tools/call", "params": map[string]any{"name": "list_sites", "arguments": map[string]any{}, "_meta": meta("2026-07-28")}}
 	base := map[string]string{"MCP-Protocol-Version": "2026-07-28", "Mcp-Method": "tools/call"}
 	for nom, attendu := range map[string]int{"list_racks": http.StatusBadRequest, "": http.StatusBadRequest,
@@ -393,7 +394,7 @@ func TestModerne(t *testing.T) {
 			t.Errorf("Mcp-Name %q : statut %d %s", nom, w.Code, w.Body.String())
 		}
 	}
-	// Outil inconnu : erreur de protocole ; arguments refusés : erreur d'outil.
+	// Unknown tool: protocol error; arguments refused: tool error.
 	if x = moderne(t, h, cleLea, "tools/call", map[string]any{"name": "delete_site", "arguments": map[string]any{}}); x.Error == nil || x.Error.Code != -32602 {
 		t.Errorf("outil inconnu : %s", x.Brut)
 	}
@@ -404,7 +405,7 @@ func TestModerne(t *testing.T) {
 	}
 }
 
-// TestOutils : un appel par outil, sur le site que Léa voit.
+// TestOutils: one call per tool, on the site that Léa sees.
 func TestOutils(t *testing.T) {
 	d, h, _ := banc(t)
 
@@ -483,7 +484,8 @@ func TestOutils(t *testing.T) {
 		t.Errorf("list_files : %s", b)
 	}
 
-	// La clé sert : utilise_le posé ; chaque appel d'outil au journal, sans la clé.
+	// The key is used: utilise_le set; each tool call in the journal, without
+	// the key.
 	if n := entier(t, d, `SELECT COUNT(*) FROM cles_api WHERE utilisateur_id = 2 AND utilise_le IS NOT NULL`); n != 1 {
 		t.Error("utilise_le non posé")
 	}
@@ -495,8 +497,8 @@ func TestOutils(t *testing.T) {
 	}
 }
 
-// TestSiteInvisible : un site que le compte ne voit pas répond comme un
-// site inexistant, pour chaque outil qui prend un site.
+// TestSiteInvisible: a site that the account does not see answers like a
+// non-existent site, for each tool that takes a site.
 func TestSiteInvisible(t *testing.T) {
 	_, h, _ := banc(t)
 	for _, nom := range nomsOutils {
@@ -522,9 +524,8 @@ func TestSiteInvisible(t *testing.T) {
 	}
 }
 
-// TestAucuneValeurDIdentifiant : la fiche d'un équipement nomme son
-// identifiant et rien d'autre, même pour un compte qui peut en voir les
-// valeurs dans le hub.
+// TestAucuneValeurDIdentifiant: a device's sheet names its credential and
+// nothing else, even for an account that can see its values in the hub.
 func TestAucuneValeurDIdentifiant(t *testing.T) {
 	_, h, scelles := banc(t)
 	for _, cle := range []string{cleLea, cleAda} {
@@ -546,7 +547,7 @@ func TestAucuneValeurDIdentifiant(t *testing.T) {
 	}
 }
 
-// TestLimite : au-delà du débit permis par adresse, 429.
+// TestLimite: beyond the rate allowed per address, 429.
 func TestLimite(t *testing.T) {
 	_, h, _ := banc(t)
 	corps := map[string]any{"jsonrpc": "2.0", "id": 1, "method": "ping"}
@@ -568,8 +569,8 @@ func entier(t *testing.T, d *app.Deps, q string, args ...any) int64 {
 	return n
 }
 
-// TestTopologiePanneauEtBoucle : un lien à travers un panneau, et un lien
-// secondaire (boucle), rendus dans le sens de l'équipement qui les porte.
+// TestTopologiePanneauEtBoucle: a link through a panel, and a secondary
+// link (loop), returned in the direction of the device that carries them.
 func TestTopologiePanneauEtBoucle(t *testing.T) {
 	d, h, _ := banc(t)
 	for _, q := range []string{

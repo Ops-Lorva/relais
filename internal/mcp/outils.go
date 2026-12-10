@@ -1,11 +1,10 @@
 package mcp
 
-// Outils du serveur, en lecture seule. Noms, descriptions et clés de
-// sortie sont en anglais : ce sont des modèles qui les lisent. Chaque
-// outil qui prend un site refuse celui que le compte ne voit pas comme un
-// site inexistant, et applique le droit de la page équivalente : la
-// documentation d'un site et la liste de ses fichiers se lisent par
-// quiconque voit le site.
+// The server's tools, read-only. Names, descriptions and output keys are
+// in English: models read them. Each tool that takes a site refuses one
+// the account does not see as if it did not exist, and applies the right
+// of the equivalent page: a site's documentation and the list of its
+// files are readable by anyone who sees the site.
 
 import (
 	"bytes"
@@ -25,8 +24,8 @@ import (
 	"github.com/Ops-Lorva/relais/internal/sites"
 )
 
-// errOutil est un refus que le modèle lit : résultat isError, pas erreur
-// JSON-RPC.
+// errOutil is a refusal that the model reads: isError result, not a
+// JSON-RPC error.
 type errOutil string
 
 func (e errOutil) Error() string { return string(e) }
@@ -37,8 +36,8 @@ const (
 	errEquipement = errOutil("equipment not found")
 )
 
-// outil est un outil du catalogue : sa définition (tools/list) et ce qu'il
-// fait.
+// outil is a tool of the catalog: its definition (tools/list) and what it
+// does.
 type outil struct {
 	Name        string         `json:"name"`
 	Title       string         `json:"title"`
@@ -48,15 +47,15 @@ type outil struct {
 	faire       func(ctx context.Context, d *app.Deps, u *app.Utilisateur, args json.RawMessage) (any, error)
 }
 
-// typesEquipement : le type d'un équipement (son genre, docsite) tel que
-// le lit un modèle.
+// typesEquipement: the type of a device (its genre, docsite) as a model
+// reads it.
 var typesEquipement = map[string]string{
 	"switch": "switch", "routeur": "router", "pare-feu": "firewall", "borne": "access_point", "serveur": "server",
 	"enregistreur": "recorder", "camera": "camera", "panneau": "patch_panel", "onduleur": "ups",
 	"multiprise": "power_strip", "autre": "other",
 }
 
-// Schémas d'entrée : objets stricts, sans propriété en plus.
+// Input schemas: strict objects, no additional properties.
 func schema(proprietes map[string]any, requis ...string) map[string]any {
 	s := map[string]any{"type": "object", "properties": proprietes, "additionalProperties": false}
 	if len(requis) > 0 {
@@ -71,7 +70,7 @@ func entierPositif(description string) map[string]any {
 
 var proprieteSite = entierPositif("Site id, as returned by list_sites.")
 
-// catalogue est la liste des outils, dans l'ordre de tools/list.
+// catalogue is the list of tools, in tools/list order.
 var catalogue = []outil{
 	{Name: "list_sites", Title: "List sites",
 		Description: "List the sites the API key's account can see, with their ids. Start here: every other tool takes a site_id.",
@@ -107,7 +106,7 @@ var catalogue = []outil{
 		InputSchema: schema(map[string]any{"site_id": proprieteSite}, "site_id"), faire: listerFichiers},
 }
 
-// nomsOutils et outilsParNom : le catalogue, par ordre et par nom.
+// nomsOutils and outilsParNom: the catalog, by order and by name.
 var (
 	nomsOutils   []string
 	outilsParNom = map[string]*outil{}
@@ -130,7 +129,7 @@ func typesListe() []string {
 	return l
 }
 
-// lireArguments décode les arguments dans v, sans champ inconnu.
+// lireArguments decodes the arguments into v, without unknown fields.
 func lireArguments(brut json.RawMessage, v any) error {
 	dec := json.NewDecoder(bytes.NewReader(brut))
 	dec.DisallowUnknownFields()
@@ -140,13 +139,13 @@ func lireArguments(brut json.RawMessage, v any) error {
 	return nil
 }
 
-// argsSite sont les arguments d'un outil qui ne prend que le site.
+// argsSite are the arguments of a tool that only takes the site.
 type argsSite struct {
 	SiteID *int64 `json:"site_id"`
 }
 
-// siteVu contrôle le site : existant et visible par u ; sinon errSite,
-// sans dire lequel des deux.
+// siteVu checks the site: existing and visible to u; otherwise errSite,
+// without saying which of the two.
 func siteVu(ctx context.Context, d *app.Deps, u *app.Utilisateur, id *int64) (sites.Site, error) {
 	if id == nil {
 		return sites.Site{}, errOutil("invalid arguments: site_id is required")
@@ -161,7 +160,7 @@ func siteVu(ctx context.Context, d *app.Deps, u *app.Utilisateur, id *int64) (si
 	return s, err
 }
 
-// lireSite décode des arguments réduits au site et le contrôle.
+// lireSite decodes arguments reduced to the site and checks it.
 func lireSite(ctx context.Context, d *app.Deps, u *app.Utilisateur, brut json.RawMessage) (int64, error) {
 	var a argsSite
 	if err := lireArguments(brut, &a); err != nil {
@@ -236,7 +235,7 @@ func apercuSite(ctx context.Context, d *app.Deps, u *app.Utilisateur, brut json.
 	}, l}, nil
 }
 
-// reseau est un réseau tel que le lit un modèle.
+// reseau is a network as a model reads it.
 type reseau struct {
 	ID        int64  `json:"id"`
 	Name      string `json:"name"`
@@ -268,8 +267,7 @@ func listerReseaux(ctx context.Context, d *app.Deps, u *app.Utilisateur, brut js
 	return map[string]any{"networks": x}, nil
 }
 
-// etatsAdresse : l'état d'une adresse documentée, tel que le lit un
-// modèle.
+// etatsAdresse: the state of a documented address, as a model reads it.
 var etatsAdresse = map[string]string{docsite.EtatPasserelle: "gateway", docsite.EtatEquipement: "equipment", docsite.EtatReservee: "reserved"}
 
 func lireReseau(ctx context.Context, d *app.Deps, u *app.Utilisateur, brut json.RawMessage) (any, error) {
@@ -301,7 +299,7 @@ func lireReseau(ctx context.Context, d *app.Deps, u *app.Utilisateur, brut json.
 	if err != nil {
 		return nil, err
 	}
-	// Sans relevé : ce qui est documenté, pas ce qu'un boîtier a vu.
+	// Without a survey: what is documented, not what a box has seen.
 	o := docsite.Occuper(r, equipements, reservations, nil)
 	type adresse struct {
 		Address     string `json:"address"`
@@ -320,7 +318,7 @@ func lireReseau(ctx context.Context, d *app.Deps, u *app.Utilisateur, brut json.
 	}{versReseau(r), usage(o), l}, nil
 }
 
-// usage rend la charge du réseau, nil sans sous-réseau IPv4.
+// usage returns the network's occupancy, nil without an IPv4 subnet.
 func usage(o docsite.Occupation) map[string]int {
 	if o.Total == 0 {
 		return nil
@@ -381,14 +379,14 @@ func typeDe(e docsite.Equipement) string {
 	return typesEquipement["autre"]
 }
 
-// reseauRef nomme un réseau du site dans une fiche de port.
+// reseauRef names a network of the site in a port sheet.
 type reseauRef struct {
 	ID   int64  `json:"id"`
 	Name string `json:"name,omitempty"`
 	VLAN int    `json:"vlan,omitempty"`
 }
 
-// lienRef est ce qui est branché sur une face d'un port.
+// lienRef is what is plugged into a side of a port.
 type lienRef struct {
 	EquipmentID int64  `json:"equipment_id,omitempty"`
 	Equipment   string `json:"equipment,omitempty"`
@@ -461,8 +459,8 @@ func lireEquipement(ctx context.Context, d *app.Deps, u *app.Utilisateur, brut j
 	modes := map[string]string{"acces": "access", "trunk": "trunk"}
 	lp := []port{}
 	for _, p := range ports {
-		// Un port non documenté n'apprend rien (le connecteur vient du
-		// modèle) : seuls les ports renseignés sont rendus.
+		// An undocumented port teaches nothing (the connector comes from the
+		// template): only the filled-in ports are returned.
 		if p.Libelle == "" && p.ReseauID == 0 && len(p.Tagues) == 0 && p.Mode == "" && p.Adresse == "" && p.Avant.Vide() && p.Arriere.Vide() {
 			continue
 		}
@@ -496,8 +494,8 @@ func lireEquipement(ctx context.Context, d *app.Deps, u *app.Utilisateur, brut j
 	if e.BaieID != 0 {
 		b = &baie{e.BaieID, e.Baie, e.PositionU, e.HauteurU}
 	}
-	// Credential : le nom de l'identifiant rattaché, jamais ses valeurs,
-	// quel que soit le droit du compte sur elles.
+	// Credential: the name of the attached credential, never its values,
+	// whatever the account's right over them.
 	return struct {
 		ID         int64    `json:"id"`
 		Name       string   `json:"name"`
@@ -526,8 +524,8 @@ func lireTopologie(ctx context.Context, d *app.Deps, u *app.Utilisateur, brut js
 	if err != nil {
 		return nil, err
 	}
-	// Un lien relie le port APort de A au port BPort de B ; Via : les
-	// panneaux traversés, de A vers B.
+	// A link connects port APort of A to port BPort of B; Via: the panels
+	// crossed, from A to B.
 	type lien struct {
 		A         string   `json:"a"`
 		AID       int64    `json:"a_id"`
@@ -560,9 +558,9 @@ func lireTopologie(ctx context.Context, d *app.Deps, u *app.Utilisateur, brut js
 		if n.Clients > 0 {
 			x.Clients = append(x.Clients, clients{n.Nom, n.Clients})
 		}
-		// En amont de la racine, le lien est retourné (port en Bas, panneaux
-		// depuis l'extrémité) ; un lien secondaire part de Vers : on les
-		// remet dans le sens du nœud.
+		// Upstream of the root, the link is reversed (port in Bas, panels from
+		// the far end); a secondary link starts from Vers: they are put back in
+		// the node's direction.
 		for _, a := range n.Amont {
 			x.External = append(x.External, externe{n.Nom, a.Lien.Bas, a.Texte, retournes(a.Lien.Via)})
 		}
@@ -587,7 +585,7 @@ func lireTopologie(ctx context.Context, d *app.Deps, u *app.Utilisateur, brut js
 	return x, nil
 }
 
-// retournes rend une copie de l, à rebours.
+// retournes returns a reversed copy of l.
 func retournes(l []string) []string {
 	l = slices.Clone(l)
 	slices.Reverse(l)
@@ -646,7 +644,7 @@ func listerFichiers(ctx context.Context, d *app.Deps, u *app.Utilisateur, brut j
 	return map[string]any{"files": x}, nil
 }
 
-// journalEcrire note un appel d'outil au journal d'audit.
+// journalEcrire records a tool call in the audit journal.
 func journalEcrire(ctx context.Context, d *app.Deps, u *app.Utilisateur, detail string) error {
 	return journal.Ecrire(ctx, d.DB, &u.ID, u.Nom, nil, "journal.mcp_tool_called", detail)
 }

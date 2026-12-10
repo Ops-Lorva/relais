@@ -1,16 +1,16 @@
-// Package mcp est le serveur MCP (Model Context Protocol) du hub : une IA
-// y lit, avec la clé d'API d'un compte (paquet utilisateurs, droit
-// api.cles), ce que ce compte voit de la documentation de ses sites. Rien
-// ne s'y écrit, et aucune valeur d'identifiant n'en sort : une fiche
-// d'équipement nomme son identifiant, c'est tout.
+// Package mcp is the hub's MCP (Model Context Protocol) server: an AI
+// reads there, with the API key of an account (utilisateurs package,
+// api.cles right), what that account sees of its sites' documentation.
+// Nothing is written there, and no credential value comes out of it: a
+// device sheet names its credential, that is all.
 //
-// Transport « Streamable HTTP » sans état, sur POST /mcp, réponses en
-// application/json (jamais de flux SSE). Le serveur parle les deux ères du
-// protocole : la révision 2026-07-28 (sans handshake, version et capacités
-// du client dans le _meta de chaque requête, en-têtes MCP-Protocol-Version,
-// Mcp-Method et Mcp-Name en miroir, server/discover) et les révisions
-// 2025-03-26 à 2025-11-25 (initialize, puis l'en-tête de version). Aucune
-// session n'est tenue : chaque requête porte sa clé.
+// Stateless "Streamable HTTP" transport, on POST /mcp, responses in
+// application/json (never an SSE stream). The server speaks both eras of
+// the protocol: revision 2026-07-28 (no handshake, client version and
+// capabilities in the _meta of each request, mirrored
+// MCP-Protocol-Version, Mcp-Method and Mcp-Name headers, server/discover)
+// and revisions 2025-03-26 to 2025-11-25 (initialize, then the version
+// header). No session is kept: each request carries its key.
 package mcp
 
 import (
@@ -42,25 +42,25 @@ var catalogues embed.FS
 
 func init() { i18n.Enregistrer(catalogues, "i18n") }
 
-// Versions du protocole servies. La première de versionsHeritees est
-// proposée à un initialize d'une version inconnue.
+// Protocol versions served. The first of versionsHeritees is offered to
+// an initialize with an unknown version.
 const versionModerne = "2026-07-28"
 
 var versionsHeritees = []string{"2025-11-25", "2025-06-18", "2025-03-26"}
 
-// versionSansEntete : celle d'une requête héritée sans MCP-Protocol-Version
-// (clients d'avant 2025-06-18).
+// versionSansEntete: that of a legacy request without MCP-Protocol-Version
+// (clients from before 2025-06-18).
 const versionSansEntete = "2025-03-26"
 
-// Clés du _meta d'une requête de la révision 2026-07-28.
+// Keys of the _meta of a revision 2026-07-28 request.
 const (
 	metaVersion   = "io.modelcontextprotocol/protocolVersion"
 	metaCapacites = "io.modelcontextprotocol/clientCapabilities"
 	metaServeur   = "io.modelcontextprotocol/serverInfo"
 )
 
-// Codes d'erreur JSON-RPC : ceux de JSON-RPC 2.0 et ceux que la
-// spécification MCP réserve (-32020 et suivants).
+// JSON-RPC error codes: those of JSON-RPC 2.0 and those that the MCP
+// specification reserves (-32020 and following).
 const (
 	errAnalyse          = -32700
 	errRequete          = -32600
@@ -75,15 +75,15 @@ const (
 	instructionsServeur = "Read-only access to the site documentation of a Relais hub: sites, networks, equipment, ports, topology, racks and file lists. Credential values are never returned."
 )
 
-// Appels permis par adresse (un /64 en IPv6) et par minute, clé bonne ou
-// mauvaise : une IA enchaîne les appels, un essai de clés reste borné.
+// Calls allowed per address (a /64 for IPv6) and per minute, right or
+// wrong key: an AI chains calls, a key-guessing attempt stays bounded.
 const (
 	appelsMax     = 120
 	appelsFenetre = time.Minute
 )
 
-// Register monte POST /mcp ; toute autre méthode : 405 (ni flux GET, ni
-// fin de session DELETE : le serveur est sans état).
+// Register mounts POST /mcp; any other method: 405 (neither a GET stream
+// nor a DELETE end of session: the server is stateless).
 func Register(mux *http.ServeMux, d *app.Deps) {
 	s := &serveur{d: d, lim: &limiteur{}}
 	mux.HandleFunc("POST /mcp", s.servir)
@@ -98,7 +98,7 @@ type serveur struct {
 	lim *limiteur
 }
 
-// limiteur compte les appels par adresse, sur une fenêtre glissante.
+// limiteur counts calls per address, over a sliding window.
 type limiteur struct {
 	mu     sync.Mutex
 	appels map[string][]time.Time
@@ -125,7 +125,7 @@ func (l *limiteur) permettre(cle string, maintenant time.Time) bool {
 	return true
 }
 
-// message est une requête ou une notification JSON-RPC reçue. ID absent :
+// message is a JSON-RPC request or notification received. ID absent:
 // notification.
 type message struct {
 	JSONRPC string          `json:"jsonrpc"`
@@ -134,21 +134,21 @@ type message struct {
 	Params  json.RawMessage `json:"params"`
 }
 
-// erreurRPC est l'objet error d'une réponse JSON-RPC.
+// erreurRPC is the error object of a JSON-RPC response.
 type erreurRPC struct {
 	Code    int    `json:"code"`
 	Message string `json:"message"`
 	Data    any    `json:"data,omitempty"`
 }
 
-// appel est une requête authentifiée en cours de traitement.
+// appel is an authenticated request being processed.
 type appel struct {
 	u       *app.Utilisateur
 	cleID   int64
 	moderne bool
 }
 
-// servir traite POST /mcp : débit, clé, puis le message.
+// servir handles POST /mcp: rate, key, then the message.
 func (s *serveur) servir(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	if !s.lim.permettre(app.CleLimite(app.AdresseClient(r, s.d.Cfg.ProxiesFiables)), time.Now()) {
@@ -187,7 +187,7 @@ func (s *serveur) servir(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if len(m.ID) == 0 {
-		// Notification (notifications/initialized…) : rien à rendre.
+		// Notification (notifications/initialized…): nothing to return.
 		w.WriteHeader(http.StatusAccepted)
 		return
 	}
@@ -202,8 +202,9 @@ func (s *serveur) servir(w http.ResponseWriter, r *http.Request) {
 	s.traiter(w, r.WithContext(i18n.AvecLangue(ctx, "en")), a, m)
 }
 
-// authentifier rend le compte actif de la clé en en-tête « Authorization:
-// Bearer », nil sans clé valide (inconnue, révoquée, compte désactivé).
+// authentifier returns the active account of the key in the
+// "Authorization: Bearer" header, nil without a valid key (unknown,
+// revoked, account disabled).
 func (s *serveur) authentifier(r *http.Request) (*app.Utilisateur, int64, error) {
 	cle, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
 	cle = strings.TrimSpace(cle)
@@ -223,8 +224,8 @@ func (s *serveur) authentifier(r *http.Request) (*app.Utilisateur, int64, error)
 	return u, id, err
 }
 
-// traiter choisit l'ère de la requête et la sert : _meta avec une version,
-// révision 2026-07-28 ; sinon une révision héritée.
+// traiter picks the era of the request and serves it: _meta with a
+// version, revision 2026-07-28; otherwise a legacy revision.
 func (s *serveur) traiter(w http.ResponseWriter, r *http.Request, a *appel, m message) {
 	var p struct {
 		Meta map[string]json.RawMessage `json:"_meta"`
@@ -275,8 +276,8 @@ func (s *serveur) traiter(w http.ResponseWriter, r *http.Request, a *appel, m me
 	}
 }
 
-// traiterModerne sert une requête de la révision 2026-07-28 : en-têtes
-// miroirs contrôlés contre le corps, puis server/discover, tools/list ou
+// traiterModerne serves a revision 2026-07-28 request: mirrored headers
+// checked against the body, then server/discover, tools/list or
 // tools/call.
 func (s *serveur) traiterModerne(w http.ResponseWriter, r *http.Request, a *appel, m message, version string, meta map[string]json.RawMessage, nom *string) {
 	if r.Header.Get("MCP-Protocol-Version") != version {
@@ -322,8 +323,8 @@ func (s *serveur) traiterModerne(w http.ResponseWriter, r *http.Request, a *appe
 	}
 }
 
-// initialiser répond à initialize (révisions héritées) : la version
-// demandée si elle est servie, sinon la plus récente des héritées.
+// initialiser answers initialize (legacy revisions): the requested
+// version if it is served, otherwise the most recent of the legacy ones.
 func (s *serveur) initialiser(w http.ResponseWriter, m message) {
 	var p struct {
 		ProtocolVersion string `json:"protocolVersion"`
@@ -350,13 +351,13 @@ func infoServeur() map[string]string {
 
 func metaReponse() map[string]any { return map[string]any{metaServeur: infoServeur()} }
 
-// versionsInconnue est le data d'une UnsupportedProtocolVersionError.
+// versionsInconnue is the data of an UnsupportedProtocolVersionError.
 func versionsInconnue(demandee string) map[string]any {
 	return map[string]any{"supported": append([]string{versionModerne}, versionsHeritees...), "requested": demandee}
 }
 
-// decoderEntete lit une valeur d'en-tête MCP, en clair ou en base64
-// (« =?base64?…?= ») ; faux si elle est absente ou illisible.
+// decoderEntete reads an MCP header value, in clear or in base64
+// ("=?base64?…?="); false if it is absent or unreadable.
 func decoderEntete(v string) (string, bool) {
 	if v == "" {
 		return "", false
@@ -372,9 +373,9 @@ func decoderEntete(v string) (string, bool) {
 	return v, true
 }
 
-// appelerOutil sert tools/call : outil inconnu ou requête mal formée,
-// erreur JSON-RPC ; tout le reste (arguments refusés, site invisible),
-// résultat isError que le modèle peut lire et corriger.
+// appelerOutil serves tools/call: unknown tool or malformed request,
+// JSON-RPC error; everything else (arguments refused, invisible site), an
+// isError result that the model can read and correct.
 func (s *serveur) appelerOutil(w http.ResponseWriter, r *http.Request, a *appel, m message) {
 	var p struct {
 		Name      string          `json:"name"`
@@ -414,8 +415,8 @@ func (s *serveur) appelerOutil(w http.ResponseWriter, r *http.Request, a *appel,
 	s.resultat(w, a, m.ID, string(bytes.TrimSuffix(b, []byte("\n"))), false)
 }
 
-// statutErreur : la révision 2026-07-28 rend les erreurs de requête avec
-// un statut HTTP parlant ; les révisions héritées, en 200.
+// statutErreur: revision 2026-07-28 returns request errors with a
+// meaningful HTTP status; the legacy revisions, with 200.
 func statutErreur(a *appel, moderne int) int {
 	if a.moderne {
 		return moderne
@@ -423,7 +424,7 @@ func statutErreur(a *appel, moderne int) int {
 	return http.StatusOK
 }
 
-// resultat écrit le résultat d'un outil : un seul bloc texte.
+// resultat writes the result of a tool: a single text block.
 func (s *serveur) resultat(w http.ResponseWriter, a *appel, id json.RawMessage, texte string, erreur bool) {
 	res := map[string]any{"content": []map[string]string{{"type": "text", "text": texte}}, "isError": erreur}
 	if a.moderne {
@@ -432,7 +433,8 @@ func (s *serveur) resultat(w http.ResponseWriter, a *appel, id json.RawMessage, 
 	repondre(w, id, res)
 }
 
-// journaliser note l'appel réussi d'un outil : qui, par quelle clé, quoi.
+// journaliser records the successful call of a tool: who, with which key,
+// what.
 func (s *serveur) journaliser(ctx context.Context, a *appel, nom string, args json.RawMessage) {
 	detail := "#" + strconv.FormatInt(a.cleID, 10) + " " + nom
 	var compact bytes.Buffer
@@ -456,7 +458,8 @@ func repondreErreur(w http.ResponseWriter, statut int, id json.RawMessage, code 
 	ecrire(w, statut, corps)
 }
 
-// idOuNul rend l'id d'un message refusé s'il est lisible, nil sinon.
+// idOuNul returns the id of a refused message if it is readable, nil
+// otherwise.
 func idOuNul(id json.RawMessage) json.RawMessage {
 	if len(id) == 0 || bytes.Equal(id, []byte("null")) {
 		return nil
@@ -476,8 +479,8 @@ func ecrire(w http.ResponseWriter, statut int, v any) {
 	w.Write(b)
 }
 
-// enJSON encode v en JSON compact, sans échapper <, > et & : le texte
-// part tel quel au modèle.
+// enJSON encodes v as compact JSON, without escaping <, > and &: the text
+// goes as is to the model.
 func enJSON(v any) ([]byte, error) {
 	var b bytes.Buffer
 	enc := json.NewEncoder(&b)
