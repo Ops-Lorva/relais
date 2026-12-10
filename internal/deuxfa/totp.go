@@ -18,21 +18,21 @@ import (
 	"github.com/Ops-Lorva/relais/internal/app"
 )
 
-// Paramètres TOTP : SHA-1, 6 chiffres, pas de 30 s, ce que toutes les
-// applications d'authentification comprennent.
+// TOTP parameters: SHA-1, 6 digits, 30 s step, what every authenticator
+// app understands.
 const (
 	periodeTOTP  = 30
 	chiffresTOTP = 6
 	tailleSecret = 20
-	fenetreTOTP  = 1 // pas acceptés de part et d'autre du pas courant
+	fenetreTOTP  = 1 // steps accepted on either side of the current step
 )
 
 var base32SansBourrage = base32.StdEncoding.WithPadding(base32.NoPadding)
 
-// pasTOTP rend le numéro du pas de 30 s de l'instant t.
+// pasTOTP returns the number of the 30 s step of instant t.
 func pasTOTP(t time.Time) int64 { return t.Unix() / periodeTOTP }
 
-// codeTOTP calcule le code à 6 chiffres du pas (RFC 4226, RFC 6238).
+// codeTOTP computes the step's 6-digit code (RFC 4226, RFC 6238).
 func codeTOTP(secret []byte, pas int64) string {
 	var compteur [8]byte
 	binary.BigEndian.PutUint64(compteur[:], uint64(pas))
@@ -44,8 +44,8 @@ func codeTOTP(secret []byte, pas int64) string {
 	return fmt.Sprintf("%06d", n%1_000_000)
 }
 
-// emetteur est le nom affiché par l'application d'authentification :
-// l'hôte de l'URL publique, ou « Relais ».
+// emetteur is the name displayed by the authenticator app: the public
+// URL's host, or "Relais".
 func emetteur(cfg app.Config) string {
 	if u, err := url.Parse(cfg.URLPublique); err == nil && u.Hostname() != "" {
 		return u.Hostname()
@@ -53,9 +53,9 @@ func emetteur(cfg app.Config) string {
 	return "Relais"
 }
 
-// CommencerTOTP tire un secret de 20 octets, le garde scellé (inscription
-// non confirmée) et rend l'id, le secret en base32, l'URI otpauth et son
-// QR code en PNG.
+// CommencerTOTP draws a 20-byte secret, keeps it sealed (unconfirmed
+// registration) and returns the id, the secret in base32, the otpauth URI
+// and its QR code as PNG.
 func CommencerTOTP(ctx context.Context, d *app.Deps, u *app.Utilisateur, nom string) (id int64, secret, uri string, qrPNG []byte, err error) {
 	brut := make([]byte, tailleSecret)
 	if _, err := rand.Read(brut); err != nil {
@@ -80,9 +80,9 @@ func CommencerTOTP(ctx context.Context, d *app.Deps, u *app.Utilisateur, nom str
 	return id, secret, uri, qrPNG, nil
 }
 
-// ReprendreTOTP rend de nouveau le secret, l'URI et le QR code du TOTP id
-// encore en attente de confirmation pour u (après un code refusé) ;
-// ErrFacteurInconnu s'il n'est plus en attente.
+// ReprendreTOTP returns again the secret, the URI and the QR code of TOTP
+// id still awaiting confirmation for u (after a refused code);
+// ErrFacteurInconnu if it is no longer pending.
 func ReprendreTOTP(ctx context.Context, d *app.Deps, u *app.Utilisateur, id int64) (secret, uri string, qrPNG []byte, err error) {
 	var scelle []byte
 	err = d.DB.QueryRowContext(ctx, `SELECT secret FROM totp
@@ -100,8 +100,8 @@ func ReprendreTOTP(ctx context.Context, d *app.Deps, u *app.Utilisateur, id int6
 	return presenterTOTP(d.Cfg, u, brut)
 }
 
-// presenterTOTP rend le secret brut en base32, son URI otpauth et le QR
-// code de l'URI en PNG.
+// presenterTOTP returns the raw secret in base32, its otpauth URI and the
+// URI's QR code as PNG.
 func presenterTOTP(cfg app.Config, u *app.Utilisateur, brut []byte) (secret, uri string, qrPNG []byte, err error) {
 	secret = base32SansBourrage.EncodeToString(brut)
 	em := emetteur(cfg)
@@ -118,9 +118,9 @@ func presenterTOTP(cfg app.Config, u *app.Utilisateur, brut []byte) (secret, uri
 	return secret, uri, qrPNG, nil
 }
 
-// ConfirmerTOTP termine l'inscription du TOTP id avec un code valide ;
-// ErrCodeRefuse sinon, ErrFacteurInconnu s'il n'est pas en attente pour
-// ce compte. Le pas du code est noté : il ne resservira pas.
+// ConfirmerTOTP finishes the registration of TOTP id with a valid code;
+// ErrCodeRefuse otherwise, ErrFacteurInconnu if it is not pending for
+// this account. The code's step is recorded: it will not serve again.
 func ConfirmerTOTP(ctx context.Context, d *app.Deps, utilisateurID, id int64, code string) error {
 	var scelle []byte
 	err := d.DB.QueryRowContext(ctx, `SELECT secret FROM totp
@@ -150,9 +150,9 @@ func ConfirmerTOTP(ctx context.Context, d *app.Deps, utilisateurID, id int64, co
 	return nil
 }
 
-// VerifierTOTP dit si le code vaut pour l'un des TOTP confirmés du compte,
-// à ±1 pas de maintenant. Un pas déjà accepté (ou antérieur) est refusé :
-// un code ne sert qu'une fois.
+// VerifierTOTP says whether the code is valid for one of the account's
+// confirmed TOTPs, within ±1 step of now. A step already accepted (or
+// earlier) is refused: a code only serves once.
 func VerifierTOTP(ctx context.Context, d *app.Deps, utilisateurID int64, code string, maintenant time.Time) (bool, error) {
 	code = strings.TrimSpace(code)
 	if len(code) != chiffresTOTP {
@@ -188,8 +188,8 @@ func VerifierTOTP(ctx context.Context, d *app.Deps, utilisateurID int64, code st
 		if !ok {
 			continue
 		}
-		// La condition sur dernier_pas rend l'usage unique même entre deux
-		// requêtes simultanées.
+		// The condition on dernier_pas makes the use single even between two
+		// simultaneous requests.
 		res, err := d.DB.ExecContext(ctx, `UPDATE totp SET dernier_pas = ? WHERE id = ? AND dernier_pas < ?`, pas, c.id, pas)
 		if err != nil {
 			return false, err
@@ -201,8 +201,8 @@ func VerifierTOTP(ctx context.Context, d *app.Deps, utilisateurID int64, code st
 	return false, nil
 }
 
-// pasValide ouvre le secret scellé et cherche, à ±fenetreTOTP pas de
-// maintenant et après le pas dernier, celui dont le code est code.
+// pasValide opens the sealed secret and looks, within ±fenetreTOTP steps
+// of now and after step dernier, for the one whose code is code.
 func pasValide(d *app.Deps, scelle []byte, code string, maintenant time.Time, dernier int64) (int64, bool, error) {
 	secret, err := d.Cles.Ouvrir(scelle)
 	if err != nil {

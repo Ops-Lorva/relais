@@ -1,6 +1,6 @@
-// Package deuxfa : second facteur des comptes du hub. TOTP (RFC 6238),
-// passkeys (WebAuthn) et codes de secours, avec leur stockage. Le paquet
-// ne monte aucune page : la connexion et /profile/security l'appellent.
+// Package deuxfa: second factor of the hub's accounts. TOTP (RFC 6238),
+// passkeys (WebAuthn) and recovery codes, with their storage. The package
+// mounts no page: the login and /profile/security call it.
 package deuxfa
 
 import (
@@ -12,41 +12,42 @@ import (
 	"github.com/Ops-Lorva/relais/internal/app"
 )
 
-// Erreurs du paquet.
+// Package errors.
 var (
-	// ErrDernierFacteur : retirer ce facteur laisserait le compte sans
-	// TOTP confirmé ni passkey.
+	// ErrDernierFacteur: removing this factor would leave the account without
+	// a confirmed TOTP or a passkey.
 	ErrDernierFacteur = errors.New("dernier facteur du compte")
-	// ErrFacteurInconnu : facteur absent, déjà retiré ou d'un autre compte.
+	// ErrFacteurInconnu: factor absent, already removed or of another
+	// account.
 	ErrFacteurInconnu = errors.New("facteur inconnu")
-	// ErrCodeRefuse : code TOTP faux à la confirmation.
+	// ErrCodeRefuse: wrong TOTP code at confirmation.
 	ErrCodeRefuse = errors.New("code refusé")
 )
 
-// Facteurs sont les facteurs en cours d'un compte.
+// Facteurs are an account's current factors.
 type Facteurs struct {
 	TOTP            []TOTP
 	Passkeys        []Passkey
 	SecoursRestants int
 }
 
-// TOTP est une application d'authentification confirmée.
+// TOTP is a confirmed authenticator app.
 type TOTP struct {
 	ID     int64
 	Nom    string
 	CreeLe int64
 }
 
-// Passkey est une passkey active ; UtiliseeLe vaut 0 si elle n'a jamais
-// servi.
+// Passkey is an active passkey; UtiliseeLe is 0 if it has never been
+// used.
 type Passkey struct {
 	ID                 int64
 	Nom                string
 	CreeLe, UtiliseeLe int64
 }
 
-// Lister rend les TOTP confirmés, les passkeys actives et le nombre de
-// codes de secours restants du compte.
+// Lister returns the account's confirmed TOTPs, active passkeys and
+// number of remaining recovery codes.
 func Lister(ctx context.Context, d *app.Deps, utilisateurID int64) (Facteurs, error) {
 	var f Facteurs
 	rows, err := d.DB.QueryContext(ctx, `SELECT id, nom, IFNULL(cree_le, 0) FROM totp
@@ -92,7 +93,7 @@ type requeteur interface {
 	QueryRowContext(ctx context.Context, q string, args ...any) *sql.Row
 }
 
-// nombreFacteurs compte les TOTP confirmés et les passkeys actives.
+// nombreFacteurs counts the confirmed TOTPs and the active passkeys.
 func nombreFacteurs(ctx context.Context, q requeteur, utilisateurID int64) (int, error) {
 	var n int
 	err := q.QueryRowContext(ctx, `SELECT
@@ -101,31 +102,32 @@ func nombreFacteurs(ctx context.Context, q requeteur, utilisateurID int64) (int,
 	return n, err
 }
 
-// AuMoinsUn dit si le compte a un TOTP confirmé ou une passkey active.
+// AuMoinsUn says whether the account has a confirmed TOTP or an active
+// passkey.
 func AuMoinsUn(ctx context.Context, d *app.Deps, utilisateurID int64) (bool, error) {
 	n, err := nombreFacteurs(ctx, d.DB, utilisateurID)
 	return n > 0, err
 }
 
-// RetirerTOTP retire un TOTP du compte (retire_le, la ligne reste).
-// ErrDernierFacteur si c'était le dernier facteur ; un TOTP non confirmé
-// n'est pas un facteur et se retire toujours.
+// RetirerTOTP removes a TOTP from the account (retire_le, the row stays).
+// ErrDernierFacteur if it was the last factor; an unconfirmed TOTP is not
+// a factor and can always be removed.
 func RetirerTOTP(ctx context.Context, d *app.Deps, utilisateurID, id int64) error {
 	return retirer(ctx, d, utilisateurID, id,
 		`SELECT confirme_le IS NOT NULL FROM totp WHERE id = ? AND utilisateur_id = ? AND retire_le IS NULL`,
 		`UPDATE totp SET retire_le = ? WHERE id = ?`)
 }
 
-// RetirerPasskey retire une passkey du compte (retiree_le, la ligne
-// reste) ; ErrDernierFacteur si c'était le dernier facteur.
+// RetirerPasskey removes a passkey from the account (retiree_le, the row
+// stays); ErrDernierFacteur if it was the last factor.
 func RetirerPasskey(ctx context.Context, d *app.Deps, utilisateurID, id int64) error {
 	return retirer(ctx, d, utilisateurID, id,
 		`SELECT 1 FROM passkeys WHERE id = ? AND utilisateur_id = ? AND retiree_le IS NULL`,
 		`UPDATE passkeys SET retiree_le = ? WHERE id = ?`)
 }
 
-// retirer lit par lire si le facteur existe et compte, et le retire par
-// maj, dans une transaction.
+// retirer reads through lire whether the factor exists and counts, and
+// removes it through maj, in a transaction.
 func retirer(ctx context.Context, d *app.Deps, utilisateurID, id int64, lire, maj string) error {
 	tx, err := d.DB.BeginTx(ctx, nil)
 	if err != nil {

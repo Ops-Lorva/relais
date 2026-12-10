@@ -24,7 +24,7 @@ func webAuthn(t *testing.T, d *app.Deps) *WebAuthn {
 	return w
 }
 
-// inscrire inscrit la passkey de a pour u.
+// inscrire registers a's passkey for u.
 func inscrire(t *testing.T, d *app.Deps, w *WebAuthn, u *app.Utilisateur, a *authentificateur) {
 	t.Helper()
 	ctx := context.Background()
@@ -63,7 +63,7 @@ func TestInscriptionPuisConnexion(t *testing.T) {
 		t.Fatal("passkey non comptée")
 	}
 
-	// Une seconde inscription exclut la passkey déjà connue.
+	// A second registration excludes the already-known passkey.
 	options, _, err = w.CommencerInscription(ctx, d, u, "session")
 	if err != nil {
 		t.Fatal(err)
@@ -108,7 +108,7 @@ func TestConnexionDecouvrable(t *testing.T) {
 	if err != nil || id != u.ID {
 		t.Fatalf("connexion : %d %v", id, err)
 	}
-	// Un compte désactivé ne se connecte plus.
+	// A disabled account no longer logs in.
 	d.DB.Exec(`UPDATE utilisateurs SET actif = 0 WHERE id = ?`, u.ID)
 	options, defi, _ = w.CommencerConnexion(ctx, d, nil, "", "connexion")
 	if _, err := w.TerminerConnexion(ctx, d, "", "connexion", defi, a.signer(options)); err == nil {
@@ -134,13 +134,13 @@ func TestDefiRejoue(t *testing.T) {
 	if _, err := w.TerminerConnexion(ctx, d, "", "elevation", defi, reponse); !errors.Is(err, ErrDefiInconnu) {
 		t.Fatalf("défi rejoué : %v", err)
 	}
-	// Un défi expiré est refusé.
+	// An expired challenge is refused.
 	options, defi, _ = w.CommencerConnexion(ctx, d, &u.ID, "", "connexion")
 	d.DB.Exec(`UPDATE defis_webauthn SET expire_le = ? WHERE id = ?`, time.Now().Add(-time.Second).Unix(), defi)
 	if _, err := w.TerminerConnexion(ctx, d, "", "connexion", defi, a.signer(options)); !errors.Is(err, ErrDefiInconnu) {
 		t.Fatalf("défi expiré : %v", err)
 	}
-	// Un défi d'inscription ne sert pas à se connecter.
+	// A registration challenge does not serve to log in.
 	_, defi, _ = w.CommencerInscription(ctx, d, u, "session")
 	if _, err := w.TerminerConnexion(ctx, d, "", "connexion", defi, a.signer(options)); !errors.Is(err, ErrDefiInconnu) {
 		t.Fatalf("défi d'inscription : %v", err)
@@ -162,7 +162,7 @@ func TestCompteurRegresse(t *testing.T) {
 	if _, err := w.TerminerConnexion(ctx, d, "", "connexion", defi, a.signer(options)); err != nil {
 		t.Fatal(err)
 	}
-	a.compteur = 3 // un clone de l'authentificateur
+	a.compteur = 3 // a clone of the authenticator
 	options, defi, _ = w.CommencerConnexion(ctx, d, &u.ID, "", "connexion")
 	if _, err := w.TerminerConnexion(ctx, d, "", "connexion", defi, a.signer(options)); !errors.Is(err, ErrPasskeyRefusee) {
 		t.Fatalf("compteur régressé : %v", err)
@@ -193,8 +193,8 @@ func TestOrigineEtrangere(t *testing.T) {
 	}
 }
 
-// TestDefiAutreSession : un défi lié à une session ne sert ni à une autre
-// session ni à un autre usage, et l'essai ne le consomme pas.
+// TestDefiAutreSession: a challenge bound to a session serves neither
+// another session nor another usage, and the attempt does not consume it.
 func TestDefiAutreSession(t *testing.T) {
 	d := deps(t)
 	w := webAuthn(t, d)
@@ -254,12 +254,12 @@ func TestRetirerDernierePasskey(t *testing.T) {
 	if err := RetirerPasskey(ctx, d, u.ID, f.Passkeys[1].ID); !errors.Is(err, ErrDernierFacteur) {
 		t.Fatalf("dernière passkey : %v", err)
 	}
-	// La passkey retirée ne connecte plus.
+	// The removed passkey no longer logs in.
 	options, defi, _ := w.CommencerConnexion(ctx, d, nil, "", "connexion")
 	if _, err := w.TerminerConnexion(ctx, d, "", "connexion", defi, a.signer(options)); err == nil {
 		t.Fatal("passkey retirée acceptée")
 	}
-	// Avec un TOTP, la dernière passkey se retire.
+	// With a TOTP, the last passkey can be removed.
 	totpConfirme(t, d, u, "téléphone")
 	if err := RetirerPasskey(ctx, d, u.ID, f.Passkeys[1].ID); err != nil {
 		t.Fatal(err)

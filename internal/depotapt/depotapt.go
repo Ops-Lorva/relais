@@ -1,11 +1,12 @@
-// Package depotapt authentifie un paquet de l'agent par l'index signé du
-// dépôt APT de Relais (scripts/depot-apt.sh) : InRelease, signé en clair
-// par la clé du dépôt, donne l'empreinte de Packages de l'architecture,
-// qui donne celle du paquet. Rien d'autre à publier que le dépôt lui-même.
+// Package depotapt authenticates an agent package through the signed
+// index of the Relais APT repository (scripts/depot-apt.sh): InRelease,
+// clear-signed by the repository key, gives the hash of the
+// architecture's Packages, which gives the package's. Nothing else to
+// publish than the repository itself.
 //
-// La clé figée dans le binaire est celle de deploy/apt/relais.asc
-// (EMPREINTE_APT de deploy/install.sh) ; un auto-hébergeur qui publie ses
-// propres paquets donne son dépôt et sa clé.
+// The key frozen in the binary is that of deploy/apt/relais.asc
+// (EMPREINTE_APT of deploy/install.sh); a self-hoster who publishes their
+// own packages gives their repository and their key.
 package depotapt
 
 import (
@@ -25,48 +26,49 @@ import (
 	"github.com/ProtonMail/go-crypto/openpgp/clearsign"
 )
 
-// CleOfficielle est la clé publique du dépôt APT officiel, armurée.
+// CleOfficielle is the armoured public key of the official APT repository.
 //
 //go:embed relais.asc
 var CleOfficielle []byte
 
-// URLOfficielle est le dépôt APT officiel (RELAIS_INSTALL_APT de
+// URLOfficielle is the official APT repository (RELAIS_INSTALL_APT of
 // deploy/install.sh).
 const URLOfficielle = "https://ops-lorva.github.io/relais/apt"
 
-// Suite et composant du dépôt (scripts/depot-apt.sh).
+// Suite and component of the repository (scripts/depot-apt.sh).
 const (
 	suite     = "stable"
 	composant = "main"
 )
 
-// Bornes des index lus.
+// Bounds of the indexes read.
 const (
 	tailleMaxRelease  = 1 << 20
 	tailleMaxPackages = 32 << 20
 )
 
 var (
-	// ErrIndex : InRelease non signé par une clé de confiance, ou index
-	// incohérent avec lui.
+	// ErrIndex: InRelease not signed by a trusted key, or index inconsistent
+	// with it.
 	ErrIndex = errors.New("depotapt: index du dépôt APT refusé")
-	// ErrAbsent : paquet, version ou architecture absents de l'index signé.
+	// ErrAbsent: package, version or architecture absent from the signed
+	// index.
 	ErrAbsent = errors.New("depotapt: paquet absent du dépôt APT signé")
-	// ErrEmpreinte : le paquet n'a pas l'empreinte de l'index signé.
+	// ErrEmpreinte: the package does not have the signed index's hash.
 	ErrEmpreinte = errors.New("depotapt: paquet différent de l'index signé du dépôt APT")
 )
 
-// Lecteur rend au plus max octets de l'URL donnée (GET, 200 seulement).
+// Lecteur returns at most max bytes of the given URL (GET, 200 only).
 type Lecteur func(ctx context.Context, url string, max int64) ([]byte, error)
 
-// Depot est un dépôt APT et les clés dont on accepte la signature.
+// Depot is an APT repository and the keys whose signature is accepted.
 type Depot struct {
 	URL  string
 	Cles openpgp.EntityList
 	Lire Lecteur
 }
 
-// Cles lit une ou plusieurs clés publiques armurées.
+// Cles reads one or more armoured public keys.
 func Cles(armure []byte) (openpgp.EntityList, error) {
 	l, err := openpgp.ReadArmoredKeyRing(bytes.NewReader(armure))
 	if err != nil {
@@ -78,14 +80,14 @@ func Cles(armure []byte) (openpgp.EntityList, error) {
 	return l, nil
 }
 
-// Entree est un paquet de l'index signé.
+// Entree is a package of the signed index.
 type Entree struct {
-	Fichier string // chemin dans le dépôt, sous pool/
+	Fichier string // path in the repository, under pool/
 	Taille  int64
-	SHA256  string // hexadécimal, minuscules
+	SHA256  string // hexadecimal, lowercase
 }
 
-// Verifier rend ErrEmpreinte si deb n'est pas le paquet de e.
+// Verifier returns ErrEmpreinte if deb is not e's package.
 func (e Entree) Verifier(deb []byte) error {
 	h := sha256.Sum256(deb)
 	if int64(len(deb)) != e.Taille || hex.EncodeToString(h[:]) != e.SHA256 {
@@ -94,8 +96,8 @@ func (e Entree) Verifier(deb []byte) error {
 	return nil
 }
 
-// Paquet rend l'entrée de l'index signé pour le paquet nom, de version et
-// d'architecture données.
+// Paquet returns the signed index's entry for package nom, of the given
+// version and architecture.
 func (d Depot) Paquet(ctx context.Context, nom, version, arch string) (Entree, error) {
 	base := strings.TrimRight(d.URL, "/")
 	brut, err := d.Lire(ctx, base+"/dists/"+suite+"/InRelease", tailleMaxRelease)
@@ -109,7 +111,7 @@ func (d Depot) Paquet(ctx context.Context, nom, version, arch string) (Entree, e
 	if _, err := bloc.VerifySignature(d.Cles, nil); err != nil {
 		return Entree{}, fmt.Errorf("%w : signature de InRelease : %v", ErrIndex, err)
 	}
-	// Seul le texte signé compte.
+	// Only the signed text counts.
 	release := paragraphes(bloc.Plaintext)
 	if len(release) == 0 {
 		return Entree{}, fmt.Errorf("%w : InRelease vide", ErrIndex)
@@ -148,9 +150,9 @@ func (d Depot) Paquet(ctx context.Context, nom, version, arch string) (Entree, e
 	return Entree{}, fmt.Errorf("%w : %s %s %s", ErrAbsent, nom, version, arch)
 }
 
-// paragraphes découpe un fichier de contrôle Debian (Release, Packages) :
-// paragraphes séparés par une ligne vide, champs « Nom: valeur », lignes
-// de suite commençant par une espace (jointes par « \n »).
+// paragraphes splits a Debian control file (Release, Packages):
+// paragraphs separated by an empty line, "Name: value" fields,
+// continuation lines starting with a space (joined by "\n").
 func paragraphes(b []byte) []map[string]string {
 	var l []map[string]string
 	var p map[string]string

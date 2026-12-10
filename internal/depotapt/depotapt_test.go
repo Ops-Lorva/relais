@@ -12,8 +12,9 @@ import (
 	"testing"
 )
 
-// TestCleOfficielle : la clé figée dans le binaire est celle du dépôt
-// (deploy/apt/relais.asc), d'empreinte EMPREINTE_APT de deploy/install.sh.
+// TestCleOfficielle: the key frozen in the binary is the repository's
+// (deploy/apt/relais.asc), with fingerprint EMPREINTE_APT of
+// deploy/install.sh.
 func TestCleOfficielle(t *testing.T) {
 	asc, err := os.ReadFile("../../deploy/apt/relais.asc")
 	if err != nil {

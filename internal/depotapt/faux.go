@@ -13,9 +13,9 @@ import (
 	"github.com/ProtonMail/go-crypto/openpgp/packet"
 )
 
-// Faux est un dépôt APT signé par une clé jetable, pour les tests des
-// paquets qui authentifient des paquets de l'agent : mêmes fichiers que
-// scripts/depot-apt.sh (dists/stable/InRelease, Packages par
+// Faux is an APT repository signed by a throwaway key, for the tests of
+// the packages that authenticate agent packages: same files as
+// scripts/depot-apt.sh (dists/stable/InRelease, Packages per
 // architecture, pool/).
 type Faux struct {
 	t       echec
@@ -28,16 +28,16 @@ type fauxPaquet struct {
 	deb                         []byte
 }
 
-// echec est la part de testing.TB dont Faux a besoin.
+// echec is the part of testing.TB that Faux needs.
 type echec interface {
 	Helper()
 	Fatal(args ...any)
 }
 
-// archsFaux : architectures du dépôt (scripts/depot-apt.sh).
+// archsFaux: architectures of the repository (scripts/depot-apt.sh).
 var archsFaux = []string{"amd64", "arm64", "armhf"}
 
-// NouveauFaux rend un dépôt vide signé par une nouvelle clé ed25519.
+// NouveauFaux returns an empty repository signed by a new ed25519 key.
 func NouveauFaux(t echec) *Faux {
 	t.Helper()
 	e, err := openpgp.NewEntity("Relais APT test", "", "apt@relais.invalid",
@@ -48,18 +48,19 @@ func NouveauFaux(t echec) *Faux {
 	return &Faux{t: t, entite: e}
 }
 
-// Ajouter publie deb comme paquet nom de version et architecture données.
+// Ajouter publishes deb as package nom of the given version and
+// architecture.
 func (f *Faux) Ajouter(nom, version, arch string, deb []byte) {
 	f.AjouterFichier(nom, version, arch, deb,
 		"pool/main/"+nom[:1]+"/"+nom+"/"+nom+"_"+version+"_"+arch+".deb")
 }
 
-// AjouterFichier est Ajouter avec un champ Filename donné.
+// AjouterFichier is Ajouter with a given Filename field.
 func (f *Faux) AjouterFichier(nom, version, arch string, deb []byte, fichier string) {
 	f.paquets = append(f.paquets, fauxPaquet{nom, version, arch, fichier, deb})
 }
 
-// Cle rend la clé publique du dépôt, armurée.
+// Cle returns the repository's public key, armoured.
 func (f *Faux) Cle() []byte {
 	f.t.Helper()
 	var b bytes.Buffer
@@ -81,7 +82,7 @@ func somme(b []byte) string {
 	return hex.EncodeToString(h[:])
 }
 
-// packages rend l'index Packages d'une architecture.
+// packages returns the Packages index of an architecture.
 func (f *Faux) packages(arch string) []byte {
 	var b strings.Builder
 	for _, p := range f.paquets {
@@ -94,7 +95,7 @@ func (f *Faux) packages(arch string) []byte {
 	return []byte(b.String())
 }
 
-// Release rend le fichier Release, non signé.
+// Release returns the Release file, unsigned.
 func (f *Faux) Release() []byte {
 	var b strings.Builder
 	b.WriteString("Origin: Relais\nLabel: Relais\nSuite: stable\nCodename: stable\nArchitectures: amd64 arm64 armhf\nComponents: main\nSHA256:\n")
@@ -105,8 +106,8 @@ func (f *Faux) Release() []byte {
 	return []byte(b.String())
 }
 
-// Fichiers rend les fichiers du dépôt, chemin relatif → contenu, InRelease
-// signé à neuf.
+// Fichiers returns the repository's files, relative path → content,
+// InRelease freshly signed.
 func (f *Faux) Fichiers() map[string][]byte {
 	f.t.Helper()
 	m := map[string][]byte{}

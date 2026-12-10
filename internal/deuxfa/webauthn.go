@@ -16,26 +16,27 @@ import (
 	"github.com/Ops-Lorva/relais/internal/app"
 )
 
-// dureeDefi est la validité d'un défi WebAuthn ; il ne sert qu'une fois.
+// dureeDefi is the validity of a WebAuthn challenge; it only serves once.
 const dureeDefi = 5 * time.Minute
 
-// Erreurs WebAuthn.
+// WebAuthn errors.
 var (
-	// ErrDefiInconnu : défi absent, expiré, déjà utilisé ou d'un autre usage.
+	// ErrDefiInconnu: challenge absent, expired, already used or of another
+	// usage.
 	ErrDefiInconnu = errors.New("défi WebAuthn inconnu")
-	// ErrPasskeyRefusee : réponse de l'authentificateur refusée (signature,
-	// origine, RP ID, compteur, passkey inconnue ou retirée, compte inactif).
+	// ErrPasskeyRefusee: authenticator response refused (signature, origin,
+	// RP ID, counter, unknown or removed passkey, inactive account).
 	ErrPasskeyRefusee = errors.New("passkey refusée")
 )
 
-// WebAuthn inscrit et vérifie les passkeys du hub.
+// WebAuthn registers and verifies the hub's passkeys.
 type WebAuthn struct {
 	w *webauthn.WebAuthn
 }
 
-// NouveauWebAuthn rend le service WebAuthn du hub, ou nil, nil si le RP ID
-// est vide (passkeys désactivées). L'origine acceptée est l'URL publique,
-// à défaut https://<RP ID>.
+// NouveauWebAuthn returns the hub's WebAuthn service, or nil, nil if the
+// RP ID is empty (passkeys disabled). The accepted origin is the public
+// URL, failing that https://<RP ID>.
 func NouveauWebAuthn(cfg app.Config) (*WebAuthn, error) {
 	if cfg.RPID == "" {
 		return nil, nil
@@ -60,8 +61,8 @@ func NouveauWebAuthn(cfg app.Config) (*WebAuthn, error) {
 	return &WebAuthn{w: w}, nil
 }
 
-// compte est un utilisateur vu par la bibliothèque WebAuthn. Son
-// identifiant WebAuthn (user handle) est son id sur 8 octets.
+// compte is a user as seen by the WebAuthn library. Its WebAuthn
+// identifier (user handle) is its id on 8 bytes.
 type compte struct {
 	id         int64
 	nom, email string
@@ -75,8 +76,8 @@ func (c *compte) WebAuthnCredentials() []webauthn.Credential { return c.cles }
 
 func identifiantWebAuthn(id int64) []byte { return binary.BigEndian.AppendUint64(nil, uint64(id)) }
 
-// chargerCompte lit un compte actif et ses passkeys actives ; ErrPasskeyRefusee
-// s'il n'existe pas ou est désactivé.
+// chargerCompte reads an active account and its active passkeys; ErrPasskeyRefusee
+// if it does not exist or is disabled.
 func chargerCompte(ctx context.Context, d *app.Deps, id int64) (*compte, error) {
 	c := &compte{id: id}
 	err := d.DB.QueryRowContext(ctx, `SELECT nom, email FROM utilisateurs WHERE id = ? AND actif = 1`, id).Scan(&c.nom, &c.email)
@@ -118,7 +119,8 @@ func (c *compte) descripteurs() []protocol.CredentialDescriptor {
 	return l
 }
 
-// garderDefi enregistre un défi et rend son identifiant (le défi lui-même).
+// garderDefi records a challenge and returns its identifier (the
+// challenge itself).
 func garderDefi(ctx context.Context, d *app.Deps, s *webauthn.SessionData, utilisateurID *int64, sessionHash, usage string) (string, error) {
 	donnees, err := json.Marshal(s)
 	if err != nil {
@@ -134,10 +136,10 @@ func garderDefi(ctx context.Context, d *app.Deps, s *webauthn.SessionData, utili
 	return s.Challenge, err
 }
 
-// consommerDefi marque le défi utilisé et rend sa session et son
-// utilisateur ; ErrDefiInconnu s'il n'est pas valable pour cette session
-// et l'un des usages. Un essai depuis une autre session ou pour un autre
-// usage ne consomme pas le défi.
+// consommerDefi marks the challenge used and returns its session and its
+// user; ErrDefiInconnu if it is not valid for this session and one of the
+// usages. An attempt from another session or for another usage does not
+// consume the challenge.
 func consommerDefi(ctx context.Context, d *app.Deps, sessionHash, defi string, usages ...string) (webauthn.SessionData, sql.NullInt64, error) {
 	var s webauthn.SessionData
 	var uid sql.NullInt64
@@ -161,10 +163,10 @@ func jsonListe(l []string) string {
 	return string(b)
 }
 
-// CommencerInscription prépare l'inscription d'une passkey pour u : rend
-// les options à passer à navigator.credentials.create (JSON) et le défi.
-// Passkey résidente et vérification « preferred » ; les passkeys du compte
-// sont exclues.
+// CommencerInscription prepares the registration of a passkey for u:
+// returns the options to pass to navigator.credentials.create (JSON) and
+// the challenge. Resident passkey and "preferred" verification; the
+// account's passkeys are excluded.
 func (w *WebAuthn) CommencerInscription(ctx context.Context, d *app.Deps, u *app.Utilisateur, sessionHash string) (options []byte, defi string, err error) {
 	c, err := chargerCompte(ctx, d, u.ID)
 	if err != nil {
@@ -181,9 +183,10 @@ func (w *WebAuthn) CommencerInscription(ctx context.Context, d *app.Deps, u *app
 	return options, defi, err
 }
 
-// TerminerInscription vérifie la réponse de l'authentificateur au défi,
-// ouvert par CommencerInscription depuis la même session, et enregistre la
-// passkey sous le nom donné ; ErrDefiInconnu ou ErrPasskeyRefusee sinon.
+// TerminerInscription verifies the authenticator's response to the
+// challenge, opened by CommencerInscription from the same session, and
+// records the passkey under the given name; ErrDefiInconnu or
+// ErrPasskeyRefusee otherwise.
 func (w *WebAuthn) TerminerInscription(ctx context.Context, d *app.Deps, u *app.Utilisateur, sessionHash, defi, nom string, reponse []byte) error {
 	if sessionHash == "" {
 		return ErrDefiInconnu
@@ -220,13 +223,13 @@ func (w *WebAuthn) TerminerInscription(ctx context.Context, d *app.Deps, u *app.
 	return err
 }
 
-// CommencerConnexion prépare une vérification par passkey : rend les
-// options à passer à navigator.credentials.get (JSON) et le défi. Avec
-// utilisateurID nil, la connexion est découvrable (passkey seule) et exige
-// la vérification de l'utilisateur. usage vaut « connexion » ou
-// « elevation ». Le défi est lié à la session sessionHash (vide pour une
-// connexion sans session) : seul TerminerConnexion avec la même session
-// et le même usage l'accepte.
+// CommencerConnexion prepares a passkey verification: returns the options
+// to pass to navigator.credentials.get (JSON) and the challenge. With
+// utilisateurID nil, the login is discoverable (passkey alone) and
+// requires user verification. usage is "connexion" or "elevation". The
+// challenge is bound to session sessionHash (empty for a login without a
+// session): only TerminerConnexion with the same session and the same
+// usage accepts it.
 func (w *WebAuthn) CommencerConnexion(ctx context.Context, d *app.Deps, utilisateurID *int64, sessionHash, usage string) (options []byte, defi string, err error) {
 	if usage != "connexion" && usage != "elevation" {
 		return nil, "", fmt.Errorf("usage WebAuthn %q", usage)
@@ -252,11 +255,11 @@ func (w *WebAuthn) CommencerConnexion(ctx context.Context, d *app.Deps, utilisat
 	return options, defi, err
 }
 
-// TerminerConnexion vérifie la réponse de l'authentificateur au défi,
-// ouvert depuis la même session et pour le même usage, et rend
-// l'utilisateur. Le défi ne sert qu'une fois ; un compteur qui ne
-// progresse pas (authentificateur cloné) est refusé ; le compteur et la
-// date d'usage de la passkey sont mis à jour.
+// TerminerConnexion verifies the authenticator's response to the
+// challenge, opened from the same session and for the same usage, and
+// returns the user. The challenge only serves once; a counter that does
+// not progress (cloned authenticator) is refused; the passkey's counter
+// and date of use are updated.
 func (w *WebAuthn) TerminerConnexion(ctx context.Context, d *app.Deps, sessionHash, usage, defi string, reponse []byte) (utilisateurID int64, err error) {
 	if usage != "connexion" && usage != "elevation" {
 		return 0, ErrDefiInconnu
@@ -297,8 +300,8 @@ func (w *WebAuthn) TerminerConnexion(ctx context.Context, d *app.Deps, sessionHa
 	if k.Authenticator.CloneWarning {
 		return 0, fmt.Errorf("%w : compteur sans progression", ErrPasskeyRefusee)
 	}
-	// La condition sur le compteur écarte une seconde connexion simultanée
-	// avec la même valeur.
+	// The condition on the counter rules out a second simultaneous login with
+	// the same value.
 	res, err := d.DB.ExecContext(ctx, `UPDATE passkeys SET compteur = ?, drapeaux = ?, utilisee_le = ?
 		WHERE credential_id = ? AND utilisateur_id = ? AND retiree_le IS NULL AND (compteur < ? OR compteur = 0)`,
 		int64(k.Authenticator.SignCount), int64(k.Flags.ProtocolValue()), time.Now().Unix(), k.ID, c.id, int64(k.Authenticator.SignCount))

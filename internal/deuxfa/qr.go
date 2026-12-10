@@ -2,7 +2,7 @@ package deuxfa
 
 import "rsc.io/qr"
 
-// QR rend le QR code du texte en PNG (correction d'erreur moyenne).
+// QR returns the text's QR code as PNG (medium error correction).
 func QR(texte string) ([]byte, error) {
 	c, err := qr.Encode(texte, qr.M)
 	if err != nil {

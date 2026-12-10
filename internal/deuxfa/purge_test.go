@@ -7,9 +7,9 @@ import (
 	"time"
 )
 
-// TestPurgerDefis : seuls les défis WebAuthn expirés (ceux que
-// consommerDefi refuse) sont supprimés, utilisés ou non ; un défi encore
-// valable reste, même déjà utilisé.
+// TestPurgerDefis: only the expired WebAuthn challenges (those that
+// consommerDefi refuses) are deleted, used or not; a still-valid
+// challenge stays, even already used.
 func TestPurgerDefis(t *testing.T) {
 	d := deps(t)
 	ctx := context.Background()

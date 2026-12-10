@@ -15,7 +15,7 @@ import (
 	"github.com/Ops-Lorva/relais/internal/droits"
 )
 
-// deps rend des dépendances de test avec une URL publique.
+// deps returns test dependencies with a public URL.
 func deps(t *testing.T) *app.Deps {
 	t.Helper()
 	d := apptest.Deps(t)
@@ -24,7 +24,7 @@ func deps(t *testing.T) *app.Deps {
 	return d
 }
 
-// utilisateur crée un compte et le rend.
+// utilisateur creates an account and returns it.
 func utilisateur(t *testing.T, d *app.Deps, nom string) *app.Utilisateur {
 	t.Helper()
 	email := strings.ToLower(nom) + "@example.test"
@@ -37,7 +37,8 @@ func utilisateur(t *testing.T, d *app.Deps, nom string) *app.Utilisateur {
 	return &app.Utilisateur{ID: id, Nom: nom, Email: email, Role: "technicien", Droits: droits.Technicien()}
 }
 
-// totpConfirme inscrit et confirme un TOTP ; rend son id et son secret.
+// totpConfirme registers and confirms a TOTP; returns its id and its
+// secret.
 func totpConfirme(t *testing.T, d *app.Deps, u *app.Utilisateur, nom string) (int64, []byte) {
 	t.Helper()
 	ctx := context.Background()
@@ -98,13 +99,12 @@ func TestTOTPFenetre(t *testing.T) {
 	d := deps(t)
 	u := utilisateur(t, d, "Lea")
 	_, secret := totpConfirme(t, d, u, "téléphone")
-	base := time.Now().Add(time.Hour) // loin du pas de la confirmation
+	base := time.Now().Add(time.Hour) // far from the confirmation's step
 	for i, c := range []struct {
 		decalage int64
 		ok       bool
 	}{{-2, false}, {2, false}, {-1, true}, {0, true}, {1, true}} {
-		// Chaque cas a son propre instant, croissant, pour qu'aucun pas ne
-		// soit rejoué.
+		// Each case has its own instant, increasing, so that no step is replayed.
 		maintenant := base.Add(time.Duration(10*i) * 30 * time.Second)
 		code := codeTOTP(secret, pasTOTP(maintenant)+c.decalage)
 		ok, err := VerifierTOTP(context.Background(), d, u.ID, code, maintenant)
@@ -129,7 +129,7 @@ func TestTOTPRejoue(t *testing.T) {
 	if ok, _ := VerifierTOTP(context.Background(), d, u.ID, code, maintenant); ok {
 		t.Fatal("code rejoué accepté")
 	}
-	// Un pas antérieur au dernier accepté est refusé aussi.
+	// A step earlier than the last accepted one is refused too.
 	if ok, _ := VerifierTOTP(context.Background(), d, u.ID, codeTOTP(secret, pasTOTP(maintenant)-1), maintenant); ok {
 		t.Fatal("pas antérieur accepté")
 	}

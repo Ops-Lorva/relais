@@ -1,6 +1,6 @@
-// Package deps importe à blanc les dépendances du hub et de l'agent pour
-// que `go mod tidy` les garde dans go.mod avant que le code ne les utilise.
-// Seule la tâche des contrats modifie go.mod/go.sum.
+// Package deps blank-imports the hub's and the agent's dependencies so
+// that `go mod tidy` keeps them in go.mod before the code uses them. Only
+// the contracts task modifies go.mod/go.sum.
 package deps
 
 import (
