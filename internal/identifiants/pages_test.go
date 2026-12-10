@@ -378,8 +378,11 @@ func TestOngletIdentifiantsTechnicien(t *testing.T) {
 			t.Errorf("%q absent", m)
 		}
 	}
+	// The browser export (a read, TestBrowserExport) is the only elevated
+	// form offered to the technician.
+	lecture := strings.Replace(corps, `action="/sites/1/credentials/export" data-elevation>`, "", 1)
 	for _, m := range []string{"Nouvel identifiant", "/sites/1/credentials/new", `href="/sites/1/credentials/`, "data-elevation>", "data-elevation ", mdpEssai, ">admin<"} {
-		if strings.Contains(corps, m) {
+		if strings.Contains(lecture, m) {
 			t.Errorf("%q montré au technicien", m)
 		}
 	}

@@ -74,6 +74,8 @@ func Register(mux *http.ServeMux, d *app.Deps) {
 	// Reveal: any user who sees the site, under elevation.
 	mux.HandleFunc("POST /sites/{id}/credentials/{cid}/history/reveal", siteVu(gerer(auth.Droit(auth.ExigerElevation(d, avec(revelerHistorique)), droits.IdentifiantsVoir))))
 	mux.HandleFunc("POST /sites/{id}/credentials/{cid}/reveal", auth.Droit(siteVu(auth.ExigerElevation(d, avec(revelerPage))), droits.IdentifiantsVoir))
+	// Browser export: the reveal's right and elevation, for the whole site.
+	mux.HandleFunc("POST /sites/{id}/credentials/export", auth.Droit(siteVu(auth.ExigerElevation(d, avec(exporterNavigateur))), droits.IdentifiantsVoir))
 	mux.HandleFunc("POST /sites/credentials/file", gerer(auth.ExigerElevation(d, avec(rangerListe))))
 
 	mux.HandleFunc("GET /credentials", versSites)

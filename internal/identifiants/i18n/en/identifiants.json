@@ -35,5 +35,18 @@
   "credentials.to_file.title": "To file",
   "credentials.to_file.action": "File here",
   "journal.credential_filed": "Filed credential",
-  "credentials.retire.confirm": "Remove {0}"
+  "credentials.retire.confirm": "Remove {0}",
+  "credentials.export.action": "Export",
+  "credentials.export.title": "Export for a browser",
+  "credentials.export.download": "Download",
+  "credentials.export.format.chrome": "Chrome, Edge, Brave, Opera",
+  "credentials.export.format.firefox": "Firefox",
+  "credentials.export.format.safari": "Safari, Apple Passwords",
+  "credentials.export.count.credentials.one": "{0} credential",
+  "credentials.export.count.credentials.other": "{0} credentials",
+  "credentials.export.count.rows.one": "{0} row",
+  "credentials.export.count.rows.other": "{0} rows",
+  "credentials.export.count.skipped.one": "{0} left out",
+  "credentials.export.count.skipped.other": "{0} left out",
+  "journal.credentials_browser_exported": "Exported passwords for a browser"
 }

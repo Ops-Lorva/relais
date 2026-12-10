@@ -35,5 +35,18 @@
   "credentials.to_file.title": "À ranger",
   "credentials.to_file.action": "Ranger ici",
   "journal.credential_filed": "Range l'identifiant",
-  "credentials.retire.confirm": "Retirer {0}"
+  "credentials.retire.confirm": "Retirer {0}",
+  "credentials.export.action": "Exporter",
+  "credentials.export.title": "Exporter pour un navigateur",
+  "credentials.export.download": "Télécharger",
+  "credentials.export.format.chrome": "Chrome, Edge, Brave, Opera",
+  "credentials.export.format.firefox": "Firefox",
+  "credentials.export.format.safari": "Safari, Mots de passe d'Apple",
+  "credentials.export.count.credentials.one": "{0} identifiant",
+  "credentials.export.count.credentials.other": "{0} identifiants",
+  "credentials.export.count.rows.one": "{0} ligne",
+  "credentials.export.count.rows.other": "{0} lignes",
+  "credentials.export.count.skipped.one": "{0} écarté",
+  "credentials.export.count.skipped.other": "{0} écartés",
+  "journal.credentials_browser_exported": "Exporte les mots de passe pour un navigateur"
 }

@@ -35,5 +35,18 @@
   "credentials.to_file.title": "Por ordenar",
   "credentials.to_file.action": "Ordenar aquí",
   "journal.credential_filed": "Ordena la credencial",
-  "credentials.retire.confirm": "Retirar {0}"
+  "credentials.retire.confirm": "Retirar {0}",
+  "credentials.export.action": "Exportar",
+  "credentials.export.title": "Exportar para un navegador",
+  "credentials.export.download": "Descargar",
+  "credentials.export.format.chrome": "Chrome, Edge, Brave, Opera",
+  "credentials.export.format.firefox": "Firefox",
+  "credentials.export.format.safari": "Safari, Contraseñas de Apple",
+  "credentials.export.count.credentials.one": "{0} credencial",
+  "credentials.export.count.credentials.other": "{0} credenciales",
+  "credentials.export.count.rows.one": "{0} fila",
+  "credentials.export.count.rows.other": "{0} filas",
+  "credentials.export.count.skipped.one": "{0} descartada",
+  "credentials.export.count.skipped.other": "{0} descartadas",
+  "journal.credentials_browser_exported": "Exporta las contraseñas para un navegador"
 }

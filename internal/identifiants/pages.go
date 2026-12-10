@@ -94,7 +94,8 @@ func liste(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 			Liste   []Identifiant
 			Champs  []string
 			ARanger []Identifiant
-		}{t, s, l, colonnes(), aRanger}})
+			Formats []string
+		}{t, s, l, colonnes(), aRanger, BrowserFormats}})
 }
 
 func colonnes() []string {

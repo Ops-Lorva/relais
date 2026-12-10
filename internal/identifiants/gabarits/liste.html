@@ -2,7 +2,14 @@
 {{with $.Message}}<span class="badge ko">{{.}}</span>{{end}}
 {{- /* List on the left; À ranger as a context column on the right. */}}
 <div class="{{if .ARanger}}ecran{{else}}pile{{end}}"><div class="pile">
-<div class="barre" style="margin:0"><span class="titre">{{t "ui.site.tab.credentials"}}</span>{{if $admin}}<div class="r"><a class="btn pri" href="{{$site.Chemin}}/new"><span class="plus-i">+</span>{{t "credentials.new.title"}}</a></div>{{end}}</div>
+{{- $export := and .Liste (peut $.Utilisateur "identifiants.voir")}}
+<div class="barre" style="margin:0"><span class="titre">{{t "ui.site.tab.credentials"}}</span>{{if or $admin $export}}<div class="r">{{if $export}}<button class="btn" type="button" data-ouvre="credentials-export"><svg aria-hidden="true"><use href="#i-dl"/></svg>{{t "credentials.export.action"}}</button>{{end}}{{if $admin}}<a class="btn pri" href="{{$site.Chemin}}/new"><span class="plus-i">+</span>{{t "credentials.new.title"}}</a>{{end}}</div>{{end}}</div>
+{{- if $export}}
+<dialog class="dlg fen" id="credentials-export" data-fenetre><form method="post" action="{{$site.Chemin}}/export" data-elevation>
+<div class="tete"><h3>{{t "credentials.export.title"}}</h3><button class="x" type="button" data-fermer aria-label="{{t "credentials.form.cancel"}}">×</button></div>
+<div class="chk col">{{range $k, $f := .Formats}}<label><input type="radio" name="format" value="{{$f}}"{{if eq $k 0}} checked{{end}}>{{t (print "credentials.export.format." $f)}}</label>{{end}}</div>
+<div class="pied"><button class="btn" type="button" data-fermer>{{t "credentials.form.cancel"}}</button><button class="btn pri" type="submit">{{t "credentials.export.download"}}</button></div>
+</form></dialog>{{end}}
 {{- if .Liste}}
 <div class="tw"><table class="t dense">
 <thead><tr><th>{{t "credentials.field.name"}}</th><th>{{t "credentials.col.scope"}}</th><th>{{t "credentials.col.values"}}</th></tr></thead>
