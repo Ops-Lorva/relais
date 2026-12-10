@@ -13,13 +13,12 @@ import (
 	"github.com/Ops-Lorva/relais/internal/store"
 )
 
-// BoitierDuJeton authentifie le boîtier d'une requête HTTP d'agent par son
-// jeton (Authorization: Bearer) et rend son identifiant et son nom. Un
-// refus est déjà écrit : 401 pour un jeton absent ou inconnu, 401
-// agentproto.ErreurRevoque pour un boîtier révoqué, 401 et journal pour
-// une requête arrivée par le tunnel d'une autre adresse que celle du
-// boîtier (même règle que la connexion des agents) ; 500 sur erreur de
-// base.
+// BoitierDuJeton authenticates the box of an agent HTTP request by its
+// token (Authorization: Bearer) and returns its identifier and its name.
+// A refusal is already written: 401 for a missing or unknown token, 401
+// agentproto.ErreurRevoque for a revoked box, 401 and log for a request
+// that arrived through the tunnel from an address other than the box's
+// (same rule as the agents' connection); 500 on a database error.
 func BoitierDuJeton(w http.ResponseWriter, r *http.Request, d *app.Deps) (int64, string, bool) {
 	ctx := r.Context()
 	jeton, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
@@ -45,8 +44,8 @@ func BoitierDuJeton(w http.ResponseWriter, r *http.Request, d *app.Deps) (int64,
 		agentproto.RefuserRevoque(w)
 		return 0, "", false
 	}
-	// Par le tunnel, RemoteAddr est l'adresse de tunnel du pair, qui doit
-	// être celle du boîtier du jeton.
+	// Through the tunnel, RemoteAddr is the peer's tunnel address, which must
+	// be that of the token's box.
 	if adresse, admise := SourceAdmise(ctx, r.RemoteAddr, ip, cible); !admise {
 		if err := journal.Ecrire(ctx, d.DB, nil, nom, &boitierID, "gateway.audit.tunnel_source_refused", adresse.String()); err != nil {
 			log.Printf("tunnel: journal : %v", err)

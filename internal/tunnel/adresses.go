@@ -10,21 +10,21 @@ import (
 	"strings"
 )
 
-// reseauDefaut sert tant que le réglage tunnel_reseau est absent.
+// reseauDefaut serves as long as the tunnel_reseau setting is absent.
 var reseauDefaut = netip.MustParsePrefix("10.77.0.0/24")
 
-// ErrReseauPlein est rendue quand le réseau du tunnel n'a plus d'adresse libre.
+// ErrReseauPlein is returned when the tunnel network has no free address left.
 var ErrReseauPlein = errors.New("tunnel: réseau plein")
 
-// requeteur est *sql.DB ou *sql.Tx.
+// requeteur is *sql.DB or *sql.Tx.
 type requeteur interface {
 	QueryRowContext(ctx context.Context, q string, args ...any) *sql.Row
 	QueryContext(ctx context.Context, q string, args ...any) (*sql.Rows, error)
 	ExecContext(ctx context.Context, q string, args ...any) (sql.Result, error)
 }
 
-// ValiderReseau vérifie qu'un réseau convient au tunnel : IPv4 privé,
-// donné par son adresse de réseau, de /16 à /28.
+// ValiderReseau checks that a network suits the tunnel: private IPv4,
+// given by its network address, from /16 to /28.
 func ValiderReseau(p netip.Prefix) error {
 	switch {
 	case !p.IsValid() || !p.Addr().Is4():
@@ -39,12 +39,12 @@ func ValiderReseau(p netip.Prefix) error {
 	return nil
 }
 
-// adresseHub rend l'adresse du hub dans le réseau p : la première.
+// adresseHub returns the hub's address in network p: the first.
 func adresseHub(p netip.Prefix) netip.Addr {
 	return p.Masked().Addr().Next()
 }
 
-// diffusion rend la dernière adresse du réseau p.
+// diffusion returns the last address of network p.
 func diffusion(p netip.Prefix) netip.Addr {
 	b := p.Masked().Addr().As4()
 	n := uint32(b[0])<<24 | uint32(b[1])<<16 | uint32(b[2])<<8 | uint32(b[3])
@@ -52,8 +52,8 @@ func diffusion(p netip.Prefix) netip.Addr {
 	return netip.AddrFrom4([4]byte{byte(n >> 24), byte(n >> 16), byte(n >> 8), byte(n)})
 }
 
-// Reseaux rend le réseau courant du tunnel et, pendant une renumérotation,
-// l'ancien.
+// Reseaux returns the tunnel's current network and, during a
+// renumbering, the old one.
 func (t *Tunnel) Reseaux(ctx context.Context) (courant netip.Prefix, ancien *netip.Prefix, err error) {
 	return lireReseaux(ctx, t.d.DB)
 }
@@ -80,7 +80,7 @@ func lireReseaux(ctx context.Context, q requeteur) (courant netip.Prefix, ancien
 	return courant, &a, nil
 }
 
-// lireTexte lit un réglage en clair ; absent → "".
+// lireTexte reads a setting in clear; absent → "".
 func lireTexte(ctx context.Context, q requeteur, cle string) (string, error) {
 	var v []byte
 	err := q.QueryRowContext(ctx, `SELECT valeur FROM reglages WHERE cle = ?`, cle).Scan(&v)
@@ -90,7 +90,7 @@ func lireTexte(ctx context.Context, q requeteur, cle string) (string, error) {
 	return strings.TrimSpace(string(v)), err
 }
 
-// ecrireTexte écrit un réglage en clair.
+// ecrireTexte writes a setting in clear.
 func ecrireTexte(ctx context.Context, q requeteur, cle, valeur string) error {
 	_, err := q.ExecContext(ctx,
 		`INSERT INTO reglages (cle, valeur, chiffre) VALUES (?, ?, 0)
@@ -98,7 +98,7 @@ func ecrireTexte(ctx context.Context, q requeteur, cle, valeur string) error {
 	return err
 }
 
-// lireVersion rend la version de la configuration du tunnel.
+// lireVersion returns the version of the tunnel configuration.
 func lireVersion(ctx context.Context, q requeteur) (int64, error) {
 	texte, err := lireTexte(ctx, q, cleVersion)
 	if err != nil || texte == "" {
@@ -107,7 +107,7 @@ func lireVersion(ctx context.Context, q requeteur) (int64, error) {
 	return strconv.ParseInt(texte, 10, 64)
 }
 
-// incrementerVersion incrémente la version du tunnel et la rend.
+// incrementerVersion increments the tunnel version and returns it.
 func incrementerVersion(ctx context.Context, q requeteur) (int64, error) {
 	v, err := lireVersion(ctx, q)
 	if err != nil {
@@ -117,9 +117,9 @@ func incrementerVersion(ctx context.Context, q requeteur) (int64, error) {
 	return v, ecrireTexte(ctx, q, cleVersion, strconv.FormatInt(v, 10))
 }
 
-// AttribuerIP réserve, dans tx, la première adresse du réseau courant à
-// partir de .2 qu'aucun boîtier n'a jamais eue ni ne doit recevoir
-// (révoqués et historique compris : une adresse ne resert pas).
+// AttribuerIP reserves, in tx, the first address of the current network
+// from .2 that no box has ever had nor must receive (revoked ones and
+// history included: an address is not reused).
 func (t *Tunnel) AttribuerIP(ctx context.Context, tx *sql.Tx) (netip.Addr, error) {
 	courant, _, err := lireReseaux(ctx, tx)
 	if err != nil {
@@ -128,8 +128,8 @@ func (t *Tunnel) AttribuerIP(ctx context.Context, tx *sql.Tx) (netip.Addr, error
 	return ipLibre(ctx, tx, courant, nil)
 }
 
-// ipLibre rend la première adresse libre de reseau, hors adresses prises
-// en base et hors reservees.
+// ipLibre returns the first free address of reseau, excluding the
+// addresses taken in the database and the reservees.
 func ipLibre(ctx context.Context, q requeteur, reseau netip.Prefix, reservees map[netip.Addr]bool) (netip.Addr, error) {
 	lignes, err := q.QueryContext(ctx, `
 		SELECT ip_tunnel FROM boitiers WHERE ip_tunnel IS NOT NULL

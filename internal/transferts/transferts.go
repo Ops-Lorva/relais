@@ -1,7 +1,6 @@
-// Package transferts prépare les fichiers de la bibliothèque sur un
-// boîtier et les lui sert par /agent/v1/files/{id}. L'identifiant d'un
-// fichier dans le protocole est celui de la bibliothèque : une préparation
-// vaut pour un couple (boîtier, fichier).
+// Package transferts prepares the library's files on a box and serves
+// them to it through /agent/v1/files/{id}. A file's identifier in the
+// protocol is the library's: a preparation is for a (box, file) pair.
 package transferts
 
 import (
@@ -27,28 +26,27 @@ var catalogues embed.FS
 
 func init() { i18n.Enregistrer(catalogues, "i18n") }
 
-// DureeMax borne la fenêtre de service d'une préparation.
+// DureeMax bounds the service window of a preparation.
 const DureeMax = 24 * time.Hour
 
 var (
-	// ErrIntrouvable : boîtier ou fichier inconnu, révoqué, ou invisible
-	// pour l'utilisateur.
+	// ErrIntrouvable: box or file unknown, revoked, or invisible to the user.
 	ErrIntrouvable = errors.New("transferts: introuvable")
-	// ErrHorsLigne : le boîtier n'a pas de connexion d'agent ouverte.
+	// ErrHorsLigne: the box has no open agent connection.
 	ErrHorsLigne = errors.New("transferts: boîtier hors ligne")
-	// ErrDuree : fenêtre de service hors de ]0, DureeMax].
+	// ErrDuree: service window outside ]0, DureeMax].
 	ErrDuree = errors.New("transferts: durée refusée")
-	// ErrElevation : fichier sensible, requête sans élévation.
+	// ErrElevation: sensitive file, request without elevation.
 	ErrElevation = errors.New("transferts: fichier sensible, élévation requise")
-	// ErrSensible : fichier sensible refusé pour ce boîtier ou cet
-	// utilisateur (autre site, ou droit d'agir manquant sur son site).
+	// ErrSensible: sensitive file refused for this box or this user (other
+	// site, or missing right to act on its site).
 	ErrSensible = errors.New("transferts: fichier sensible refusé")
-	// ErrAutreSite : le fichier est rangé dans l'arbre d'un site, le
-	// boîtier n'est pas de ce site ; vu comme introuvable par les pages.
+	// ErrAutreSite: the file is filed in a site's tree, the box is not of
+	// this site; seen as not found by the pages.
 	ErrAutreSite = fmt.Errorf("transferts: fichier d'un autre site : %w", ErrIntrouvable)
 )
 
-// fichier est ce que le hub dit au boîtier d'un fichier à préparer.
+// fichier is what the hub tells the box of a file to prepare.
 type fichier struct {
 	nom, sha512, md5, chemin string
 	taille                   int64
@@ -64,16 +62,16 @@ func lireFichier(ctx context.Context, db *sql.DB, id int64) (fichier, error) {
 	return f, err
 }
 
-// ControlerSensible dit si le fichier est rangé dans un dossier sensible
-// (ou sous l'un d'eux) et, s'il l'est, vérifie qu'il peut partir vers un
-// boîtier du site boitierSite (nil : sans site) : requête sous élévation
-// (ErrElevation sinon), u peut agir sur le site du fichier et le boîtier
-// est de ce même site (ErrSensible sinon ; un fichier rangé hors de tout
-// site, configuration d'avant le site par défaut : admin, vers un boîtier
-// sans site ou du site par défaut, qui leur succède). ErrIntrouvable si le
-// fichier n'existe pas.
-// Tout chemin qui fait partir un fichier vers un boîtier passe par ici :
-// Preparer, et les opérations qui inscrivent leur transfert elles-mêmes.
+// ControlerSensible says whether the file is filed in a sensitive folder
+// (or under one of them) and, if so, checks that it can go to a box of
+// site boitierSite (nil: without a site): request under elevation
+// (ErrElevation otherwise), u can act on the file's site and the box is
+// of that same site (ErrSensible otherwise; a file filed outside any
+// site, configuration from before the default site: admin, to a box
+// without a site or of the default site, which succeeds them).
+// ErrIntrouvable if the file does not exist.
+// Every path that sends a file to a box goes through here: Preparer, and
+// the operations that record their transfer themselves.
 func ControlerSensible(ctx context.Context, db *sql.DB, u *app.Utilisateur, boitierSite *int64, fichierID int64) (bool, error) {
 	var site sql.NullInt64
 	var sensible sql.NullInt64
@@ -116,11 +114,10 @@ func ControlerSensible(ctx context.Context, db *sql.DB, u *app.Utilisateur, boit
 	return true, nil
 }
 
-// Preparer demande au boîtier de télécharger le fichier et de le servir
-// pendant duree ; rend l'identifiant du transfert. Un fichier déjà prêt
-// sur le boîtier n'ouvre pas de nouveau transfert : la fenêtre du
-// transfert prêt est prolongée (le boîtier, qui l'a en cache, ne le
-// retélécharge pas).
+// Preparer asks the box to download the file and serve it for duree;
+// returns the transfer's identifier. A file already ready on the box does
+// not open a new transfer: the ready transfer's window is extended (the
+// box, which has it cached, does not download it again).
 func Preparer(ctx context.Context, d *app.Deps, u *app.Utilisateur, boitierID, fichierID int64, duree time.Duration) (int64, error) {
 	if duree <= 0 || duree > DureeMax {
 		return 0, ErrDuree
@@ -149,8 +146,8 @@ func Preparer(ctx context.Context, d *app.Deps, u *app.Utilisateur, boitierID, f
 	if err != nil {
 		return 0, err
 	}
-	// Un fichier de l'arbre d'un site ne part que vers un boîtier de ce
-	// site, quel que soit le rôle.
+	// A file of a site's tree only goes to a box of this site, whatever the
+	// role.
 	var siteFichier sql.NullInt64
 	if err := d.DB.QueryRowContext(ctx, `SELECT o.site_id FROM fichiers f JOIN dossiers o ON o.id = f.dossier_id WHERE f.id = ?`,
 		fichierID).Scan(&siteFichier); err != nil {
@@ -194,7 +191,7 @@ func Preparer(ctx context.Context, d *app.Deps, u *app.Utilisateur, boitierID, f
 		}
 	}
 	if err := d.Agents.Envoyer(boitierID, m); err != nil {
-		// Parti entre-temps : la préparation reste, en erreur.
+		// Gone in the meantime: the preparation stays, in error.
 		if _, e := d.DB.ExecContext(ctx, `UPDATE transferts SET erreur = 'hors ligne' WHERE id = ?`, id); e != nil {
 			log.Printf("transferts: %d : %v", id, e)
 		}
@@ -211,15 +208,15 @@ func Preparer(ctx context.Context, d *app.Deps, u *app.Utilisateur, boitierID, f
 	return id, nil
 }
 
-// JournaliserSensible inscrit au journal l'envoi du fichier sensible nom
-// vers le boîtier, comme son téléchargement.
+// JournaliserSensible records in the log the sending of sensitive file
+// nom to the box, like its download.
 func JournaliserSensible(ctx context.Context, db *sql.DB, u *app.Utilisateur, boitierID int64, nom string) error {
 	return journal.Ecrire(ctx, db, &u.ID, u.Nom, &boitierID, "library.audit.sensitive_sent", nom)
 }
 
-// Brancher abonne les transferts aux réponses des boîtiers : fichier.pret
-// et fichier.erreur mettent à jour la dernière préparation du couple
-// (boîtier, fichier) et s'inscrivent au journal.
+// Brancher subscribes the transfers to the boxes' responses: fichier.pret
+// and fichier.erreur update the last preparation of the (box, file) pair
+// and are recorded in the log.
 func Brancher(d *app.Deps) {
 	if d.Agents == nil {
 		return
@@ -249,8 +246,8 @@ func Brancher(d *app.Deps) {
 	})
 }
 
-// conclure marque la dernière préparation (boîtier, fichier) prête, ou en
-// erreur si raison n'est pas vide. Sans préparation, rien.
+// conclure marks the last (box, file) preparation ready, or in error if
+// raison is not empty. Without a preparation, nothing.
 func conclure(d *app.Deps, boitierID, fichierID int64, raison string) {
 	ctx := context.Background()
 	var id int64

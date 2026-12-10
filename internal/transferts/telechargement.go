@@ -17,10 +17,10 @@ import (
 	"github.com/Ops-Lorva/relais/internal/tunnel"
 )
 
-// Handler sert GET /agent/v1/files/{id} aux boîtiers, authentifiés par
-// leur jeton d'agent : le fichier déchiffré en flux, s'il existe une
-// préparation en cours pour ce boîtier et ce fichier ; sinon 404. Une
-// plage « bytes=N- » (reprise) rend 206.
+// Handler serves GET /agent/v1/files/{id} to the boxes, authenticated by
+// their agent token: the file decrypted as a stream, if there is a
+// pending preparation for this box and this file; otherwise 404. A
+// "bytes=N-" range (resume) returns 206.
 func Handler(d *app.Deps) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		ctx := r.Context()
@@ -70,8 +70,8 @@ func Handler(d *app.Deps) http.Handler {
 			erreurInterne(w, err)
 			return
 		}
-		// Le chiffrement par blocs ne se positionne pas : le début est
-		// déchiffré et jeté, en flux.
+		// Block encryption cannot seek: the beginning is decrypted and discarded,
+		// as a stream.
 		if debut > 0 {
 			if _, err := io.CopyN(io.Discard, clair, debut); err != nil {
 				erreurInterne(w, err)
@@ -92,16 +92,16 @@ func Handler(d *app.Deps) http.Handler {
 			w.WriteHeader(http.StatusPartialContent)
 		}
 		if _, err := io.Copy(w, clair); err != nil {
-			// Les en-têtes sont partis : la coupure suffit à signaler l'échec.
+			// The headers are gone: the cut is enough to signal the failure.
 			log.Printf("transferts: envoi du fichier %d au boîtier %d : %v", fichierID, boitierID, err)
 		}
 	})
 }
 
-// plage lit un en-tête Range « bytes=N- » ou « bytes=N-M » et rend N (la
-// fin est ignorée : le boîtier reprend toujours jusqu'au bout). Sans
-// en-tête, ou avec une forme non prise en charge, 0 : tout le fichier.
-// ok est faux si N est au-delà du fichier.
+// plage reads a "bytes=N-" or "bytes=N-M" Range header and returns N (the
+// end is ignored: the box always resumes to the end). Without a header,
+// or with an unsupported form, 0: the whole file. ok is false if N is
+// beyond the file.
 func plage(entete string, taille int64) (debut int64, ok bool) {
 	spec, trouve := strings.CutPrefix(entete, "bytes=")
 	if !trouve || strings.Contains(spec, ",") {

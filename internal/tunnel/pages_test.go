@@ -17,7 +17,7 @@ import (
 	"github.com/Ops-Lorva/relais/internal/evenements"
 )
 
-// page sert une requête sur les pages du tunnel, connecté comme u, en français.
+// page serves a request on the tunnel pages, logged in as u, in French.
 func page(t *testing.T, d *app.Deps, u *app.Utilisateur, methode, chemin string, f url.Values) *httptest.ResponseRecorder {
 	t.Helper()
 	mux := http.NewServeMux()
@@ -46,8 +46,8 @@ func TestPageReseauTechnicien(t *testing.T) {
 	}
 }
 
-// TestPageReseau : réseau courant, clé du hub, point d'accès, port et
-// état des pairs.
+// TestPageReseau: current network, hub key, endpoint, port and state of
+// the peers.
 func TestPageReseau(t *testing.T) {
 	sansInterfaces(t)
 	pc := nouveauParc(t, 1)
@@ -73,8 +73,8 @@ func TestPageReseau(t *testing.T) {
 	}
 }
 
-// TestPageReseauChevauchement : un réseau qui chevauche est affiché avec
-// ses conflits et n'est écrit qu'après « Changer quand même ».
+// TestPageReseauChevauchement: an overlapping network is displayed with
+// its conflicts and only written after "Changer quand même".
 func TestPageReseauChevauchement(t *testing.T) {
 	sansInterfaces(t)
 	pc := nouveauParc(t, 0)
@@ -138,9 +138,9 @@ func TestPageReseauInvalide(t *testing.T) {
 	}
 }
 
-// TestPageReseauRenumerotation : avec des boîtiers, changer le réseau
-// démarre une renumérotation dont la page suit l'avancement ; un second
-// changement est refusé tant qu'elle dure.
+// TestPageReseauRenumerotation: with boxes, changing the network starts a
+// renumbering whose progress the page follows; a second change is refused
+// while it lasts.
 func TestPageReseauRenumerotation(t *testing.T) {
 	sansInterfaces(t)
 	pc := nouveauParc(t, 2)
@@ -167,8 +167,8 @@ func TestPageReseauRenumerotation(t *testing.T) {
 	}
 }
 
-// TestTunnelEtRebond : la page est rangée sous « Tunnel et rebond » ;
-// cartes Tunnel WireGuard et Rebond SSH côte à côte, puis les pairs.
+// TestTunnelEtRebond: the page is filed under "Tunnel et rebond"; Tunnel
+// WireGuard and Rebond SSH cards side by side, then the peers.
 func TestTunnelEtRebond(t *testing.T) {
 	sansInterfaces(t)
 	pc := nouveauParc(t, 1)

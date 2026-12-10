@@ -16,7 +16,7 @@ import (
 	"github.com/Ops-Lorva/relais/internal/evenements"
 )
 
-// parc est un hub de test avec des boîtiers appairés, chacun avec sa clé.
+// parc is a test hub with paired boxes, each with its key.
 type parc struct {
 	d      *app.Deps
 	tun    *Tunnel
@@ -26,7 +26,7 @@ type parc struct {
 	ids    []int64
 }
 
-// nouveauParc appaire n boîtiers (Relais-01…) en 10.77.0.2… puis démarre le tunnel.
+// nouveauParc pairs n boxes (Relais-01…) at 10.77.0.2… then starts the tunnel.
 func nouveauParc(t *testing.T, n int) *parc {
 	t.Helper()
 	d := depsTunnel(t)
@@ -64,13 +64,13 @@ func nouveauParc(t *testing.T, n int) *parc {
 	return pc
 }
 
-// connecter simule la connexion du boîtier depuis l'adresse ip.
+// connecter simulates the box's connection from address ip.
 func (pc *parc) connecter(id int64, ip netip.Addr) {
 	pc.agents.Adresses[id] = ip
 	pc.agents.Connecter(id)
 }
 
-// dernierTunnel rend le dernier message tunnel envoyé au boîtier.
+// dernierTunnel returns the last tunnel message sent to the box.
 func (pc *parc) dernierTunnel(t *testing.T, id int64) agentproto.Tunnel {
 	t.Helper()
 	var cfg agentproto.Tunnel
@@ -89,9 +89,9 @@ func (pc *parc) dernierTunnel(t *testing.T, id int64) agentproto.Tunnel {
 	return cfg
 }
 
-// basculer joue la fin de bascule d'un boîtier : accusé de réception,
-// tunnel remonté avec la nouvelle adresse et la même clé, reconnexion par
-// le tunnel depuis la nouvelle adresse.
+// basculer plays the end of a box's switchover: acknowledgement, tunnel
+// brought up again with the new address and the same key, reconnection
+// through the tunnel from the new address.
 func (pc *parc) basculer(t *testing.T, id int64) *pair {
 	t.Helper()
 	cfg := pc.dernierTunnel(t, id)
@@ -110,7 +110,7 @@ func (pc *parc) basculer(t *testing.T, id int64) *pair {
 	return p
 }
 
-// ips rend ip_tunnel et ip_tunnel_cible du boîtier.
+// ips returns the box's ip_tunnel and ip_tunnel_cible.
 func (pc *parc) ips(t *testing.T, id int64) (ip, cible string) {
 	t.Helper()
 	var c *string
@@ -209,7 +209,7 @@ func TestRenumerotationBoitierHorsLigne(t *testing.T) {
 	}
 	pc.basculer(t, enLigne)
 
-	// L'absent joint toujours le hub par l'ancien réseau.
+	// The absent one still reaches the hub through the old network.
 	ancienPair := nouveauPairCle(t, pc.tun, netip.MustParseAddr("10.77.0.3"), pc.cles[absent])
 	if corps, err := ancienPair.get("http://10.77.0.1:8444/agent/v1"); err != nil || corps != "tunnel=true 10.77.0.3" {
 		t.Fatalf("absent par l'ancien réseau : %q, %v", corps, err)
@@ -218,11 +218,11 @@ func TestRenumerotationBoitierHorsLigne(t *testing.T) {
 		t.Fatalf("état = %+v", e)
 	}
 
-	// À sa connexion, il reçoit sa configuration et bascule.
+	// At its connection, it receives its configuration and switches over.
 	pc.connecter(absent, netip.MustParseAddr("10.77.0.3"))
 	ancienPair.dev.Close()
-	// WireGuard ignore une initiation reçue moins de 20 ms après la
-	// précédente du même pair, et ne réessaie qu'au bout de 5 s.
+	// WireGuard ignores an initiation received less than 20 ms after the
+	// previous one from the same peer, and only retries after 5 s.
 	time.Sleep(50 * time.Millisecond)
 	pc.basculer(t, absent)
 	if _, ancien, _ := pc.tun.Reseaux(ctx); ancien != nil {

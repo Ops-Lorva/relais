@@ -22,18 +22,18 @@ var catalogues embed.FS
 
 func init() { i18n.Enregistrer(catalogues, "i18n") }
 
-// refusDeSuite est le nombre de refus de suite pour un même identifiant
-// sur un boîtier qui publie boitier.pin_refuse.
+// refusDeSuite is the number of refusals in a row for the same credential
+// on a box that publishes boitier.pin_refuse.
 const refusDeSuite = 3
 
-// refusCle identifie une suite de refus : un identifiant saisi sur un boîtier.
+// refusCle identifies a run of refusals: a credential entered on a box.
 type refusCle struct {
 	boitierID   int64
 	identifiant string
 }
 
-// recevoir traite un message technicien du boîtier : entrée, sortie ou
-// refus du mode technicien.
+// recevoir handles a technician message from the box: entry, exit or
+// refusal of technician mode.
 func (s *service) recevoir(boitierID int64, m agentproto.Message) {
 	var mt agentproto.ModeTechnicien
 	if err := m.Lire(&mt); err != nil {
@@ -55,8 +55,8 @@ func (s *service) recevoir(boitierID int64, m agentproto.Message) {
 	}
 }
 
-// modeTechnicien journalise une entrée ou une sortie sous le nom en base
-// de l'utilisateur, s'il figure dans la liste courante du boîtier.
+// modeTechnicien logs an entry or an exit under the user's name in the
+// database, if they appear in the box's current list.
 func (s *service) modeTechnicien(ctx context.Context, boitierID int64, mt agentproto.ModeTechnicien) error {
 	liste, err := Liste(ctx, s.d, boitierID)
 	if err != nil {
@@ -103,9 +103,9 @@ func (s *service) modeTechnicien(ctx context.Context, boitierID int64, mt agentp
 	return nil
 }
 
-// refuser journalise un PIN refusé, rattaché à l'utilisateur dont
-// l'identifiant a été saisi s'il existe, et publie boitier.pin_refuse au
-// troisième refus de suite pour cet identifiant sur ce boîtier.
+// refuser logs a refused PIN, attached to the user whose credential was
+// entered if it exists, and publishes boitier.pin_refuse at the third
+// refusal in a row for this credential on this box.
 func (s *service) refuser(ctx context.Context, boitierID int64, mt agentproto.ModeTechnicien) error {
 	identifiant := strings.ToLower(mt.Identifiant)
 	var acteurID *int64
@@ -144,8 +144,8 @@ func (s *service) refuser(ctx context.Context, boitierID int64, mt agentproto.Mo
 	return nil
 }
 
-// detailAnnonce rend l'origine et l'heure annoncées par le boîtier, dans
-// le fuseau du hub.
+// detailAnnonce returns the origin and the time announced by the box, in
+// the hub's time zone.
 func detailAnnonce(mt agentproto.ModeTechnicien, loc *time.Location) string {
 	if mt.Quand == 0 {
 		return mt.Origine

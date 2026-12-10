@@ -21,12 +21,12 @@ import (
 	"github.com/Ops-Lorva/relais/internal/pin"
 )
 
-// ErrBoitierInconnu : le boîtier n'existe pas ou est révoqué.
+// ErrBoitierInconnu: the box does not exist or is revoked.
 var ErrBoitierInconnu = errors.New("techniciens: boîtier inconnu")
 
-// Liste rend les techniciens autorisés sur le boîtier, triés par
-// identifiant : utilisateurs actifs qui ont un PIN, admins ou qui voient le
-// site du boîtier.
+// Liste returns the technicians authorised on the box, sorted by
+// credential: active users who have a PIN, admins or who see the box's
+// site.
 func Liste(ctx context.Context, d *app.Deps, boitierID int64) ([]agentproto.Technicien, error) {
 	var site sql.NullInt64
 	err := d.DB.QueryRowContext(ctx, `SELECT site_id FROM boitiers WHERE id = ? AND revoque_le IS NULL`, boitierID).Scan(&site)
@@ -104,8 +104,8 @@ func Liste(ctx context.Context, d *app.Deps, boitierID int64) ([]agentproto.Tech
 	return liste, nil
 }
 
-// clesSecurite rend les clés d'accès de l'utilisateur, par ancienneté ;
-// aucune si le hub n'en gère pas.
+// clesSecurite returns the user's access keys, by age; none if the hub
+// does not manage them.
 func clesSecurite(ctx context.Context, d *app.Deps, utilisateurID int64) ([]agentproto.CleSecurite, error) {
 	if d.Cfg.RPID == "" {
 		return nil, nil
@@ -126,11 +126,10 @@ func clesSecurite(ctx context.Context, d *app.Deps, utilisateurID int64) ([]agen
 	return l, rows.Err()
 }
 
-// ListePour rend la liste à envoyer au boîtier, sans version : pour un
-// agent qui sait les vérifier (agentproto.AgentSansPINBoitier faux), des
-// empreintes enveloppées par la clé propre au boîtier, clé jointe ; pour
-// un agent plus ancien, l'empreinte commune, comme avant (E1 de l'audit
-// v1).
+// ListePour returns the list to send to the box, without a version: for
+// an agent that can verify them (agentproto.AgentSansPINBoitier false),
+// hashes wrapped by the box's own key, key attached; for an older agent,
+// the common hash, as before (E1 of the v1 audit).
 func ListePour(ctx context.Context, d *app.Deps, boitierID int64) (agentproto.Techniciens, error) {
 	liste, err := Liste(ctx, d, boitierID)
 	if err != nil {
@@ -157,8 +156,7 @@ func ListePour(ctx context.Context, d *app.Deps, boitierID int64) (agentproto.Te
 	return agentproto.Techniciens{Liste: liste, Enveloppe: true, Cle: base64.StdEncoding.EncodeToString(cle), RP: d.Cfg.RPID}, nil
 }
 
-// cleBoitier rend la clé propre au boîtier, tirée et scellée au premier
-// besoin.
+// cleBoitier returns the box's own key, drawn and sealed at first need.
 func cleBoitier(ctx context.Context, d *app.Deps, boitierID int64) ([]byte, error) {
 	var scellee []byte
 	if err := d.DB.QueryRowContext(ctx, `SELECT cle_pin FROM boitiers WHERE id = ?`, boitierID).Scan(&scellee); err != nil {
@@ -175,7 +173,7 @@ func cleBoitier(ctx context.Context, d *app.Deps, boitierID int64) ([]byte, erro
 	if err != nil {
 		return nil, err
 	}
-	// Deux envois simultanés : la première clé posée gagne.
+	// Two simultaneous sends: the first key set wins.
 	if _, err := d.DB.ExecContext(ctx, `UPDATE boitiers SET cle_pin = ? WHERE id = ? AND cle_pin IS NULL`, scellee, boitierID); err != nil {
 		return nil, err
 	}
@@ -185,7 +183,7 @@ func cleBoitier(ctx context.Context, d *app.Deps, boitierID int64) ([]byte, erro
 	return d.Cles.Ouvrir(scellee)
 }
 
-// sitesDe rend les sites autorisés d'un utilisateur limité.
+// sitesDe returns the authorised sites of a limited user.
 func sitesDe(ctx context.Context, db *sql.DB, utilisateurID int64) ([]int64, error) {
 	rows, err := db.QueryContext(ctx, `SELECT DISTINCT site_id FROM sites_visibles WHERE utilisateur_id = ? ORDER BY site_id`, utilisateurID)
 	if err != nil {
@@ -203,15 +201,15 @@ func sitesDe(ctx context.Context, db *sql.DB, utilisateurID int64) ([]int64, err
 	return sites, rows.Err()
 }
 
-// intervalle sépare deux recalculs de toutes les listes.
+// intervalle separates two recomputations of all the lists.
 const intervalle = 60 * time.Second
 
-// service tient les acquittements des boîtiers et pousse leurs listes.
+// service holds the boxes' acknowledgements and pushes their lists.
 type service struct {
 	d *app.Deps
 
 	mu        sync.Mutex
-	acquittes map[int64]int64 // boîtier → dernière version acquittée
+	acquittes map[int64]int64 // box → last acknowledged version
 	refus     map[refusCle]int
 }
 
@@ -219,10 +217,10 @@ func nouveauService(d *app.Deps) *service {
 	return &service{d: d, acquittes: map[int64]int64{}, refus: map[refusCle]int{}}
 }
 
-// brancher abonne le service aux connexions et aux messages des boîtiers.
+// brancher subscribes the service to the boxes' connections and messages.
 func (s *service) brancher() {
 	s.d.Agents.SurConnexion(func(boitierID int64) {
-		// Le boîtier a pu perdre sa liste (réinstallation) : on la renvoie.
+		// The box may have lost its list (reinstallation): we send it again.
 		s.mu.Lock()
 		delete(s.acquittes, boitierID)
 		s.mu.Unlock()
@@ -234,7 +232,7 @@ func (s *service) brancher() {
 	s.d.Agents.SurMessage(agentproto.TTechnicien, s.recevoir)
 }
 
-// boucle recalcule les listes à chaque tic, jusqu'à la fin de ctx.
+// boucle recomputes the lists at each tick, until the end of ctx.
 func (s *service) boucle(ctx context.Context, tic <-chan time.Time) {
 	for {
 		select {
@@ -246,8 +244,8 @@ func (s *service) boucle(ctx context.Context, tic <-chan time.Time) {
 	}
 }
 
-// tour recalcule la liste de chaque boîtier en ligne et l'envoie si elle a
-// changé ou n'a pas été acquittée.
+// tour recomputes the list of each online box and sends it if it has
+// changed or has not been acknowledged.
 func (s *service) tour(ctx context.Context) {
 	rows, err := s.d.DB.QueryContext(ctx, `SELECT id FROM boitiers WHERE revoque_le IS NULL ORDER BY id`)
 	if err != nil {
@@ -272,8 +270,9 @@ func (s *service) tour(ctx context.Context) {
 	}
 }
 
-// envoyer recalcule la liste du boîtier, passe à la version suivante si
-// son empreinte a changé, et l'envoie sauf si cette version est acquittée.
+// envoyer recomputes the box's list, moves to the next version if its
+// fingerprint has changed, and sends it unless this version is
+// acknowledged.
 func (s *service) envoyer(ctx context.Context, boitierID int64) error {
 	l, err := ListePour(ctx, s.d, boitierID)
 	if errors.Is(err, ErrBoitierInconnu) {
@@ -310,7 +309,7 @@ func (s *service) envoyer(ctx context.Context, boitierID int64) error {
 	return s.d.Agents.Envoyer(boitierID, m)
 }
 
-// acquitter note la version de liste que le boîtier a stockée.
+// acquitter records the list version the box has stored.
 func (s *service) acquitter(boitierID int64, m agentproto.Message) {
 	var ok agentproto.TechniciensOK
 	if err := m.Lire(&ok); err != nil {

@@ -8,7 +8,7 @@ import (
 	"github.com/Ops-Lorva/relais/internal/app/apptest"
 )
 
-// sansInterfaces remplace les interfaces du conteneur par reseaux pendant le test.
+// sansInterfaces replaces the container's interfaces with reseaux during the test.
 func sansInterfaces(t *testing.T, reseaux ...string) {
 	t.Helper()
 	avant := interfacesConteneur
@@ -88,9 +88,9 @@ func TestValiderReseau(t *testing.T) {
 		"10.77.0.0/24":    true,
 		"172.16.0.0/16":   true,
 		"192.168.10.0/28": true,
-		"10.77.0.1/24":    false, // pas l'adresse de réseau
-		"10.0.0.0/8":      false, // trop grand
-		"10.77.0.0/29":    false, // trop petit
+		"10.77.0.1/24":    false, // not the network address
+		"10.0.0.0/8":      false, // too large
+		"10.77.0.0/29":    false, // too small
 		"192.0.2.0/24":    false, // public
 		"fd00::/64":       false,
 	} {

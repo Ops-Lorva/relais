@@ -14,7 +14,7 @@ import (
 	"github.com/Ops-Lorva/relais/internal/i18n"
 )
 
-// ligneJournal est une ligne du journal lue par les tests.
+// ligneJournal is a log row read by the tests.
 type ligneJournal struct {
 	acteurID  sql.NullInt64
 	acteur    string
@@ -41,8 +41,8 @@ func lignesJournal(t *testing.T, d *app.Deps, prefixe string) []ligneJournal {
 	return lignes
 }
 
-// ecouter rend une fonction qui attend brièvement puis rend les
-// événements du type donné publiés sur le bus.
+// ecouter returns a function that waits briefly then returns the events
+// of the given type published on the bus.
 func ecouter(d *app.Deps, typ evenements.Type) func() []evenements.Evenement {
 	var mu sync.Mutex
 	var recus []evenements.Evenement
@@ -70,8 +70,8 @@ func message(t *testing.T, mt agentproto.ModeTechnicien) agentproto.Message {
 	return m
 }
 
-// preparer rend un service branché, un boîtier en ligne sur le site Nord
-// et Léa, admin, avec un PIN.
+// preparer returns a plugged-in service, an online box on the Nord site
+// and Léa, admin, with a PIN.
 func preparer(t *testing.T) (*app.Deps, *apptest.FauxAgents, int64, *app.Utilisateur) {
 	t.Helper()
 	d := apptest.Deps(t)
@@ -127,9 +127,9 @@ func TestTechnicienHorsListe(t *testing.T) {
 	choisir(t, d, sam, "58392041")
 	evts := ecouter(d, evenements.BoitierTechnicien)
 	for _, mt := range []agentproto.ModeTechnicien{
-		{UtilisateurID: sam.ID, Identifiant: "sam", Action: "entree", Origine: "ssh"},   // autre site
-		{UtilisateurID: 999, Identifiant: "fantome", Action: "entree", Origine: "ssh"},  // inconnu
-		{UtilisateurID: lea.ID, Identifiant: "sam", Action: "entree", Origine: "local"}, // identifiant d'un autre
+		{UtilisateurID: sam.ID, Identifiant: "sam", Action: "entree", Origine: "ssh"},   // other site
+		{UtilisateurID: 999, Identifiant: "fantome", Action: "entree", Origine: "ssh"},  // unknown
+		{UtilisateurID: lea.ID, Identifiant: "sam", Action: "entree", Origine: "local"}, // someone else's credential
 	} {
 		agents.Recevoir(boitier, message(t, mt))
 	}
@@ -157,14 +157,14 @@ func TestTroisRefus(t *testing.T) {
 	refus := func(identifiant string) {
 		agents.Recevoir(boitier, message(t, agentproto.ModeTechnicien{Identifiant: identifiant, Action: "refus", Origine: "ssh"}))
 	}
-	// Trois identifiants différents : pas d'événement.
+	// Three different credentials: no event.
 	refus("a1")
 	refus("a2")
 	refus("a3")
 	if n := len(evts()); n != 0 {
 		t.Fatalf("%d événements pour trois identifiants différents", n)
 	}
-	// Un succès remet la suite à zéro.
+	// A success resets the run to zero.
 	refus("lea")
 	refus("lea")
 	agents.Recevoir(boitier, message(t, agentproto.ModeTechnicien{UtilisateurID: lea.ID, Identifiant: "lea", Action: "entree", Origine: "ssh"}))

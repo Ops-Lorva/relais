@@ -11,9 +11,9 @@ import (
 	"github.com/Ops-Lorva/relais/internal/store"
 )
 
-// TestBoitierDuJeton : jeton absent, inconnu ou trop long → 401 ; boîtier
-// révoqué → 401 agentproto.ErreurRevoque ; par le tunnel, une autre source
-// que l'IP du boîtier → 401 et journal ; sinon le boîtier.
+// TestBoitierDuJeton: token missing, unknown or too long → 401; revoked
+// box → 401 agentproto.ErreurRevoque; through the tunnel, a source other
+// than the box's IP → 401 and log; otherwise the box.
 func TestBoitierDuJeton(t *testing.T) {
 	d := apptest.Deps(t)
 	for _, q := range []string{

@@ -17,7 +17,7 @@ import (
 	"github.com/Ops-Lorva/relais/internal/pin"
 )
 
-// creerUtilisateur ajoute un utilisateur actif et le rend.
+// creerUtilisateur adds an active user and returns it.
 func creerUtilisateur(t *testing.T, d *app.Deps, email, nom, role string, tousSites bool, sites ...int64) *app.Utilisateur {
 	t.Helper()
 	tous := 0
@@ -38,7 +38,7 @@ func creerUtilisateur(t *testing.T, d *app.Deps, email, nom, role string, tousSi
 	return &app.Utilisateur{ID: id, Nom: nom, Email: email, Role: role, TousSites: tousSites, Sites: sites}
 }
 
-// capturerLogs redirige le log standard pendant le test.
+// capturerLogs redirects the standard log during the test.
 func capturerLogs(t *testing.T) *bytes.Buffer {
 	t.Helper()
 	var b bytes.Buffer
@@ -48,8 +48,8 @@ func capturerLogs(t *testing.T) *bytes.Buffer {
 	return &b
 }
 
-// contenuBase rend tout le texte de la base : chaque colonne de chaque
-// ligne de chaque table, BLOB compris.
+// contenuBase returns all the text of the database: each column of each
+// row of each table, BLOB included.
 func contenuBase(t *testing.T, db *sql.DB) string {
 	t.Helper()
 	rows, err := db.Query(`SELECT name FROM sqlite_master WHERE type = 'table'`)
@@ -92,7 +92,7 @@ func contenuBase(t *testing.T, db *sql.DB) string {
 	return b.String()
 }
 
-// empreinteStockee ouvre l'empreinte scellée de l'utilisateur.
+// empreinteStockee opens the user's sealed hash.
 func empreinteStockee(t *testing.T, d *app.Deps, id int64) empreinteScellee {
 	t.Helper()
 	var scelle []byte
@@ -158,7 +158,7 @@ func TestPINTrivialRefuse(t *testing.T) {
 	for p, veut := range map[string]error{
 		"12345678": ErrPINTrivial, "00000000": ErrPINTrivial, "12121212": ErrPINTrivial,
 		"12345": ErrPINFormat, "12a45678": ErrPINFormat, "1234567890123": ErrPINFormat,
-		// Moins de 8 chiffres : refusé pour un nouveau PIN (E1).
+		// Fewer than 8 digits: refused for a new PIN (E1).
 		"583920": ErrPINFormat, "5839201": ErrPINFormat,
 	} {
 		if err := ChoisirPIN(ctx, d, lea, p); !errors.Is(err, veut) {
@@ -259,7 +259,7 @@ func TestIdentifiantParDefautEtDoublon(t *testing.T) {
 	}
 }
 
-// creerSite ajoute un site et rend son ID.
+// creerSite adds a site and returns its ID.
 func creerSite(t *testing.T, d *app.Deps, nom string) int64 {
 	t.Helper()
 	res, err := d.DB.Exec(`INSERT INTO sites (nom, cree_le) VALUES (?, 1)`, nom)
@@ -270,7 +270,7 @@ func creerSite(t *testing.T, d *app.Deps, nom string) int64 {
 	return id
 }
 
-// creerBoitier ajoute un boîtier, sur le site donné ou sans site.
+// creerBoitier adds a box, on the given site or without a site.
 func creerBoitier(t *testing.T, d *app.Deps, nom string, site *int64) int64 {
 	t.Helper()
 	res, err := d.DB.Exec(`INSERT INTO boitiers (nom, site_id, cree_le) VALUES (?, ?, 1)`, nom, site)
@@ -281,8 +281,8 @@ func creerBoitier(t *testing.T, d *app.Deps, nom string, site *int64) int64 {
 	return id
 }
 
-// TestPINAChanger : un PIN d'avant la règle des 8 chiffres est marqué à
-// changer (migration) ; un PIN tiré ou choisi depuis ne l'est pas.
+// TestPINAChanger: a PIN from before the 8-digit rule is marked to change
+// (migration); a PIN drawn or chosen since is not.
 func TestPINAChanger(t *testing.T) {
 	ctx := context.Background()
 	d := apptest.Deps(t)

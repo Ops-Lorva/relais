@@ -1,8 +1,8 @@
-// Package tunnel sert le tunnel WireGuard du hub, en espace utilisateur :
-// wireguard-go sur une pile réseau gVisor, dans le processus, sans
-// privilège. Les boîtiers joignent /agent/v1 par le tunnel, à l'adresse .1
-// du réseau du tunnel. Sans RELAIS_WG_ENDPOINT, le tunnel reste inactif,
-// n'ouvre aucune socket et les boîtiers passent par l'URL publique.
+// Package tunnel serves the hub's WireGuard tunnel, in user space:
+// wireguard-go on a gVisor network stack, in process, without privilege.
+// The boxes reach /agent/v1 through the tunnel, at the .1 address of the
+// tunnel network. Without RELAIS_WG_ENDPOINT, the tunnel stays inactive,
+// opens no socket and the boxes go through the public URL.
 package tunnel
 
 import (
@@ -30,18 +30,18 @@ import (
 	"github.com/Ops-Lorva/relais/internal/store"
 )
 
-// ErrInactif est rendue par les opérations d'un tunnel inactif.
+// ErrInactif is returned by the operations of an inactive tunnel.
 var ErrInactif = errors.New("tunnel: inactif")
 
-// Clés de la table reglages.
+// Keys of the reglages table.
 const (
 	cleReseau       = "tunnel_reseau"
 	cleReseauAncien = "tunnel_reseau_ancien"
 	cleVersion      = "tunnel_version"
-	cleClePrivee    = "wg_cle_privee" // scellée
+	cleClePrivee    = "wg_cle_privee" // sealed
 )
 
-// Tunnel est le serveur WireGuard du hub ; il implémente app.Tunnel.
+// Tunnel is the hub's WireGuard server; it implements app.Tunnel.
 type Tunnel struct {
 	d *app.Deps
 
@@ -50,34 +50,34 @@ type Tunnel struct {
 	dev      *device.Device
 	pile     *pile
 	cle      *ecdh.PrivateKey
-	port     int                 // port UDP d'écoute effectif
-	pairs    map[int64]pairDuHub // boîtier → pair déclaré
-	fini     chan struct{}       // fermé quand le tunnel démarré est arrêté
+	port     int                 // effective listening UDP port
+	pairs    map[int64]pairDuHub // box → declared peer
+	fini     chan struct{}       // closed when the started tunnel is stopped
 	crochets sync.Once
-	renum    sync.Mutex // une renumérotation à la fois
+	renum    sync.Mutex // one renumbering at a time
 }
 
 var _ app.Tunnel = (*Tunnel)(nil)
 
-// New rend le tunnel du hub, configuré d'après d.Cfg et les réglages.
+// New returns the hub's tunnel, configured from d.Cfg and the settings.
 func New(d *app.Deps) (*Tunnel, error) {
 	return &Tunnel{d: d, pairs: map[int64]pairDuHub{}}, nil
 }
 
 type cleViaTunnel struct{}
 
-// ViaTunnel dit si la requête dont ctx est le contexte est arrivée par le
-// tunnel. Sa RemoteAddr est alors l'IP de tunnel du pair, jamais un
+// ViaTunnel says whether the request whose context is ctx arrived through
+// the tunnel. Its RemoteAddr is then the peer's tunnel IP, never an
 // X-Forwarded-For.
 func ViaTunnel(ctx context.Context) bool {
 	v, _ := ctx.Value(cleViaTunnel{}).(bool)
 	return v
 }
 
-// SourceAdmise lit l'adresse de distante (RemoteAddr) et dit si elle est
-// admise pour le boîtier d'IP de tunnel ip, ou cible pendant une
-// renumérotation. Hors tunnel, toute adresse l'est ; par le tunnel,
-// RemoteAddr est l'IP de tunnel du pair, qui doit être celle du boîtier.
+// SourceAdmise reads the address of distante (RemoteAddr) and says
+// whether it is admitted for the box with tunnel IP ip, or target during
+// a renumbering. Outside the tunnel, any address is; through the tunnel,
+// RemoteAddr is the peer's tunnel IP, which must be that of the box.
 func SourceAdmise(ctx context.Context, distante, ip, cible string) (netip.Addr, bool) {
 	var adresse netip.Addr
 	if ap, err := netip.ParseAddrPort(distante); err == nil {
@@ -89,14 +89,15 @@ func SourceAdmise(ctx context.Context, distante, ip, cible string) (netip.Addr, 
 	return adresse, adresse.IsValid() && (adresse.String() == ip || adresse.String() == cible)
 }
 
-// AvecViaTunnel marque ctx comme celui d'une requête arrivée par le tunnel.
+// AvecViaTunnel marks ctx as that of a request arrived through the tunnel.
 func AvecViaTunnel(ctx context.Context) context.Context {
 	return context.WithValue(ctx, cleViaTunnel{}, true)
 }
 
-// Demarrer monte le tunnel et y sert agents (le gestionnaire de /agent/v1)
-// en arrière-plan jusqu'à la fin de ctx. Sans tunnel configuré, ne fait
-// rien ; une erreur dit que le tunnel configuré n'a pas pu monter.
+// Demarrer brings up the tunnel and serves agents on it (the /agent/v1
+// handler) in the background until the end of ctx. Without a configured
+// tunnel, does nothing; an error says the configured tunnel could not
+// come up.
 func (t *Tunnel) Demarrer(ctx context.Context, agents http.Handler) error {
 	if t.d.Cfg.WGEndpoint == "" {
 		return nil
@@ -184,7 +185,7 @@ func (t *Tunnel) Demarrer(ctx context.Context, agents http.Handler) error {
 	return nil
 }
 
-// arreter ferme le device et la pile.
+// arreter closes the device and the stack.
 func (t *Tunnel) arreter() {
 	t.mu.Lock()
 	dev := t.dev
@@ -195,7 +196,7 @@ func (t *Tunnel) arreter() {
 	}
 }
 
-// attendreArret attend la fin d'un tunnel démarré dont le contexte est fini.
+// attendreArret waits for the end of a started tunnel whose context is done.
 func (t *Tunnel) attendreArret() {
 	t.mu.Lock()
 	fini := t.fini
@@ -205,15 +206,15 @@ func (t *Tunnel) attendreArret() {
 	}
 }
 
-// Actif dit si le tunnel est configuré et démarré.
+// Actif says whether the tunnel is configured and started.
 func (t *Tunnel) Actif() bool {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	return t.actif
 }
 
-// ClePublique rend la clé publique WireGuard du hub (base64), vide tant
-// que le tunnel n'est pas démarré.
+// ClePublique returns the hub's WireGuard public key (base64), empty as
+// long as the tunnel is not started.
 func (t *Tunnel) ClePublique() string {
 	t.mu.Lock()
 	defer t.mu.Unlock()
@@ -223,15 +224,16 @@ func (t *Tunnel) ClePublique() string {
 	return base64.StdEncoding.EncodeToString(t.cle.PublicKey().Bytes())
 }
 
-// portUDP rend le port UDP d'écoute effectif, 0 si le tunnel est inactif.
+// portUDP returns the effective listening UDP port, 0 if the tunnel is
+// inactive.
 func (t *Tunnel) portUDP() int {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	return t.port
 }
 
-// portEcoute lit le port UDP effectif du device (RELAIS_WG_PORT, ou celui
-// tiré par le système pour 0).
+// portEcoute reads the device's effective UDP port (RELAIS_WG_PORT, or
+// the one drawn by the system for 0).
 func portEcoute(dev *device.Device) (int, error) {
 	conf, err := dev.IpcGet()
 	if err != nil {
@@ -246,9 +248,9 @@ func portEcoute(dev *device.Device) (int, error) {
 	return 0, errors.New("tunnel: port d'écoute inconnu")
 }
 
-// cleHub lit la clé privée du hub, ou la crée, scellée, au premier
-// démarrage. Créer la clé change la configuration des boîtiers : la
-// version du tunnel est incrémentée.
+// cleHub reads the hub's private key, or creates it, sealed, at first
+// startup. Creating the key changes the boxes' configuration: the tunnel
+// version is incremented.
 func (t *Tunnel) cleHub(ctx context.Context) (*ecdh.PrivateKey, error) {
 	scellee, _, err := store.LireReglage(ctx, t.d.DB, cleClePrivee)
 	if err != nil {
@@ -291,8 +293,8 @@ func (t *Tunnel) cleHub(ctx context.Context) (*ecdh.PrivateKey, error) {
 	return ecdh.X25519().NewPrivateKey(brute)
 }
 
-// ConfigBoitier rend la configuration de tunnel à remettre au boîtier :
-// son adresse cible pendant une renumérotation, sinon son adresse.
+// ConfigBoitier returns the tunnel configuration to hand over to the box:
+// its target address during a renumbering, otherwise its address.
 func (t *Tunnel) ConfigBoitier(ctx context.Context, boitierID int64) (agentproto.Tunnel, error) {
 	if !t.Actif() {
 		return agentproto.Tunnel{}, ErrInactif

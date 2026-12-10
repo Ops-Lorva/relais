@@ -11,17 +11,17 @@ import (
 	"github.com/Ops-Lorva/relais/internal/app"
 )
 
-// Conflit est un réseau déjà utilisé qui chevauche celui du tunnel.
+// Conflit is an already used network that overlaps the tunnel's.
 type Conflit struct {
 	Reseau netip.Prefix
 	Source string // "hote" | "conteneur" | "boitier:<nom>"
 }
 
-// ErrAucunReseauLibre est rendue par Proposer quand tous les réseaux
-// candidats sont occupés.
+// ErrAucunReseauLibre is returned by Proposer when all the candidate
+// networks are taken.
 var ErrAucunReseauLibre = errors.New("tunnel: aucun réseau libre de 10.77.0.0/24 à 10.99.0.0/24")
 
-// interfacesConteneur rend les réseaux des interfaces du conteneur.
+// interfacesConteneur returns the networks of the container's interfaces.
 var interfacesConteneur = func() ([]netip.Prefix, error) {
 	ifaces, err := net.Interfaces()
 	if err != nil {
@@ -46,9 +46,9 @@ var interfacesConteneur = func() ([]netip.Prefix, error) {
 	return r, nil
 }
 
-// Chevauchements rend les réseaux connus qui chevauchent p : réseaux de
-// l'hôte (RELAIS_HOST_NETWORKS), interfaces du conteneur et adresses
-// relevées par les boîtiers non révoqués.
+// Chevauchements returns the known networks that overlap p: networks of
+// the host (RELAIS_HOST_NETWORKS), interfaces of the container and
+// addresses reported by the non-revoked boxes.
 func Chevauchements(ctx context.Context, d *app.Deps, p netip.Prefix) ([]Conflit, error) {
 	occupes, err := reseauxOccupes(ctx, d)
 	if err != nil {
@@ -63,8 +63,8 @@ func Chevauchements(ctx context.Context, d *app.Deps, p netip.Prefix) ([]Conflit
 	return r, nil
 }
 
-// Proposer rend 10.77.0.0/24 s'il est libre, sinon le premier libre de
-// 10.78.0.0/24 à 10.99.0.0/24.
+// Proposer returns 10.77.0.0/24 if it is free, otherwise the first free
+// one from 10.78.0.0/24 to 10.99.0.0/24.
 func Proposer(ctx context.Context, d *app.Deps) (netip.Prefix, error) {
 	occupes, err := reseauxOccupes(ctx, d)
 	if err != nil {
@@ -86,7 +86,7 @@ func Proposer(ctx context.Context, d *app.Deps) (netip.Prefix, error) {
 	return netip.Prefix{}, ErrAucunReseauLibre
 }
 
-// reseauxOccupes rend tous les réseaux IPv4 connus, avec leur source.
+// reseauxOccupes returns all the known IPv4 networks, with their source.
 func reseauxOccupes(ctx context.Context, d *app.Deps) ([]Conflit, error) {
 	var r []Conflit
 	for _, p := range d.Cfg.ReseauxHote {

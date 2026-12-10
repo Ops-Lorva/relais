@@ -1,10 +1,10 @@
 package tunnel
 
-// Renumérotation : pendant la bascule, le hub porte l'adresse .1 des deux
-// réseaux et chaque pair accepte son ancienne et sa nouvelle IP. Chaque
-// boîtier, en ligne ou à sa prochaine connexion, reçoit sa nouvelle
-// configuration ; la connexion qui arrive de sa nouvelle IP valide sa
-// bascule. Quand plus aucun boîtier n'attend, l'ancien réseau est retiré.
+// Renumbering: during the switchover, the hub carries the .1 address of
+// both networks and each peer accepts its old and its new IP. Each box,
+// online or at its next connection, receives its new configuration; the
+// connection that arrives from its new IP validates its switchover. When
+// no box is waiting any more, the old network is removed.
 
 import (
 	"context"
@@ -19,21 +19,20 @@ import (
 	"github.com/Ops-Lorva/relais/internal/journal"
 )
 
-// ErrRenumerotationEnCours refuse un changement de réseau pendant une
-// renumérotation.
+// ErrRenumerotationEnCours refuses a network change during a renumbering.
 var ErrRenumerotationEnCours = errors.New("tunnel: renumérotation en cours")
 
-// EtatRenumerotation décrit la renumérotation en cours.
+// EtatRenumerotation describes the renumbering in progress.
 type EtatRenumerotation struct {
 	EnCours         bool
 	Ancien, Nouveau netip.Prefix
 	Faits, Total    int
-	Attente         []string // noms des boîtiers qui n'ont pas basculé
+	Attente         []string // names of the boxes that have not switched over
 }
 
-// ChangerReseau passe le tunnel sur le réseau p. Sans boîtier, le réseau
-// change tout de suite ; sinon, une renumérotation démarre (refusée si une
-// autre est en cours, ou si le tunnel est inactif).
+// ChangerReseau moves the tunnel to network p. Without boxes, the network
+// changes at once; otherwise, a renumbering starts (refused if another is
+// in progress, or if the tunnel is inactive).
 func (t *Tunnel) ChangerReseau(ctx context.Context, u *app.Utilisateur, p netip.Prefix) error {
 	if err := ValiderReseau(p); err != nil {
 		return err
@@ -139,7 +138,7 @@ func (t *Tunnel) ChangerReseau(ctx context.Context, u *app.Utilisateur, p netip.
 	return nil
 }
 
-// Renumerotation rend l'état de la renumérotation en cours.
+// Renumerotation returns the state of the renumbering in progress.
 func (t *Tunnel) Renumerotation(ctx context.Context) (EtatRenumerotation, error) {
 	courant, ancien, err := t.Reseaux(ctx)
 	if err != nil || ancien == nil {
@@ -168,8 +167,8 @@ func (t *Tunnel) Renumerotation(ctx context.Context) (EtatRenumerotation, error)
 	return e, lignes.Err()
 }
 
-// brancherCrochets abonne le tunnel aux connexions des boîtiers et à leurs
-// accusés de configuration.
+// brancherCrochets subscribes the tunnel to the boxes' connections and to
+// their configuration acknowledgements.
 func (t *Tunnel) brancherCrochets() {
 	if t.d.Agents == nil {
 		return
@@ -180,8 +179,8 @@ func (t *Tunnel) brancherCrochets() {
 	})
 }
 
-// surConnexion valide la bascule d'un boîtier qui arrive de son IP cible,
-// ou lui envoie sa configuration s'il est en retard.
+// surConnexion validates the switchover of a box that arrives from its
+// target IP, or sends it its configuration if it is behind.
 func (t *Tunnel) surConnexion(boitierID int64) {
 	if !t.Actif() {
 		return
@@ -216,7 +215,7 @@ func (t *Tunnel) surConnexion(boitierID int64) {
 	}
 }
 
-// surTunnelOK note la version de configuration appliquée par le boîtier.
+// surTunnelOK records the configuration version applied by the box.
 func (t *Tunnel) surTunnelOK(boitierID int64, m agentproto.Message) {
 	var ok agentproto.TunnelOK
 	if err := m.Lire(&ok); err != nil {
@@ -234,7 +233,7 @@ func (t *Tunnel) surTunnelOK(boitierID int64, m agentproto.Message) {
 	}
 }
 
-// envoyerConfig envoie au boîtier sa configuration de tunnel.
+// envoyerConfig sends the box its tunnel configuration.
 func (t *Tunnel) envoyerConfig(ctx context.Context, boitierID int64) {
 	cfg, err := t.ConfigBoitier(ctx, boitierID)
 	if err != nil {
@@ -250,9 +249,8 @@ func (t *Tunnel) envoyerConfig(ctx context.Context, boitierID int64) {
 	}
 }
 
-// valider bascule le boîtier sur son IP cible : historique d'adresses,
-// pair réduit à la nouvelle IP, puis fin de la renumérotation s'il était
-// le dernier.
+// valider switches the box over to its target IP: address history, peer
+// reduced to the new IP, then end of the renumbering if it was the last.
 func (t *Tunnel) valider(ctx context.Context, boitierID int64, cible string) {
 	if err := t.validerEnBase(ctx, boitierID, cible); err != nil {
 		log.Printf("tunnel: bascule du boîtier %d : %v", boitierID, err)
@@ -298,8 +296,8 @@ func (t *Tunnel) validerEnBase(ctx context.Context, boitierID int64, cible strin
 	return tx.Commit()
 }
 
-// terminerSiFini retire l'ancien réseau quand plus aucun boîtier actif
-// n'attend sa bascule.
+// terminerSiFini removes the old network when no active box is waiting
+// for its switchover any more.
 func (t *Tunnel) terminerSiFini(ctx context.Context) {
 	t.renum.Lock()
 	defer t.renum.Unlock()
@@ -324,7 +322,7 @@ func (t *Tunnel) terminerSiFini(ctx context.Context) {
 	t.renumerote(ctx, nil, "système", *ancien, courant)
 }
 
-// renumerote journalise et publie la fin d'une renumérotation.
+// renumerote logs and publishes the end of a renumbering.
 func (t *Tunnel) renumerote(ctx context.Context, acteurID *int64, acteur string, ancien, nouveau netip.Prefix) {
 	if err := journal.Ecrire(ctx, t.d.DB, acteurID, acteur, nil, "journal.tunnel_renumbered", ancien.String()+" → "+nouveau.String()); err != nil {
 		log.Printf("tunnel: journal : %v", err)

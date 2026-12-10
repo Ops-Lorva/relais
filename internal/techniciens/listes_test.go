@@ -12,7 +12,7 @@ import (
 	"github.com/Ops-Lorva/relais/internal/pin"
 )
 
-// identifiants rend les identifiants d'une liste.
+// identifiants returns the credentials of a list.
 func identifiants(liste []agentproto.Technicien) []string {
 	var ids []string
 	for _, t := range liste {
@@ -21,7 +21,7 @@ func identifiants(liste []agentproto.Technicien) []string {
 	return ids
 }
 
-// listesEnvoyees rend les listes de techniciens envoyées au boîtier.
+// listesEnvoyees returns the technician lists sent to the box.
 func listesEnvoyees(t *testing.T, d *app.Deps, boitierID int64) []agentproto.Techniciens {
 	t.Helper()
 	var listes []agentproto.Techniciens
@@ -62,7 +62,7 @@ func TestListeParSite(t *testing.T) {
 	boitierSansSite := creerBoitier(t, d, "Relais-02", nil)
 	for boitier, veut := range map[int64][]string{
 		boitierNord:     {"ada", "nina", "paul"},
-		boitierSansSite: {"ada"}, // sans site : admins seulement (I2)
+		boitierSansSite: {"ada"}, // without a site: admins only (I2)
 	} {
 		liste, err := Liste(ctx, d, boitier)
 		if err != nil {
@@ -108,7 +108,7 @@ func TestDesactiveRetireDeLaListe(t *testing.T) {
 	if _, err := d.DB.Exec(`UPDATE utilisateurs SET actif = 0 WHERE id = ?`, marc.ID); err != nil {
 		t.Fatal(err)
 	}
-	s.tour(ctx) // tour de l'horloge, 60 s plus tard
+	s.tour(ctx) // clock tick, 60 s later
 	listes = listesEnvoyees(t, d, boitier)
 	if len(listes) != 2 || !egales(identifiants(listes[1].Liste), []string{"lea"}) || listes[1].Version != 2 {
 		t.Fatalf("après désactivation : %+v", listes)
@@ -132,7 +132,7 @@ func TestPasDEnvoiSiInchange(t *testing.T) {
 	s := nouveauService(d)
 	s.brancher()
 	agents.Connecter(boitier)
-	// Pas d'acquittement : la liste repart au tour suivant.
+	// No acknowledgement: the list goes out again at the next tick.
 	s.tour(ctx)
 	if n := len(listesEnvoyees(t, d, boitier)); n != 2 {
 		t.Fatalf("%d envois sans acquittement, 2 attendus", n)
@@ -147,13 +147,13 @@ func TestPasDEnvoiSiInchange(t *testing.T) {
 	if n := len(listesEnvoyees(t, d, horsLigne)); n != 0 {
 		t.Errorf("%d envois au boîtier hors ligne", n)
 	}
-	// Une reconnexion renvoie la liste : le boîtier a pu la perdre.
+	// A reconnection sends the list again: the box may have lost it.
 	agents.Deconnecter(boitier)
 	agents.Connecter(boitier)
 	if n := len(listesEnvoyees(t, d, boitier)); n != 3 {
 		t.Errorf("%d envois après reconnexion, 3 attendus", n)
 	}
-	// Un acquittement d'une autre version ne vaut pas.
+	// An acknowledgement of another version does not count.
 	choisir(t, d, lea, "58392041")
 	agents.Recevoir(boitier, m)
 	s.tour(ctx)
@@ -163,9 +163,9 @@ func TestPasDEnvoiSiInchange(t *testing.T) {
 	}
 }
 
-// TestListeParGroupe : Sam (site Sud) entre dans la liste d'un boîtier du
-// Nord quand un groupe lui ouvre le Nord, une seule fois ; il en sort
-// quand le groupe est archivé.
+// TestListeParGroupe: Sam (Sud site) enters the list of a Nord box when a
+// group opens Nord to him, only once; he leaves it when the group is
+// archived.
 func TestListeParGroupe(t *testing.T) {
 	ctx := context.Background()
 	d := apptest.Deps(t)
@@ -198,10 +198,10 @@ func TestListeParGroupe(t *testing.T) {
 	}
 }
 
-// TestEmpreintePropreAuBoitier : un agent qui sait vérifier une empreinte
-// enveloppée reçoit, avec sa clé propre, des empreintes qu'aucun autre
-// boîtier ne partage ; la clé est stable et scellée en base. Un agent 0.7
-// reçoit l'empreinte commune, comme avant (E1 de l'audit v1).
+// TestEmpreintePropreAuBoitier: an agent that can verify a wrapped hash
+// receives, with its own key, hashes no other box shares; the key is
+// stable and sealed in the database. A 0.7 agent receives the common hash,
+// as before (E1 of the v1 audit).
 func TestEmpreintePropreAuBoitier(t *testing.T) {
 	ctx := context.Background()
 	d := apptest.Deps(t)
@@ -245,8 +245,8 @@ func TestEmpreintePropreAuBoitier(t *testing.T) {
 	}
 }
 
-// TestListeClesSecurite : les clés d'accès d'un technicien partent avec
-// lui, sauf celles qu'il a retirées ; rien si le hub n'en gère pas.
+// TestListeClesSecurite: a technician's access keys go with him, except
+// those he has removed; nothing if the hub does not manage them.
 func TestListeClesSecurite(t *testing.T) {
 	ctx := context.Background()
 	d := apptest.Deps(t)

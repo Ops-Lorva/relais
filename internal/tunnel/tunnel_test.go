@@ -24,8 +24,8 @@ import (
 	"github.com/Ops-Lorva/relais/internal/app/apptest"
 )
 
-// depsTunnel rend des dépendances de test avec le tunnel configuré : port
-// UDP tiré par le système, point d'accès d'exemple.
+// depsTunnel returns test dependencies with the tunnel configured: UDP
+// port drawn by the system, example endpoint.
 func depsTunnel(t *testing.T) *app.Deps {
 	t.Helper()
 	d := apptest.Deps(t)
@@ -34,7 +34,8 @@ func depsTunnel(t *testing.T) *app.Deps {
 	return d
 }
 
-// demarrer monte le tunnel du hub sur d, arrêté à la fin du test.
+// demarrer brings up the hub's tunnel on d, stopped at the end of the
+// test.
 func demarrer(t *testing.T, d *app.Deps, agents http.Handler) *Tunnel {
 	t.Helper()
 	tun, err := New(d)
@@ -53,9 +54,9 @@ func demarrer(t *testing.T, d *app.Deps, agents http.Handler) *Tunnel {
 	return tun
 }
 
-// pair est un boîtier de test : wireguard-go sur netstack, sans privilège.
+// pair is a test box: wireguard-go on netstack, without privilege.
 type pair struct {
-	cle    string // clé publique, base64
+	cle    string // public key, base64
 	privee *ecdh.PrivateKey
 	net    *netstack.Net
 	ip     netip.Addr
@@ -63,7 +64,7 @@ type pair struct {
 	http   *http.Client
 }
 
-// nouveauPair monte un pair de test d'adresse ip qui joint le hub tun.
+// nouveauPair brings up a test peer of address ip that reaches hub tun.
 func nouveauPair(t *testing.T, tun *Tunnel, ip netip.Addr) *pair {
 	t.Helper()
 	privee, err := ecdh.X25519().GenerateKey(rand.Reader)
@@ -73,8 +74,8 @@ func nouveauPair(t *testing.T, tun *Tunnel, ip netip.Addr) *pair {
 	return nouveauPairCle(t, tun, ip, privee)
 }
 
-// nouveauPairCle monte un pair de test de clé privee : un boîtier
-// reconfiguré garde sa clé et change d'adresse.
+// nouveauPairCle brings up a test peer with private key privee: a
+// reconfigured box keeps its key and changes address.
 func nouveauPairCle(t *testing.T, tun *Tunnel, ip netip.Addr, privee *ecdh.PrivateKey) *pair {
 	t.Helper()
 	pubHub, err := base64.StdEncoding.DecodeString(tun.ClePublique())
@@ -108,7 +109,7 @@ func nouveauPairCle(t *testing.T, tun *Tunnel, ip netip.Addr, privee *ecdh.Priva
 	}
 }
 
-// get lit url par la pile du pair.
+// get reads url through the peer's stack.
 func (p *pair) get(url string) (string, error) {
 	res, err := p.http.Get(url)
 	if err != nil {
@@ -119,7 +120,7 @@ func (p *pair) get(url string) (string, error) {
 	return string(b), err
 }
 
-// echo répond « tunnel=<ViaTunnel> <IP source> ».
+// echo answers "tunnel=<ViaTunnel> <IP source>".
 var echo = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 	hote, _, _ := net.SplitHostPort(r.RemoteAddr)
 	fmt.Fprintf(w, "tunnel=%v %s", ViaTunnel(r.Context()), hote)
@@ -224,7 +225,7 @@ func TestAttribuerIP(t *testing.T) {
 	if ip, err := attribuer(); err != nil || ip.String() != "10.77.0.2" {
 		t.Fatalf("première IP = %v, %v ; 10.77.0.2 attendue", ip, err)
 	}
-	// .2 a servi à un boîtier depuis retiré, .3 est l'IP cible d'un autre.
+	// .2 served a box since removed, .3 is another's target IP.
 	if _, err := d.DB.Exec(`INSERT INTO boitier_ips (boitier_id, ip, du, au) VALUES (9, '10.77.0.2', 1, 2)`); err != nil {
 		t.Fatal(err)
 	}
@@ -234,7 +235,7 @@ func TestAttribuerIP(t *testing.T) {
 	if ip, err := attribuer(); err != nil || ip.String() != "10.77.0.4" {
 		t.Fatalf("IP = %v, %v ; 10.77.0.4 attendue", ip, err)
 	}
-	// /29 : .2 à .6, tous pris.
+	// /29: .2 to .6, all taken.
 	if err := ecrireTexte(ctx, d.DB, cleReseau, "10.77.0.0/29"); err != nil {
 		t.Fatal(err)
 	}

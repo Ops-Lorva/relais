@@ -1,10 +1,10 @@
 package tunnel
 
-// La pile réseau du tunnel : une interface tun de wireguard-go servie par
-// gVisor, dans le processus. Elle suit tun/netstack de wireguard-go (MIT),
-// réduite à IPv4 et à l'écoute TCP, avec en plus l'ajout et le retrait
-// d'adresses à chaud : pendant une renumérotation, le hub porte l'adresse
-// .1 des deux réseaux.
+// The tunnel's network stack: a wireguard-go tun interface served by
+// gVisor, in process. It follows wireguard-go's tun/netstack (MIT),
+// reduced to IPv4 and TCP listening, with in addition the hot adding and
+// removing of addresses: during a renumbering, the hub carries the .1
+// address of both networks.
 
 import (
 	"fmt"
@@ -31,7 +31,7 @@ const (
 	mtu = 1420
 )
 
-// pile est l'interface tun du hub ; elle implémente tun.Device.
+// pile is the hub's tun interface; it implements tun.Device.
 type pile struct {
 	ep       *channel.Endpoint
 	stack    *stack.Stack
@@ -43,7 +43,7 @@ type pile struct {
 
 var _ tun.Device = (*pile)(nil)
 
-// nouvellePile rend une pile IPv4 sans adresse.
+// nouvellePile returns an IPv4 stack without an address.
 func nouvellePile() (*pile, error) {
 	p := &pile{
 		ep: channel.New(1024, mtu, ""),
@@ -68,7 +68,7 @@ func nouvellePile() (*pile, error) {
 	return p, nil
 }
 
-// ajouterAdresse donne l'adresse a à la pile ; sans effet si elle l'a.
+// ajouterAdresse gives address a to the stack; no effect if it has it.
 func (p *pile) ajouterAdresse(a netip.Addr) error {
 	pa := tcpip.ProtocolAddress{
 		Protocol:          ipv4.ProtocolNumber,
@@ -83,12 +83,12 @@ func (p *pile) ajouterAdresse(a netip.Addr) error {
 	return nil
 }
 
-// retirerAdresse retire l'adresse a de la pile ; sans effet si elle ne l'a pas.
+// retirerAdresse removes address a from the stack; no effect if it does not have it.
 func (p *pile) retirerAdresse(a netip.Addr) {
 	p.stack.RemoveAddress(nic, tcpip.AddrFromSlice(a.AsSlice()))
 }
 
-// ecouter ouvre une écoute TCP sur le port, pour toutes les adresses de la pile.
+// ecouter opens a TCP listener on the port, for all the stack's addresses.
 func (p *pile) ecouter(port uint16) (net.Listener, error) {
 	return gonet.ListenTCP(p.stack, tcpip.FullAddress{NIC: nic, Port: port}, ipv4.ProtocolNumber)
 }
@@ -99,7 +99,7 @@ func (p *pile) Name() (string, error)    { return "relais", nil }
 func (p *pile) Events() <-chan tun.Event { return p.events }
 func (p *pile) BatchSize() int           { return 1 }
 
-// Read rend au device WireGuard un paquet émis par la pile.
+// Read returns to the WireGuard device a packet emitted by the stack.
 func (p *pile) Read(bufs [][]byte, tailles []int, decalage int) (int, error) {
 	v, ok := <-p.entrants
 	if !ok {
@@ -113,7 +113,7 @@ func (p *pile) Read(bufs [][]byte, tailles []int, decalage int) (int, error) {
 	return 1, nil
 }
 
-// Write injecte dans la pile les paquets reçus du tunnel.
+// Write injects into the stack the packets received from the tunnel.
 func (p *pile) Write(bufs [][]byte, decalage int) (int, error) {
 	for _, b := range bufs {
 		paquet := b[decalage:]
@@ -129,7 +129,7 @@ func (p *pile) Write(bufs [][]byte, decalage int) (int, error) {
 	return len(bufs), nil
 }
 
-// WriteNotify est appelée par le point d'accès quand la pile émet un paquet.
+// WriteNotify is called by the endpoint when the stack emits a packet.
 func (p *pile) WriteNotify() {
 	pkt := p.ep.Read()
 	if pkt == nil {

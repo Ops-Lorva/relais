@@ -1,8 +1,8 @@
 package tunnel
 
-// Page /settings/network : réseau du tunnel, clé du hub, pairs et
-// renumérotation. Le paquet n'importe pas auth (qui pourra importer
-// tunnel pour l'assistant d'installation) : l'accès admin est vérifié ici.
+// /settings/network page: tunnel network, hub key, peers and
+// renumbering. The package does not import auth (which may import tunnel
+// for the installation wizard): admin access is checked here.
 
 import (
 	"context"
@@ -33,7 +33,7 @@ func init() { i18n.Enregistrer(catalogues, "i18n") }
 
 var pages = ui.Analyser(gabarits, "gabarits/*.html")
 
-// Register monte /settings/network (admin).
+// Register mounts /settings/network (admin).
 func Register(mux *http.ServeMux, d *app.Deps) {
 	mux.HandleFunc("GET /settings/network", admin(func(w http.ResponseWriter, r *http.Request) {
 		afficherReseau(w, r, d, vueReseau{}, http.StatusOK, "")
@@ -51,8 +51,8 @@ func admin(h http.HandlerFunc) http.HandlerFunc {
 	}
 }
 
-// tunnelDe rend le tunnel du hub ; à défaut (tests d'autres paquets), un
-// tunnel inactif sur la même base.
+// tunnelDe returns the hub's tunnel; failing that (other packages'
+// tests), an inactive tunnel on the same database.
 func tunnelDe(d *app.Deps) *Tunnel {
 	if t, ok := d.Tunnel.(*Tunnel); ok {
 		return t
@@ -61,7 +61,7 @@ func tunnelDe(d *app.Deps) *Tunnel {
 	return t
 }
 
-// vueReseau est la donnée de la page.
+// vuePage is the page's data.
 type vueReseau struct {
 	Actif       bool
 	Courant     string
@@ -70,41 +70,41 @@ type vueReseau struct {
 	Port        int
 	Pairs       []pairVu
 	Renum       EtatRenumerotation
-	Saisi       string   // réseau du formulaire
-	Proposes    []string // réseaux libres proposés
+	Saisi       string   // network from the form
+	Proposes    []string // offered free networks
 	Conflits    []conflitVu
-	Rebond      *VueRebond // nil : pas de carte « Rebond SSH »
+	Rebond      *VueRebond // nil: no "Rebond SSH" card
 }
 
-// VueRebond est la carte « Rebond SSH » de la page.
+// VueRebond is the page's "Rebond SSH" card.
 type VueRebond struct {
 	Coupe     bool   // RELAIS_SSH_LISTEN=off
-	Ecoute    string // adresse de l'écoute ouverte, vide s'il n'y en a pas
-	Empreinte string // de la clé d'hôte, SHA256:…
-	Adresse   string // adresse publiée choisie, vide : Defaut
-	Defaut    string // adresse publiée par défaut
-	Port      string // port d'écoute
+	Ecoute    string // address of the open listener, empty if there is none
+	Empreinte string // of the host key, SHA256:…
+	Adresse   string // chosen published address, empty: Defaut
+	Defaut    string // default published address
+	Port      string // listening port
 }
 
-// Rebond rend la carte « Rebond SSH ». Il est posé par le paquet bastion,
-// que tunnel ne peut importer (bastion importe auth, qui importe tunnel) ;
-// nil, la page n'a pas de carte.
+// Rebond renders the "Rebond SSH" card. It is set by the bastion package,
+// which tunnel cannot import (bastion imports auth, which imports tunnel);
+// nil, the page has no card.
 var Rebond func(ctx context.Context, d *app.Deps) (*VueRebond, error)
 
 type pairVu struct {
 	ID        int64
 	Nom, IP   string
-	Handshake time.Time // zéro : jamais
+	Handshake time.Time // zero: never
 }
 
 type conflitVu struct {
 	Reseau, Source string
 }
 
-// EnAttente rend les noms des boîtiers qui n'ont pas basculé.
+// EnAttente returns the names of the boxes that have not switched over.
 func (v vueReseau) EnAttente() string { return strings.Join(v.Renum.Attente, ", ") }
 
-// Afficher affiche la page avec un message d'erreur (vide : aucun).
+// Afficher displays the page with an error message (empty: none).
 func Afficher(w http.ResponseWriter, r *http.Request, d *app.Deps, code int, message string) {
 	afficherReseau(w, r, d, vueReseau{}, code, message)
 }
@@ -142,8 +142,8 @@ func afficherReseau(w http.ResponseWriter, r *http.Request, d *app.Deps, v vueRe
 	ui.Afficher(w, r, pages, "reseau", ui.Page{Code: code, Titre: i18n.TC(ctx, "ui.settings.network"), Nav: "reglages", Donnees: v, Message: message})
 }
 
-// listerPairs rend les boîtiers non révoqués qui ont une adresse de
-// tunnel, avec le dernier handshake de leur pair.
+// listerPairs returns the non-revoked boxes that have a tunnel address,
+// with their peer's last handshake.
 func listerPairs(ctx context.Context, d *app.Deps, t *Tunnel) ([]pairVu, error) {
 	etats := t.EtatPairs()
 	lignes, err := d.DB.QueryContext(ctx, `
@@ -166,8 +166,8 @@ func listerPairs(ctx context.Context, d *app.Deps, t *Tunnel) ([]pairVu, error) 
 	return r, lignes.Err()
 }
 
-// changerReseau sert POST /settings/network. Un réseau qui chevauche un
-// réseau connu n'est écrit qu'avec force=1 (« Changer quand même »).
+// changerReseau serves POST /settings/network. A network that overlaps a
+// known network is only written with force=1 ("Changer quand même").
 func changerReseau(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	ctx := r.Context()
 	saisi := strings.TrimSpace(r.PostFormValue("network"))
@@ -228,8 +228,8 @@ func changerReseau(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	http.Redirect(w, r, "/settings/network", http.StatusSeeOther)
 }
 
-// SourceLisible traduit la source d'un conflit (« hote », « conteneur »,
-// « boitier:<nom> »).
+// SourceLisible translates a conflict's source ("hote", "conteneur",
+// "boitier:<nom>").
 func SourceLisible(ctx context.Context, s string) string {
 	switch {
 	case s == "hote":
@@ -242,7 +242,7 @@ func SourceLisible(ctx context.Context, s string) string {
 	return s
 }
 
-// Avancement rend « faits/total ».
+// Avancement returns "faits/total".
 func (e EtatRenumerotation) Avancement() string {
 	return strconv.Itoa(e.Faits) + "/" + strconv.Itoa(e.Total)
 }

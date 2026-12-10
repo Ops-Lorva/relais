@@ -9,7 +9,7 @@ import (
 	"github.com/Ops-Lorva/relais/internal/auth"
 )
 
-// Presence est l'état d'un fichier sur un boîtier.
+// Presence is the state of a file on a box.
 type Presence struct {
 	BoitierID int64
 	Boitier   string
@@ -18,8 +18,8 @@ type Presence struct {
 	Erreur    string
 }
 
-// Etat rend, pour chaque boîtier visible de u où le fichier a été préparé,
-// l'état de sa dernière préparation, par nom de boîtier.
+// Etat returns, for each box visible to u where the file was prepared,
+// the state of its last preparation, by box name.
 func Etat(ctx context.Context, d *app.Deps, fichierID int64, u *app.Utilisateur) ([]Presence, error) {
 	filtre, args := auth.FiltreBoitiers(u, "b")
 	rows, err := d.DB.QueryContext(ctx, `SELECT b.id, b.nom, t.jusqua, t.pret_le, t.erreur FROM transferts t

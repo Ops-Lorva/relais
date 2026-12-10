@@ -37,9 +37,9 @@ const (
 	jeton02 = "jeton-du-boitier-deux"
 )
 
-// banc prépare un hub : Bruno (admin), Léa (technicienne du site 1) ;
-// Relais-04 sur Clinique Nord (1), Relais-02 sur Cabinet Est (2), tous
-// deux en ligne ; le routeur des agents sert /agent/v1/files/{id}.
+// banc prepares a hub: Bruno (admin), Léa (technician of site 1);
+// Relais-04 on Clinique Nord (1), Relais-02 on Cabinet Est (2), both
+// online; the agents' router serves /agent/v1/files/{id}.
 func banc(t *testing.T) (*app.Deps, *apptest.FauxAgents, http.Handler) {
 	t.Helper()
 	d := apptest.Deps(t)
@@ -67,7 +67,7 @@ func banc(t *testing.T) (*app.Deps, *apptest.FauxAgents, http.Handler) {
 	return d, fa, mux
 }
 
-// fichier ajoute un fichier à la bibliothèque et rend son identifiant.
+// fichier adds a file to the library and returns its identifier.
 func fichier(t *testing.T, d *app.Deps, nom string, contenu io.Reader) int64 {
 	t.Helper()
 	dossier, err := bibliotheque.CreerDossier(context.Background(), d, nil, "Cisco-"+nom)
@@ -110,8 +110,8 @@ func preparer(t *testing.T, d *app.Deps, u *app.Utilisateur, boitier, fichier in
 	return id
 }
 
-// TestTelechargementSansPreparation : un boîtier authentifié ne télécharge
-// rien sans préparation ; un jeton inconnu est refusé.
+// TestTelechargementSansPreparation: an authenticated box downloads
+// nothing without a preparation; an unknown token is refused.
 func TestTelechargementSansPreparation(t *testing.T) {
 	d, _, h := banc(t)
 	id := fichier(t, d, "c9200.bin", bytes.NewReader(aleatoire(t, 4096)))
@@ -135,8 +135,8 @@ func TestTelechargementSansPreparation(t *testing.T) {
 	}
 }
 
-// TestTelechargementAutreBoitier : la préparation d'un boîtier ne vaut pas
-// pour un autre.
+// TestTelechargementAutreBoitier: one box's preparation does not count
+// for another.
 func TestTelechargementAutreBoitier(t *testing.T) {
 	d, _, h := banc(t)
 	contenu := aleatoire(t, 10000)
@@ -158,8 +158,8 @@ func TestTelechargementAutreBoitier(t *testing.T) {
 	}
 }
 
-// TestTelechargementExpire : une préparation expirée ou annulée ne sert
-// plus rien.
+// TestTelechargementExpire: an expired or cancelled preparation no longer
+// serves anything.
 func TestTelechargementExpire(t *testing.T) {
 	d, _, h := banc(t)
 	id := fichier(t, d, "c9200.bin", bytes.NewReader(aleatoire(t, 100)))
@@ -178,7 +178,7 @@ func TestTelechargementExpire(t *testing.T) {
 	}
 }
 
-// TestTelechargementReprise : Range: bytes=1000- rend 206 et la suite.
+// TestTelechargementReprise: Range: bytes=1000- returns 206 and the rest.
 func TestTelechargementReprise(t *testing.T) {
 	d, _, h := banc(t)
 	contenu := aleatoire(t, 200<<10)
@@ -202,7 +202,7 @@ func TestTelechargementReprise(t *testing.T) {
 	}
 }
 
-// compteur est un ResponseWriter qui ne garde rien du corps.
+// compteur is a ResponseWriter that keeps nothing of the body.
 type compteur struct {
 	h http.Header
 	n int64
@@ -227,8 +227,8 @@ func (r *repetition) Read(p []byte) (int, error) {
 	return n, nil
 }
 
-// TestFluxNonCharge : un fichier de 64 Mio est servi sans être chargé en
-// mémoire.
+// TestFluxNonCharge: a 64 MiB file is served without being loaded into
+// memory.
 func TestFluxNonCharge(t *testing.T) {
 	d, _, h := banc(t)
 	const taille = 64 << 20
@@ -253,8 +253,8 @@ func TestFluxNonCharge(t *testing.T) {
 	}
 }
 
-// TestPreparerTechnicienAutreSite : un technicien ne prépare rien sur un
-// boîtier qu'il ne voit pas.
+// TestPreparerTechnicienAutreSite: a technician prepares nothing on a box
+// they do not see.
 func TestPreparerTechnicienAutreSite(t *testing.T) {
 	d, fa, _ := banc(t)
 	id := fichier(t, d, "c9200.bin", bytes.NewReader(aleatoire(t, 100)))
@@ -284,8 +284,7 @@ func TestPreparerTechnicienAutreSite(t *testing.T) {
 	}
 }
 
-// TestPreparerHorsLigne : rien n'est envoyé ni enregistré pour un boîtier
-// hors ligne.
+// TestPreparerHorsLigne: nothing is sent or recorded for an offline box.
 func TestPreparerHorsLigne(t *testing.T) {
 	d, fa, _ := banc(t)
 	id := fichier(t, d, "c9200.bin", bytes.NewReader(aleatoire(t, 100)))
@@ -300,8 +299,8 @@ func TestPreparerHorsLigne(t *testing.T) {
 	}
 }
 
-// TestDejaPresentProlonge : un fichier déjà prêt sur le boîtier n'ouvre
-// pas de nouveau transfert : la fenêtre est prolongée.
+// TestDejaPresentProlonge: a file already ready on the box does not open
+// a new transfer: the window is extended.
 func TestDejaPresentProlonge(t *testing.T) {
 	d, fa, _ := banc(t)
 	id := fichier(t, d, "c9200.bin", bytes.NewReader(aleatoire(t, 100)))
@@ -333,8 +332,8 @@ func TestDejaPresentProlonge(t *testing.T) {
 	}
 }
 
-// TestPretEtErreur : fichier.pret et fichier.erreur mettent à jour l'état
-// vu par Etat ; un boîtier invisible n'y figure pas.
+// TestPretEtErreur: fichier.pret and fichier.erreur update the state seen
+// by Etat; an invisible box does not appear in it.
 func TestPretEtErreur(t *testing.T) {
 	d, fa, _ := banc(t)
 	id := fichier(t, d, "c9200.bin", bytes.NewReader(aleatoire(t, 100)))
@@ -368,7 +367,7 @@ func TestPretEtErreur(t *testing.T) {
 	if m := etats(lea); len(m) != 1 || m[4].Etat != "pret" {
 		t.Errorf("vu par Léa : %+v", m)
 	}
-	// Un message pour un fichier sans préparation est ignoré.
+	// A message for a file without a preparation is ignored.
 	autre, _ := agentproto.Nouveau(agentproto.TFichierPret, agentproto.FichierPret{ID: 999})
 	fa.Recevoir(4, autre)
 	var n int
@@ -378,9 +377,9 @@ func TestPretEtErreur(t *testing.T) {
 	}
 }
 
-// TestSourceTunnelUsurpee : par le tunnel, un jeton valide venu d'une
-// autre adresse que celle du boîtier est refusé et journalisé ; depuis son
-// adresse de tunnel, ou par l'URL publique, il est servi.
+// TestSourceTunnelUsurpee: through the tunnel, a valid token coming from
+// an address other than the box's is refused and logged; from its tunnel
+// address, or through the public URL, it is served.
 func TestSourceTunnelUsurpee(t *testing.T) {
 	d, _, h := banc(t)
 	if _, err := d.DB.Exec(`UPDATE boitiers SET ip_tunnel = '10.77.0.4' WHERE id = 4`); err != nil {
@@ -415,12 +414,11 @@ func TestSourceTunnelUsurpee(t *testing.T) {
 	}
 }
 
-// TestPreparerSensible : un fichier d'un dossier sensible ne part vers un
-// boîtier que sous élévation, si l'utilisateur peut agir sur le site du
-// fichier et que le boîtier est de ce site ; chaque envoi est journalisé
-// comme un envoi sensible. Sinon rien n'est préparé ni envoyé. Une
-// configuration sans site (Résultats › Configurations) ne part que par un
-// admin, vers un boîtier sans site.
+// TestPreparerSensible: a file of a sensitive folder only goes to a box
+// under elevation, if the user can act on the file's site and the box is
+// of that site; each sending is logged as a sensitive sending. Otherwise
+// nothing is prepared or sent. A configuration without a site (Résultats ›
+// Configurations) only goes by an admin, to a box without a site.
 func TestPreparerSensible(t *testing.T) {
 	d, fa, _ := banc(t)
 	ctx := context.Background()
@@ -457,7 +455,7 @@ func TestPreparerSensible(t *testing.T) {
 		{"admin sans élévation", ctx, bruno, 4, cfg, transferts.ErrElevation},
 		{"boîtier d'un autre site", eleve, bruno, 2, cfg, transferts.ErrSensible},
 		{"boîtier sans site", eleve, bruno, 7, cfg, transferts.ErrSensible},
-		{"sans site, par un technicien", eleve, lea, 7, cfgSansSite, transferts.ErrIntrouvable}, // boîtier sans site : admin seulement (I2)
+		{"sans site, par un technicien", eleve, lea, 7, cfgSansSite, transferts.ErrIntrouvable}, // box without a site: admin only (I2)
 		{"sans site, vers un boîtier de site", eleve, bruno, 4, cfgSansSite, transferts.ErrSensible},
 	}
 	for _, c := range refus {
@@ -492,9 +490,9 @@ func TestPreparerSensible(t *testing.T) {
 	}
 }
 
-// TestPreparerFichierDeSite : un fichier ordinaire rangé dans l'arbre d'un
-// site ne part que vers un boîtier de ce site, même pour un admin ; un
-// fichier de la bibliothèque part vers tout boîtier visible.
+// TestPreparerFichierDeSite: an ordinary file filed in a site's tree only
+// goes to a box of this site, even for an admin; a library file goes to
+// any visible box.
 func TestPreparerFichierDeSite(t *testing.T) {
 	d, fa, _ := banc(t)
 	ctx := context.Background()
@@ -517,12 +515,12 @@ func TestPreparerFichierDeSite(t *testing.T) {
 	preparer(t, d, bruno, 2, commun)
 }
 
-// TestPreparerSensibleBureau : une configuration rangée hors de tout site
-// (Résultats › Configurations, d'avant le site par défaut) part, par un
-// admin élevé, vers un boîtier du site par défaut, successeur des boîtiers
-// sans site ; jamais par un technicien, ni vers un boîtier client. Une
-// configuration du site par défaut part vers ses boîtiers par tout
-// technicien élevé.
+// TestPreparerSensibleBureau: a configuration filed outside any site
+// (Résultats › Configurations, from before the default site) goes, by an
+// elevated admin, to a box of the default site, successor of the boxes
+// without a site; never by a technician, nor to a customer box. A
+// configuration of the default site goes to its boxes by any elevated
+// technician.
 func TestPreparerSensibleBureau(t *testing.T) {
 	d, fa, _ := banc(t)
 	ctx := context.Background()

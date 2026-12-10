@@ -17,15 +17,15 @@ import (
 	"github.com/Ops-Lorva/relais/internal/pin"
 )
 
-// empreinteScellee est le contenu, scellé par d.Cles, de
-// utilisateurs.pin_empreinte : les paramètres du calcul (sel compris) et
-// l'empreinte. Le PIN lui-même n'est jamais gardé.
+// empreinteScellee is the content, sealed by d.Cles, of
+// utilisateurs.pin_empreinte: the computation's parameters (salt
+// included) and the hash. The PIN itself is never kept.
 type empreinteScellee struct {
 	KDF       pin.Parametres `json:"kdf"`
 	Empreinte []byte         `json:"empreinte"`
 }
 
-// Longueurs admises d'un identifiant court.
+// Allowed lengths of a short credential.
 const (
 	identifiantMin = 2
 	identifiantMax = 32
@@ -33,8 +33,8 @@ const (
 
 var formatIdentifiant = regexp.MustCompile(`^[a-z0-9._-]{2,32}$`)
 
-// TirerPIN tire un nouveau PIN pour u, l'enregistre et le rend : c'est la
-// seule fois où il est lisible.
+// TirerPIN draws a new PIN for u, records it and returns it: it is the
+// only time it is readable.
 func TirerPIN(ctx context.Context, d *app.Deps, u *app.Utilisateur) (string, error) {
 	p, err := pin.Generer()
 	if err != nil {
@@ -46,8 +46,8 @@ func TirerPIN(ctx context.Context, d *app.Deps, u *app.Utilisateur) (string, err
 	return p, nil
 }
 
-// ChoisirPIN enregistre le PIN choisi par u ; ErrPINFormat ou ErrPINTrivial
-// s'il est refusé. Deux utilisateurs peuvent avoir le même PIN.
+// ChoisirPIN records the PIN chosen by u; ErrPINFormat or ErrPINTrivial
+// if it is refused. Two users can have the same PIN.
 func ChoisirPIN(ctx context.Context, d *app.Deps, u *app.Utilisateur, p string) error {
 	if !pin.ValideNouveau(p) {
 		return ErrPINFormat
@@ -58,8 +58,8 @@ func ChoisirPIN(ctx context.Context, d *app.Deps, u *app.Utilisateur, p string) 
 	return enregistrerPIN(ctx, d, u, p, "journal.pin_chosen")
 }
 
-// enregistrerPIN condense p avec un sel neuf, scelle l'empreinte, attribue
-// l'identifiant s'il manque, journalise action et publie compte.securite.
+// enregistrerPIN hashes p with a fresh salt, seals the hash, assigns the
+// credential if missing, logs action and publishes compte.securite.
 func enregistrerPIN(ctx context.Context, d *app.Deps, u *app.Utilisateur, p, action string) error {
 	kdf, err := pin.Nouveaux()
 	if err != nil {
@@ -100,9 +100,9 @@ func enregistrerPIN(ctx context.Context, d *app.Deps, u *app.Utilisateur, p, act
 	return nil
 }
 
-// Identifiant rend l'identifiant court de l'utilisateur, attribué au
-// premier besoin : partie locale de l'e-mail, en minuscules, réduite à
-// [a-z0-9._-], suffixée d'un numéro si elle est déjà prise.
+// Identifiant returns the user's short credential, assigned at first
+// need: local part of the e-mail, in lowercase, reduced to [a-z0-9._-],
+// suffixed with a number if it is already taken.
 func Identifiant(ctx context.Context, d *app.Deps, utilisateurID int64) (string, error) {
 	var actuel sql.NullString
 	var email string
@@ -123,9 +123,9 @@ func Identifiant(ctx context.Context, d *app.Deps, utilisateurID int64) (string,
 			suffixe := strconv.Itoa(n)
 			candidat = base[:min(len(base), identifiantMax-len(suffixe))] + suffixe
 		}
-		// La condition sur identifiant IS NULL évite d'écraser une
-		// attribution concurrente ; l'index unique tranche entre deux
-		// utilisateurs qui visent le même identifiant.
+		// The condition on identifiant IS NULL avoids overwriting a concurrent
+		// assignment; the unique index decides between two users who aim for the
+		// same credential.
 		res, err := d.DB.ExecContext(ctx, `UPDATE utilisateurs SET identifiant = ? WHERE id = ? AND identifiant IS NULL`,
 			candidat, utilisateurID)
 		if estDoublon(err) {
@@ -141,7 +141,7 @@ func Identifiant(ctx context.Context, d *app.Deps, utilisateurID int64) (string,
 	}
 }
 
-// identifiantDe propose un identifiant à partir d'un e-mail.
+// identifiantDe proposes a credential from an e-mail.
 func identifiantDe(email string) string {
 	local, _, _ := strings.Cut(strings.ToLower(email), "@")
 	var b strings.Builder
@@ -160,9 +160,9 @@ func identifiantDe(email string) string {
 	return s
 }
 
-// ChangerIdentifiant remplace l'identifiant court de u ; ErrIdentifiantPris
-// ou ErrIdentifiantFormat s'il est refusé. L'identifiant n'est pas un
-// secret : dire qu'il est pris ne révèle rien.
+// ChangerIdentifiant replaces u's short credential; ErrIdentifiantPris or
+// ErrIdentifiantFormat if it is refused. The credential is not a secret:
+// saying it is taken reveals nothing.
 func ChangerIdentifiant(ctx context.Context, d *app.Deps, u *app.Utilisateur, id string) error {
 	id = strings.ToLower(strings.TrimSpace(id))
 	if !formatIdentifiant.MatchString(id) {
@@ -181,7 +181,7 @@ func ChangerIdentifiant(ctx context.Context, d *app.Deps, u *app.Utilisateur, id
 	return nil
 }
 
-// estDoublon dit si err vient d'un index unique.
+// estDoublon says whether err comes from a unique index.
 func estDoublon(err error) bool {
 	return err != nil && strings.Contains(err.Error(), "UNIQUE constraint failed")
 }
