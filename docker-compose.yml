@@ -6,21 +6,21 @@ services:
     env_file: .env
     volumes:
       - relais_data:/data
-      # Archives de sauvegarde (RELAIS_BACKUP_DIR). Pour les garder sur un disque de l'hôte :
-      # - /chemin/sur/l/hote:/backup   (dossier appartenant à l'uid 10001)
+      # Backup archives (RELAIS_BACKUP_DIR). To keep them on a disk of the host:
+      # - /path/on/the/host:/backup   (folder owned by uid 10001)
       - relais_backup:/backup
-    # Le port 8444 (agents) n'est jamais publié.
-    # Pas de cap_add ni de devices : le tunnel WireGuard tourne dans le processus du hub.
+    # Port 8444 (agents) is never published.
+    # No cap_add, no devices: the WireGuard tunnel runs inside the hub process.
     ports:
-      # Tunnel des boîtiers (WireGuard). Doit correspondre au port de RELAIS_WG_ENDPOINT.
+      # Tunnel of the boxes (WireGuard). Must match the port of RELAIS_WG_ENDPOINT.
       - "51820:51820/udp"
-      # Rebond SSH (TCP, jamais derrière le proxy HTTP). Même numéro des deux côtés : le port
-      # d'écoute (RELAIS_SSH_LISTEN, ou Réglages → Réseau), par exemple "2522:2522".
+      # SSH jump host (TCP, never behind the HTTP proxy). Same number on both sides: the listening
+      # port (RELAIS_SSH_LISTEN, or Settings → Network), for example "2522:2522".
       - "2222:2222"
-      # Derrière un proxy TLS installé sur la machine : décommenter pour joindre l'interface web.
+      # Behind a TLS proxy installed on the machine: uncomment to reach the web interface.
       # - "127.0.0.1:8470:8470"
-    # Ou, à la place de tout le bloc « ports: », le réseau de l'hôte : un port changé dans
-    # les réglages est joignable aussitôt, sans toucher à ce fichier.
+    # Or, instead of the whole "ports:" block, the host network: a port changed in
+    # the settings is reachable at once, without touching this file.
     # network_mode: host
 
 volumes:
