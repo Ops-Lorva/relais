@@ -15,14 +15,47 @@ var (
 	// shadowLine: user:hash:… of /etc/shadow (or passwd), at least 6 colons.
 	shadowLine  = regexp.MustCompile(`^([a-z_][a-z0-9_.-]*\$?:)([^:]*)((?::[^:]*){5,})$`)
 	smallNumber = regexp.MustCompile(`^\d{1,3}$`)
+	// snmpHost: IOS and NX-OS snmp-server host, whose community (or v3
+	// user) follows the address and its options.
+	snmpHost = regexp.MustCompile(`(?i)^(\s*snmp-server\s+host\s+\S+\s+(?:vrf\s+\S+\s+)?(?:(?:traps|informs)\s+)?(?:version\s+(?:1|2c|3(?:\s+(?:auth|noauth|priv))?)\s+)?)(\S+)`)
+	// authText: authentication text X (HSRP, VRRP, GLBP, their show output).
+	authText = regexp.MustCompile(`(?i)(\bauthentication\s+text,?\s+(?:string\s+)?)(\S+)`)
+	// fhrpAuth: standby 1 authentication X (text by default).
+	fhrpAuth = regexp.MustCompile(`(?i)(\b(?:standby|glbp|vrrp)\s+(?:\d+\s+)?authentication\s+)(\S+)`)
+	// colonValue: the outputs that print a secret after a colon (VTP
+	// Password:, RADIUS Key :, Global Encryption Key :, Community:,
+	// groupname: of show snmp group), as a word of its own
+	// (!export-password: default is not one).
+	colonValue = regexp.MustCompile(`(?i)((?:^|\s)(?:password|key|community|groupname)\s*:\s*)(\S+)`)
 )
+
+// notSNMPHostValue: words after snmp-server host that are options, not a
+// community.
+var notSNMPHostValue = map[string]bool{"use-vrf": true, "filter-vrf": true, "source-interface": true, "vrf": true,
+	"traps": true, "informs": true, "version": true, "community": true, "udp-port": true}
+
+// maskGroup2 replaces the second group of each match of re by Mask,
+// except a value keep accepts.
+func maskGroup2(re *regexp.Regexp, line string, keep func(v string) bool) string {
+	return re.ReplaceAllStringFunc(line, func(m string) string {
+		g := re.FindStringSubmatch(m)
+		if keep != nil && keep(strings.ToLower(g[2])) || g[2] == Mask || strings.Trim(g[2], `"`) == Mask {
+			return m
+		}
+		v := Mask
+		if len(g[2]) >= 2 && g[2][0] == '"' && g[2][len(g[2])-1] == '"' {
+			v = `"` + Mask + `"`
+		}
+		return g[1] + v
+	})
+}
 
 // secretKeywords are followed, after modifiers, by a secret.
 var secretKeywords = map[string]bool{
 	"password": true, "secret": true, "passphrase": true, "pre-shared-key": true, "key-string": true,
 	"authentication-key": true, "message-digest-key": true, "wpa-psk": true, "psk": true, "key": true,
 	"community": true, "cipher": true, "auth": true, "priv": true, "auth-pass": true, "priv-pass": true,
-	"password-encrypt": true, "authentication-mode": true, "privacy-mode": true,
+	"password-encrypt": true, "authentication-mode": true, "privacy-mode": true, "server-key": true, "set-key": true,
 }
 
 // modifiers may stand between a keyword and its secret: encryption
@@ -53,6 +86,10 @@ var keyValueSuffixes = []string{"password", "passwd", "passphrase", "secret", "p
 func patterns(line string) string {
 	line = cryptHash.ReplaceAllString(line, Mask)
 	line = showCommunity.ReplaceAllString(line, "${1}"+Mask)
+	line = maskGroup2(snmpHost, line, func(v string) bool { return notSNMPHostValue[v] })
+	line = maskGroup2(authText, line, nil)
+	line = maskGroup2(fhrpAuth, line, func(v string) bool { return v == "text" || v == "md5" || v == "key-chain" })
+	line = maskGroup2(colonValue, line, nil)
 	if m := shadowLine.FindStringSubmatch(line); m != nil && len(m[2]) > 2 {
 		line = m[1] + Mask + m[3]
 	}

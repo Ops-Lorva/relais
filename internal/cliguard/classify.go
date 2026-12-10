@@ -629,12 +629,37 @@ func checkShow(_ Platform, args []string) Reason {
 		return ReasonFileRead
 	case abbrevAny(a0, "tech-support", "diagnostic-information"):
 		return ReasonSecretShow
-	case len(args) > 1 && abbrev(a0, "snmp", 1) && abbrevAny(args[1], "community", "user"):
+	case slices.ContainsFunc(secretShows, func(w string) bool { return secretWord(a0, w) }):
 		return ReasonSecretShow
-	case len(args) > 2 && abbrev(a0, "crypto", 2) && abbrev(args[1], "isakmp", 1) && abbrev(args[2], "key", 1):
+	case len(args) > 1 && abbrev(a0, "vtp", 2) && abbrev(args[1], "password", 1):
+		return ReasonSecretShow
+	case abbrev(a0, "crypto", 2) && slices.ContainsFunc(args[1:], func(w string) bool { return secretWord(w, "key") }):
 		return ReasonSecretShow
 	}
+	for i, a := range args {
+		if secretWord(a, "keychain") || secretWord(a, "keyring") || strings.HasPrefix(a, "pre-shared") {
+			return ReasonSecretShow
+		}
+		// OSPF: the interfaces and virtual links print their authentication.
+		if abbrev(a, "ospf", 2) && i <= 1 && slices.ContainsFunc(args[i+1:], func(w string) bool {
+			return abbrev(w, "interface", 2) || abbrevAny(w, "virtual-links", "sham-links")
+		}) {
+			return ReasonSecretShow
+		}
+	}
 	return ""
+}
+
+// secretShows: what follows show (display) to print secrets the
+// scrubbing may not know: SNMP communities and users, RADIUS and TACACS+
+// keys, wireless keys, key chains, HSRP, VRRP and GLBP authentication.
+var secretShows = []string{"snmp", "snmp-agent", "radius", "tacacs", "hwtacacs", "aaa", "wireless", "wlan", "key",
+	"keychain", "standby", "vrrp", "glbp"}
+
+// secretWord: w names v, abbreviated or as the start of a longer word
+// (snmp-server, radius-server, tacacs+, snmpv3).
+func secretWord(w, v string) bool {
+	return abbrev(w, v, 1) || strings.HasPrefix(w, v)
 }
 
 func validHost(w string) bool {
