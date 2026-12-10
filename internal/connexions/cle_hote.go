@@ -13,28 +13,29 @@ import (
 	"github.com/Ops-Lorva/relais/internal/droits"
 )
 
-// ErrCleAutre : la clé vue n'a plus l'empreinte que l'admin a lue (elle a
-// encore changé depuis l'affichage) ; rien n'est accepté.
+// ErrCleAutre: the key seen no longer has the fingerprint the admin read
+// (it has changed again since it was displayed); nothing is accepted.
 var ErrCleAutre = errors.New("connexions: clé d'hôte différente de celle affichée")
 
-// AdresseSSH est une adresse SSH déclarée d'un boîtier, pour le terminal
-// SSH du hub. Les clés sont au format authorized_keys, sans fin de ligne.
+// AdresseSSH is a declared SSH address of a box, for the hub's SSH
+// terminal. The keys are in authorized_keys format, without a line
+// ending.
 type AdresseSSH struct {
 	ID      int64
 	Adresse netip.Addr
 	Port    int
-	Nom     string // nom affiché
-	// CleHote : clé d'hôte retenue à la première connexion (confiance au
-	// premier usage) ; vide avant. CleVue : clé présentée depuis, autre que
-	// CleHote : la connexion reste refusée tant qu'un admin ne l'a pas
-	// acceptée (AccepterCleHote).
+	Nom     string // displayed name
+	// CleHote: host key retained at the first connection (trust on first
+	// use); empty before. CleVue: key presented since, other than CleHote:
+	// the connection stays refused until an admin has accepted it
+	// (AccepterCleHote).
 	CleHote, CleVue string
 }
 
-// AdresseDeclaree rend l'adresse SSH déclarée valeur (« ssh:<adresse> »)
-// du boîtier non révoqué ; ErrInconnue si elle n'est pas déclarée, a été
-// retirée, ou si valeur n'est pas une adresse SSH. Aucun contrôle de
-// droits : à l'appelant.
+// AdresseDeclaree returns the declared SSH address valeur
+// ("ssh:<adresse>") of the non-revoked box; ErrInconnue if it is not
+// declared, has been removed, or if valeur is not an SSH address. No
+// rights check: up to the caller.
 func AdresseDeclaree(ctx context.Context, d *app.Deps, boitierID int64, valeur string) (AdresseSSH, error) {
 	c, ok := lireValeur(valeur)
 	if !ok || c.typ != "ssh" || "ssh:"+c.adresse != valeur {
@@ -59,9 +60,9 @@ func AdresseDeclaree(ctx context.Context, d *app.Deps, boitierID int64, valeur s
 	return a, nil
 }
 
-// RetenirCleHote retient cle comme clé d'hôte de l'adresse id si aucune
-// ne l'est encore, et rend la clé retenue : cle, ou celle retenue avant
-// (première connexion concurrente, ou déjà connue). L'appelant compare.
+// RetenirCleHote retains cle as the host key of address id if none is
+// yet, and returns the retained key: cle, or the one retained before
+// (concurrent first connection, or already known). The caller compares.
 func RetenirCleHote(ctx context.Context, d *app.Deps, id int64, cle string) (string, error) {
 	if _, err := d.DB.ExecContext(ctx, `UPDATE connexions_declarees SET cle_hote = ? WHERE id = ? AND cle_hote IS NULL`, cle, id); err != nil {
 		return "", err
@@ -71,19 +72,19 @@ func RetenirCleHote(ctx context.Context, d *app.Deps, id int64, cle string) (str
 	return retenue, err
 }
 
-// NoterCleVue note cle, présentée par l'adresse id et différente de la clé
-// retenue, qui reste : la connexion est refusée jusqu'à ce qu'un admin
-// l'accepte.
+// NoterCleVue records cle, presented by address id and different from the
+// retained key, which stays: the connection is refused until an admin
+// accepts it.
 func NoterCleVue(ctx context.Context, d *app.Deps, id int64, cle string) error {
 	_, err := d.DB.ExecContext(ctx, `UPDATE connexions_declarees SET cle_hote_vue = ?, cle_hote_vue_le = ? WHERE id = ?`, cle, time.Now().Unix(), id)
 	return err
 }
 
-// AccepterCleHote fait de la clé vue de l'adresse valeur sa clé retenue,
-// si son empreinte est celle que l'admin a lue (ErrCleAutre sinon ;
-// ErrInconnue sans clé vue). Admin seulement (ErrInterdit), sur un boîtier
-// qu'il voit ; l'élévation est exigée par la route. Journalisé avec
-// l'ancienne et la nouvelle empreinte.
+// AccepterCleHote makes the seen key of address valeur its retained key,
+// if its fingerprint is the one the admin read (ErrCleAutre otherwise;
+// ErrInconnue without a seen key). Admin only (ErrInterdit), on a box
+// they see; elevation is required by the route. Logged with the old and
+// the new fingerprint.
 func AccepterCleHote(ctx context.Context, d *app.Deps, u *app.Utilisateur, boitierID int64, valeur, empreinte string) error {
 	if err := boitierPour(ctx, d, u, boitierID); err != nil {
 		return err
@@ -116,8 +117,8 @@ func AccepterCleHote(ctx context.Context, d *app.Deps, u *app.Utilisateur, boiti
 	return nil
 }
 
-// Empreinte rend l'empreinte SHA256 d'une clé au format authorized_keys
-// (« SHA256:… »), ou "" si elle est illisible.
+// Empreinte returns the SHA256 fingerprint of a key in authorized_keys
+// format ("SHA256:…"), or "" if it is unreadable.
 func Empreinte(cle string) string {
 	p, _, _, _, err := ssh.ParseAuthorizedKey([]byte(cle))
 	if err != nil {

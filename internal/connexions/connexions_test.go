@@ -33,15 +33,14 @@ type banc struct {
 	mux *http.ServeMux
 }
 
-// nouveauBanc : boîtier 1 au site 1 (console1 qui répond, console2 muette,
-// console3 sans adaptateur ; 192.0.2.10 déclarée, 192.0.2.20 retirée),
-// boîtier 2 au site 2 ; Bruno admin, Léa technicienne du site 1, Marc du
-// site 2.
+// nouveauBanc: box 1 at site 1 (console1 that answers, console2 silent,
+// console3 without an adapter; 192.0.2.10 declared, 192.0.2.20 removed),
+// box 2 at site 2; Bruno admin, Léa technician of site 1, Marc of site 2.
 func nouveauBanc(t *testing.T) *banc {
 	t.Helper()
 	d := apptest.Deps(t)
-	// Le groupe Technicien de ces tests ne déclare pas d'adresse (voir
-	// TestAjouterSSHAvecLeDroit pour le droit ssh.libre).
+	// The Technician group of these tests does not declare addresses (see
+	// TestAjouterSSHAvecLeDroit for the ssh.libre right).
 	if _, err := d.DB.Exec(`UPDATE groupe_droits SET retire_le = 1 WHERE groupe_id = 2 AND droit = 'ssh.libre'`); err != nil {
 		t.Fatal(err)
 	}
@@ -75,9 +74,9 @@ func (b *banc) texte(q string, args ...any) string {
 	return s
 }
 
-// poster poste le formulaire par une vraie session de l'utilisateur id,
-// derrière auth.Middleware ; eleve : session ouverte par passkey
-// (élévation acquise), sinon par TOTP sans jeton d'élévation.
+// poster posts the form through a real session of user id, behind
+// auth.Middleware; eleve: session opened by passkey (elevation acquired),
+// otherwise by TOTP without an elevation token.
 func (b *banc) poster(id int64, eleve bool, chemin string, form url.Values) *httptest.ResponseRecorder {
 	b.t.Helper()
 	facteur := "totp"
@@ -100,8 +99,8 @@ func (b *banc) poster(id int64, eleve bool, chemin string, form url.Values) *htt
 
 func fr() context.Context { return i18n.AvecLangue(context.Background(), "fr") }
 
-// TestListeNomAffiche : nom choisi, sinon nom lu, sinon « Console N » (ou
-// l'adresse) ; état de la console ; adresses retirées absentes.
+// TestListeNomAffiche: chosen name, otherwise read name, otherwise
+// "Console N" (or the address); console state; removed addresses absent.
 func TestListeNomAffiche(t *testing.T) {
 	b := nouveauBanc(t)
 	b.d.DB.Exec(`UPDATE ports_console SET nom_lu = 'sw-coeur-01', nom_lu_le = 5, nom_choisi = 'Cœur de réseau' WHERE boitier_id = 1 AND port_id = 'console1'`)
@@ -125,8 +124,9 @@ func TestListeNomAffiche(t *testing.T) {
 	}
 }
 
-// TestRenommerNEcrasePasLu : un nom choisi se pose à côté du nom lu, sans
-// l'effacer ; revenir au nom lu efface le nom choisi seulement. Journalisé.
+// TestRenommerNEcrasePasLu: a chosen name is set next to the read name,
+// without erasing it; reverting to the read name clears the chosen name
+// only. Logged.
 func TestRenommerNEcrasePasLu(t *testing.T) {
 	b := nouveauBanc(t)
 	ctx := fr()
@@ -172,9 +172,9 @@ func TestRenommerNEcrasePasLu(t *testing.T) {
 	}
 }
 
-// TestNomLuNEcrasePasChoisi : un nom lu (agent, flux de la console) ne
-// touche jamais au nom choisi ; un nom lu qui n'est pas un nom d'hôte
-// propre n'est pas écrit.
+// TestNomLuNEcrasePasChoisi: a read name (agent, console stream) never
+// touches the chosen name; a read name that is not a clean host name is
+// not written.
 func TestNomLuNEcrasePasChoisi(t *testing.T) {
 	b := nouveauBanc(t)
 	ctx := fr()
@@ -203,9 +203,9 @@ func TestNomLuNEcrasePasChoisi(t *testing.T) {
 	}
 }
 
-// TestNomLuNeDeclarePas : noter un nom lu sur une adresse non déclarée
-// (ou retirée) n'ajoute rien : seule une adresse ajoutée à la main est
-// déclarée.
+// TestNomLuNeDeclarePas: recording a read name on an undeclared (or
+// removed) address adds nothing: only an address added by hand is
+// declared.
 func TestNomLuNeDeclarePas(t *testing.T) {
 	b := nouveauBanc(t)
 	ctx := fr()
@@ -233,10 +233,10 @@ func TestNomLuNeDeclarePas(t *testing.T) {
 	}
 }
 
-// TestAjouterSSHEleve : déclarer une adresse SSH est réservé à l'admin,
-// sous session élevée (le coffre peut y envoyer un secret, M1 de l'audit
-// v1) ; adresse IPv4 privée seulement, port 1 à 65535, une fois ;
-// journalisé. Un technicien du site est refusé, même élevé.
+// TestAjouterSSHEleve: declaring an SSH address is reserved for the
+// admin, under an elevated session (the vault can send a secret there, M1
+// of the v1 audit); private IPv4 address only, port 1 to 65535, once;
+// logged. A technician of the site is refused, even elevated.
 func TestAjouterSSHEleve(t *testing.T) {
 	b := nouveauBanc(t)
 	form := url.Values{"adresse": {" 10.20.30.40 "}, "port": {"2222"}}
@@ -293,15 +293,15 @@ func TestAjouterSSHEleve(t *testing.T) {
 	}
 }
 
-// TestRetirerGardeLaLigne : retirer une adresse pose retiree_le, sous
-// élévation ; la ligne reste, l'adresse n'est plus listée ni déclarée et
-// peut être redéclarée. Une console ne se retire pas.
+// TestRetirerGardeLaLigne: removing an address sets retiree_le, under
+// elevation; the row stays, the address is no longer listed nor declared
+// and can be declared again. A console is not removed.
 func TestRetirerGardeLaLigne(t *testing.T) {
 	b := nouveauBanc(t)
 	if w := b.poster(bruno.ID, false, "/devices/1/connections/ssh:192.0.2.10/retire", url.Values{}); w.Code != http.StatusForbidden {
 		t.Fatalf("sans élévation : %d", w.Code)
 	}
-	// Retirer est réservé à l'admin (M1).
+	// Removing is reserved for the admin (M1).
 	if w := b.poster(lea.ID, true, "/devices/1/connections/ssh:192.0.2.10/retire", url.Values{}); w.Code != http.StatusForbidden {
 		t.Fatalf("technicienne élevée : %d", w.Code)
 	}
@@ -339,8 +339,9 @@ func TestRetirerGardeLaLigne(t *testing.T) {
 	}
 }
 
-// TestAutreSiteRefuse : un technicien d'un autre site ne voit ni ne
-// touche les connexions du boîtier (404) ; le technicien du site renomme.
+// TestAutreSiteRefuse: a technician of another site neither sees nor
+// touches the box's connections (404); the technician of the site
+// renames.
 func TestAutreSiteRefuse(t *testing.T) {
 	b := nouveauBanc(t)
 	ctx := fr()
@@ -365,7 +366,7 @@ func TestAutreSiteRefuse(t *testing.T) {
 	if n := b.texte(`SELECT COUNT(*) FROM journal`); n != "0" {
 		t.Fatalf("journal : %s", n)
 	}
-	// Un boîtier sans site : admin seulement, invisible des autres (I2).
+	// A box without a site: admin only, invisible to the others (I2).
 	b.d.DB.Exec(`UPDATE boitiers SET site_id = NULL WHERE id = 1`)
 	if err := Renommer(ctx, b.d, lea, 1, "console:console1", "x"); !errors.Is(err, ErrInconnue) {
 		t.Fatalf("sans site, technicienne : %v", err)
@@ -376,7 +377,7 @@ func TestAutreSiteRefuse(t *testing.T) {
 	if err := Renommer(ctx, b.d, bruno, 1, "console:console1", "x"); err != nil {
 		t.Fatalf("admin : %v", err)
 	}
-	// Révoqué : plus rien.
+	// Revoked: nothing any more.
 	b.d.DB.Exec(`UPDATE boitiers SET revoque_le = 1 WHERE id = 1`)
 	if err := Renommer(ctx, b.d, bruno, 1, "console:console1", "y"); !errors.Is(err, ErrInconnue) {
 		t.Fatalf("révoqué : %v", err)
@@ -386,8 +387,8 @@ func TestAutreSiteRefuse(t *testing.T) {
 	}
 }
 
-// TestRenommerPage : renommer et revenir au nom lu par les routes, sans
-// élévation, pour le technicien du site.
+// TestRenommerPage: rename and revert to the read name through the
+// routes, without elevation, for the technician of the site.
 func TestRenommerPage(t *testing.T) {
 	b := nouveauBanc(t)
 	if w := b.poster(lea.ID, false, "/devices/1/connections/console:console2/name", url.Values{"nom": {"Étage 2"}}); w.Code != http.StatusSeeOther {
@@ -410,9 +411,9 @@ func TestRenommerPage(t *testing.T) {
 	}
 }
 
-// TestRenommerDepuisLeTerminal : renommé depuis l'onglet Terminal
-// (retour=terminal), on revient sur la même connexion ; toute autre valeur
-// de retour mène à la fiche.
+// TestRenommerDepuisLeTerminal: renamed from the Terminal tab
+// (retour=terminal), we come back to the same connection; any other
+// retour value leads to the sheet.
 func TestRenommerDepuisLeTerminal(t *testing.T) {
 	b := nouveauBanc(t)
 	w := b.poster(lea.ID, false, "/devices/1/connections/console:console2/name", url.Values{"nom": {"sw-2"}, "retour": {"terminal"}})
@@ -429,9 +430,9 @@ func TestRenommerDepuisLeTerminal(t *testing.T) {
 	}
 }
 
-// TestAdresseRefuseeReaffichee : une adresse SSH refusée réaffiche la fiche
-// du boîtier (AfficherFiche, posée par le paquet boitiers) avec la saisie
-// et l'erreur, au lieu d'une page d'erreur nue.
+// TestAdresseRefuseeReaffichee: a refused SSH address redisplays the box's
+// sheet (AfficherFiche, set by the boitiers package) with the input and
+// the error, instead of a bare error page.
 func TestAdresseRefuseeReaffichee(t *testing.T) {
 	b := nouveauBanc(t)
 	type appel struct {
@@ -452,7 +453,7 @@ func TestAdresseRefuseeReaffichee(t *testing.T) {
 			t.Errorf("%v : %d", f, w.Code)
 		}
 	}
-	// Un technicien reçoit le refus de droit, pas l'erreur de saisie (M1).
+	// A technician gets the rights refusal, not the input error (M1).
 	if w := b.poster(lea.ID, true, "/devices/1/connections/ssh", url.Values{"adresse": {"sw-acces-01"}}); w.Code != http.StatusForbidden {
 		t.Errorf("technicienne, saisie illisible : %d", w.Code)
 	}
@@ -467,17 +468,17 @@ func TestAdresseRefuseeReaffichee(t *testing.T) {
 	}
 }
 
-// sansSSHLibre : droits du technicien livré, moins la déclaration d'une
-// adresse SSH.
+// sansSSHLibre: rights of the shipped technician, minus declaring an SSH
+// address.
 func sansSSHLibre() map[string]bool {
 	m := droits.Technicien()
 	delete(m, droits.SSHLibre)
 	return m
 }
 
-// Le droit ssh.libre ouvre la déclaration d'une adresse SSH à un
-// technicien du site, sous élévation ; la retirer et accepter une clé
-// d'hôte changée demandent adresses.gerer.
+// The ssh.libre right opens the declaration of an SSH address to a
+// technician of the site, under elevation; removing it and accepting a
+// changed host key require adresses.gerer.
 func TestAjouterSSHAvecLeDroit(t *testing.T) {
 	b := nouveauBanc(t)
 	if _, err := b.d.DB.Exec(`INSERT INTO groupe_droits (groupe_id, droit, accorde_le) VALUES (2, 'ssh.libre', 2)`); err != nil {

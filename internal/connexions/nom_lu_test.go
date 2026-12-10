@@ -9,8 +9,8 @@ import (
 	"time"
 )
 
-// lecteurTest rend un lecteur dont l'horloge est *quand et dont les
-// écritures sont notées dans *notes (sans base).
+// lecteurTest returns a reader whose clock is *quand and whose writes are
+// recorded in *notes (without a database).
 func lecteurTest(quand *time.Time) (*Lecteur, func() []string) {
 	l := NouveauLecteur(nil, 1, "console:console1")
 	var mu sync.Mutex
@@ -30,10 +30,10 @@ func lecteurTest(quand *time.Time) (*Lecteur, func() []string) {
 	}
 }
 
-// TestLecteurInvite : le nom de la dernière ligne, si elle est une
-// invite, même coupée entre deux lectures ; rien derrière une demande
-// d'identifiant ni sur une ligne de sortie ; au plus une écriture par
-// minute, et seulement si le nom change ; 512 octets gardés.
+// TestLecteurInvite: the name of the last line, if it is a prompt, even
+// cut between two reads; nothing behind a credential request nor on an
+// output line; at most one write per minute, and only if the name
+// changes; 512 bytes kept.
 func TestLecteurInvite(t *testing.T) {
 	quand := time.Unix(1796000000, 0)
 	l, notes := lecteurTest(&quand)
@@ -57,7 +57,7 @@ func TestLecteurInvite(t *testing.T) {
 	if n := notes(); len(n) != 2 || n[1] != "1 console:console1 sw-acces-02" {
 		t.Fatalf("nouveau nom : %v", n)
 	}
-	// Moins d'une minute après : rien ; une minute après : le dernier nom.
+	// Less than a minute later: nothing; a minute later: the last name.
 	quand = quand.Add(30 * time.Second)
 	l.Lire([]byte("hostname sw-acces-03\r\nsw-acces-03(config)#"))
 	if n := notes(); len(n) != 2 {
@@ -68,7 +68,7 @@ func TestLecteurInvite(t *testing.T) {
 	if n := notes(); len(n) != 3 || n[2] != "1 console:console1 sw-acces-03" {
 		t.Fatalf("après la minute : %v", n)
 	}
-	// Sortie longue, invite hostile, texte après l'invite : rien.
+	// Long output, hostile prompt, text after the prompt: nothing.
 	quand = quand.Add(time.Hour)
 	l.Lire([]byte(strings.Repeat("Gi1/0/1  connected  1  a-full a-1000\r\n", 200)))
 	if len(l.fin) > TailleFinLue {
@@ -81,8 +81,8 @@ func TestLecteurInvite(t *testing.T) {
 	}
 }
 
-// TestLecteurDebit : 10 000 invites par seconde, chaque fois d'un autre
-// nom, ne donnent qu'une écriture par minute.
+// TestLecteurDebit: 10,000 prompts per second, each time with another
+// name, only give one write per minute.
 func TestLecteurDebit(t *testing.T) {
 	quand := time.Unix(1796000000, 0)
 	l, notes := lecteurTest(&quand)
@@ -102,8 +102,8 @@ func TestLecteurDebit(t *testing.T) {
 	}
 }
 
-// TestLecteurUneEcritureALaFois : pendant qu'une écriture traîne, aucune
-// autre n'est lancée ; la lecture du flux n'attend jamais la base.
+// TestLecteurUneEcritureALaFois: while a write lingers, no other one is
+// started; reading the stream never waits for the database.
 func TestLecteurUneEcritureALaFois(t *testing.T) {
 	quand := time.Unix(1796000000, 0)
 	l := NouveauLecteur(nil, 1, "console:console1")

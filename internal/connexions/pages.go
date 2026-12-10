@@ -16,8 +16,8 @@ import (
 	"github.com/Ops-Lorva/relais/internal/ui"
 )
 
-// Register monte les actions sur les connexions d'un boîtier. Déclarer ou
-// retirer une adresse change les cibles du coffre : session élevée.
+// Register mounts the actions on a box's connections. Declaring or
+// removing an address changes the vault's targets: elevated session.
 func Register(mux *http.ServeMux, d *app.Deps) {
 	avec := func(h func(http.ResponseWriter, *http.Request, *app.Deps, int64)) http.HandlerFunc {
 		return func(w http.ResponseWriter, r *http.Request) {
@@ -46,10 +46,9 @@ func revenir(w http.ResponseWriter, r *http.Request, d *app.Deps, id int64) {
 	repondre(w, r, id, RevenirAuNomLu(ctx, d, app.UtilisateurDe(ctx), id, r.PathValue("c")))
 }
 
-// AfficherFiche réaffiche la fiche du boîtier id avec message (erreur) et
-// la saisie refusée du formulaire d'ajout (adresse, port), comme les
-// autres formulaires ; posée par le paquet boitiers. nil : la page
-// d'erreur seule.
+// AfficherFiche redisplays the sheet of box id with message (error) and
+// the refused input of the add form (address, port), like the other
+// forms; set by the boitiers package. nil: the error page alone.
 var AfficherFiche func(w http.ResponseWriter, r *http.Request, id int64, code int, message string, saisie map[string]string)
 
 func ajouterSSH(w http.ResponseWriter, r *http.Request, d *app.Deps, id int64) {
@@ -61,8 +60,7 @@ func ajouterSSH(w http.ResponseWriter, r *http.Request, d *app.Deps, id int64) {
 		port, err = strconv.Atoi(p)
 	}
 	if err != nil {
-		// Contrôle des droits d'abord : une saisie illisible ne révèle pas
-		// le boîtier.
+		// Rights check first: an unreadable input does not reveal the box.
 		if err := adressesPour(ctx, d, app.UtilisateurDe(ctx), id, droits.AdressesGerer, droits.SSHLibre); err != nil {
 			repondre(w, r, id, err)
 			return
@@ -87,8 +85,8 @@ func ajouterSSH(w http.ResponseWriter, r *http.Request, d *app.Deps, id int64) {
 	repondre(w, r, id, err)
 }
 
-// accepterCle accepte la clé d'hôte vue sur une adresse SSH, celle dont
-// l'admin a lu l'empreinte (champ empreinte).
+// accepterCle accepts the host key seen on an SSH address, the one whose
+// fingerprint the admin read (empreinte field).
 func accepterCle(w http.ResponseWriter, r *http.Request, d *app.Deps, id int64) {
 	ctx := r.Context()
 	repondre(w, r, id, AccepterCleHote(ctx, d, app.UtilisateurDe(ctx), id, r.PathValue("c"), r.PostFormValue("empreinte")))
@@ -99,8 +97,8 @@ func retirer(w http.ResponseWriter, r *http.Request, d *app.Deps, id int64) {
 	repondre(w, r, id, Retirer(ctx, d, app.UtilisateurDe(ctx), id, r.PathValue("c")))
 }
 
-// repondre renvoie vers le boîtier, ou vers son onglet Terminal sur la
-// même connexion (retour=terminal), ou rend l'erreur.
+// repondre sends back to the box, or to its Terminal tab on the same
+// connection (retour=terminal), or returns the error.
 func repondre(w http.ResponseWriter, r *http.Request, id int64, err error) {
 	ctx := r.Context()
 	switch {

@@ -1,9 +1,9 @@
-// Package connexions porte les connexions d'un boîtier : ses consoles
-// (ports_console) et les adresses SSH déclarées à la main
-// (connexions_declarees), avec le nom lu sur l'invite de l'équipement et
-// le nom choisi par un humain, jamais écrasé par un nom lu. Les adresses
-// déclarées, avec les consoles, sont les seules cibles d'un secret du
-// coffre (executions.declarees) ; un nom lu ne déclare rien.
+// Package connexions carries a box's connections: its consoles
+// (ports_console) and the SSH addresses declared by hand
+// (connexions_declarees), with the name read from the device's prompt and
+// the name chosen by a human, never overwritten by a read name. The
+// declared addresses, with the consoles, are the only targets of a vault
+// secret (executions.declarees); a read name declares nothing.
 package connexions
 
 import (
@@ -33,40 +33,40 @@ var catalogues embed.FS
 
 func init() { i18n.Enregistrer(catalogues, "i18n") }
 
-// TailleNomChoisi borne un nom choisi, en caractères.
+// TailleNomChoisi bounds a chosen name, in characters.
 const TailleNomChoisi = 64
 
 var (
-	// ErrInconnue : boîtier ou connexion introuvable, révoqué, ou hors des
-	// sites de l'utilisateur (rien n'est révélé).
+	// ErrInconnue: box or connection not found, revoked, or outside the
+	// user's sites (nothing is revealed).
 	ErrInconnue = errors.New("connexions: connexion inconnue")
-	// ErrInterdit : boîtier visible, mais l'utilisateur n'agit pas sur son
-	// site (PeutAgir).
+	// ErrInterdit: box visible, but the user does not act on its site
+	// (PeutAgir).
 	ErrInterdit = errors.New("connexions: interdit")
-	// ErrNom : nom vide, trop long ou avec un caractère de contrôle ; nom
-	// lu qui n'est pas un nom d'hôte (invite.Propre).
+	// ErrNom: empty name, too long or with a control character; read name
+	// that is not a host name (invite.Propre).
 	ErrNom = errors.New("connexions: nom refusé")
-	// ErrAdresse : adresse autre qu'IPv4 privée, ou port hors 1–65535.
+	// ErrAdresse: address other than private IPv4, or port outside 1–65535.
 	ErrAdresse = errors.New("connexions: adresse refusée")
-	// ErrDejaDeclaree : adresse déjà déclarée sur le boîtier.
+	// ErrDejaDeclaree: address already declared on the box.
 	ErrDejaDeclaree = errors.New("connexions: adresse déjà déclarée")
 )
 
-// Connexion est une console ou une adresse déclarée d'un boîtier.
+// Connexion is a console or a declared address of a box.
 type Connexion struct {
 	Valeur                      string // console:console1 | ssh:192.0.2.10
-	Type, Nom, NomLu, NomChoisi string // Nom : nom affiché
-	Numero                      int    // console seulement
+	Type, Nom, NomLu, NomChoisi string // Nom: displayed name
+	Numero                      int    // console only
 	Adresse                     string // ssh, telnet
 	Port                        int
 	Etat                        string // on | idle | none
 }
 
-// Liste rend les consoles du boîtier (par numéro) puis ses adresses
-// déclarées non retirées (par ordre d'ajout). Nom affiché : nom choisi,
-// sinon nom lu, sinon « Console N » ou l'adresse. État d'une console :
-// on (l'équipement répond), idle (adaptateur branché, muet), none (sans
-// adaptateur) ; d'une adresse : idle.
+// Liste returns the box's consoles (by number) then its non-removed
+// declared addresses (in order of addition). Displayed name: chosen name,
+// otherwise read name, otherwise "Console N" or the address. State of a
+// console: on (the device answers), idle (adapter plugged in, silent),
+// none (no adapter); of an address: idle.
 func Liste(ctx context.Context, d *app.Deps, boitierID int64) ([]Connexion, error) {
 	rows, err := d.DB.QueryContext(ctx, `SELECT port_id, IFNULL(nom_lu, ''), IFNULL(nom_choisi, ''), IFNULL(adaptateur, 0), IFNULL(repond, 0)
 		FROM ports_console WHERE boitier_id = ?`, boitierID)
@@ -99,7 +99,7 @@ func Liste(ctx context.Context, d *app.Deps, boitierID int64) ([]Connexion, erro
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
-	// Par numéro : console10 après console9.
+	// By number: console10 after console9.
 	slices.SortStableFunc(consoles, func(a, b Connexion) int { return a.Numero - b.Numero })
 
 	rows, err = d.DB.QueryContext(ctx, `SELECT type, adresse, port, IFNULL(nom_lu, ''), IFNULL(nom_choisi, '') FROM connexions_declarees
@@ -121,9 +121,9 @@ func Liste(ctx context.Context, d *app.Deps, boitierID int64) ([]Connexion, erro
 	return l, rows.Err()
 }
 
-// NomDe rend le nom affiché de la connexion port (« console1 »,
-// « ssh:192.0.2.10 ») d'après ses noms choisi et lu, comme Liste : nom
-// choisi, sinon lu, sinon « Console N » ou l'adresse.
+// NomDe returns the displayed name of connection port ("console1",
+// "ssh:192.0.2.10") from its chosen and read names, like Liste: chosen
+// name, otherwise read, otherwise "Console N" or the address.
 func NomDe(ctx context.Context, port, choisi, lu string) string {
 	defaut := port
 	if n, ok := strings.CutPrefix(port, "console"); ok {
@@ -146,10 +146,10 @@ func nomAffiche(choisi, lu, defaut string) string {
 	return defaut
 }
 
-// Declarees rend les adresses déclarées non retirées du boîtier non
-// révoqué, « ssh:<adresse> » ou « telnet:<adresse> » : avec ses consoles,
-// seules cibles d'un secret du coffre. Rien d'autre ne déclare (ni nom
-// lu, ni adresse vue sur le réseau).
+// Declarees returns the non-removed declared addresses of the non-revoked
+// box, "ssh:<adresse>" or "telnet:<adresse>": with its consoles, the only
+// targets of a vault secret. Nothing else declares (neither a read name
+// nor an address seen on the network).
 func Declarees(ctx context.Context, d *app.Deps, boitierID int64) ([]string, error) {
 	rows, err := d.DB.QueryContext(ctx, `SELECT c.type, c.adresse FROM connexions_declarees c JOIN boitiers b ON b.id = c.boitier_id
 		WHERE c.boitier_id = ? AND c.retiree_le IS NULL AND b.revoque_le IS NULL ORDER BY c.id`, boitierID)
@@ -175,16 +175,16 @@ func Declarees(ctx context.Context, d *app.Deps, boitierID int64) ([]string, err
 	return l, rows.Err()
 }
 
-// cible est une connexion désignée par sa valeur : port console, ou type
-// et adresse normalisée.
+// cible is a connection designated by its value: console port, or type
+// and normalised address.
 type cible struct {
 	console      bool
 	port         string // console
 	typ, adresse string // ssh, telnet
 }
 
-// lireValeur lit « console:consoleN », « ssh:<adresse> » ou
-// « telnet:<adresse> » ; ok faux sinon.
+// lireValeur reads "console:consoleN", "ssh:<adresse>" or
+// "telnet:<adresse>"; ok false otherwise.
 func lireValeur(v string) (cible, bool) {
 	typ, reste, ok := strings.Cut(v, ":")
 	if !ok || reste == "" {
@@ -206,10 +206,9 @@ func lireValeur(v string) (cible, bool) {
 	return cible{}, false
 }
 
-// boitierPour contrôle que u agit sur le boîtier : ErrInconnue s'il est
-// introuvable, révoqué ou hors des sites que u voit, ErrInterdit si u ne
-// peut pas agir sur son site (auth.PeutAgir : boîtier sans site, admin
-// seulement).
+// boitierPour checks that u acts on the box: ErrInconnue if it is not
+// found, revoked or outside the sites u sees, ErrInterdit if u cannot act
+// on its site (auth.PeutAgir: box without a site, admin only).
 func boitierPour(ctx context.Context, d *app.Deps, u *app.Utilisateur, boitierID int64) error {
 	var site sql.NullInt64
 	err := d.DB.QueryRowContext(ctx, `SELECT site_id FROM boitiers WHERE id = ? AND revoque_le IS NULL`, boitierID).Scan(&site)
@@ -232,11 +231,10 @@ func boitierPour(ctx context.Context, d *app.Deps, u *app.Utilisateur, boitierID
 	return nil
 }
 
-// adressesPour contrôle que u voit le boîtier et a l'un des droits
-// donnés (M1 de l'audit v1 : une adresse déclarée reçoit des secrets du
-// coffre), ErrInterdit sinon. Déclarer une adresse SSH : adresses.gerer
-// ou ssh.libre ; la retirer, accepter une clé d'hôte changée :
-// adresses.gerer.
+// adressesPour checks that u sees the box and has one of the given rights
+// (M1 of the v1 audit: a declared address receives vault secrets),
+// ErrInterdit otherwise. Declaring an SSH address: adresses.gerer or
+// ssh.libre; removing it, accepting a changed host key: adresses.gerer.
 func adressesPour(ctx context.Context, d *app.Deps, u *app.Utilisateur, boitierID int64, codes ...string) error {
 	if err := boitierPour(ctx, d, u, boitierID); err != nil {
 		return err
@@ -247,8 +245,8 @@ func adressesPour(ctx context.Context, d *app.Deps, u *app.Utilisateur, boitierI
 	return nil
 }
 
-// nommer pose nom_choisi (nil : efface) sur la connexion active ; faux si
-// aucune ligne ne correspond.
+// nommer sets nom_choisi (nil: clears) on the active connection; false if
+// no row matches.
 func nommer(ctx context.Context, d *app.Deps, boitierID int64, c cible, nom any) (bool, error) {
 	var res sql.Result
 	var err error
@@ -265,9 +263,9 @@ func nommer(ctx context.Context, d *app.Deps, boitierID int64, c cible, nom any)
 	return n > 0, err
 }
 
-// Renommer donne à la connexion un nom choisi (64 caractères au plus,
-// sans caractère de contrôle), affiché à la place du nom lu, qui reste.
-// Admin ou technicien du site (auth.PeutAgir). Journalisé.
+// Renommer gives the connection a chosen name (64 characters at most,
+// without a control character), displayed instead of the read name, which
+// stays. Admin or technician of the site (auth.PeutAgir). Logged.
 func Renommer(ctx context.Context, d *app.Deps, u *app.Utilisateur, boitierID int64, valeur, nom string) error {
 	if err := boitierPour(ctx, d, u, boitierID); err != nil {
 		return err
@@ -291,8 +289,8 @@ func Renommer(ctx context.Context, d *app.Deps, u *app.Utilisateur, boitierID in
 	return nil
 }
 
-// RevenirAuNomLu efface le nom choisi : le nom lu est de nouveau affiché.
-// Mêmes droits que Renommer. Journalisé.
+// RevenirAuNomLu clears the chosen name: the read name is displayed
+// again. Same rights as Renommer. Logged.
 func RevenirAuNomLu(ctx context.Context, d *app.Deps, u *app.Utilisateur, boitierID int64, valeur string) error {
 	if err := boitierPour(ctx, d, u, boitierID); err != nil {
 		return err
@@ -312,12 +310,11 @@ func RevenirAuNomLu(ctx context.Context, d *app.Deps, u *app.Utilisateur, boitie
 	return nil
 }
 
-// AjouterSSH déclare l'adresse SSH a:port sur le boîtier : un secret du
-// coffre peut désormais y partir. Droit adresses.gerer ou ssh.libre ;
-// l'élévation est exigée par la route. Adresse IPv4 privée seulement
-// (agentproto.AdressePrivee, la règle que l'agent applique), comme
-// l'ajout à la main de la 0.6 (ErrAdresse) ; une adresse par type et par
-// boîtier (ErrDejaDeclaree). Journalisé.
+// AjouterSSH declares SSH address a:port on the box: a vault secret can
+// now go there. Right adresses.gerer or ssh.libre; elevation is required
+// by the route. Private IPv4 address only (agentproto.AdressePrivee, the
+// rule the agent applies), like the 0.6 manual addition (ErrAdresse); one
+// address per type and per box (ErrDejaDeclaree). Logged.
 func AjouterSSH(ctx context.Context, d *app.Deps, u *app.Utilisateur, boitierID int64, a netip.Addr, port int) (int64, error) {
 	if err := adressesPour(ctx, d, u, boitierID, droits.AdressesGerer, droits.SSHLibre); err != nil {
 		return 0, err
@@ -347,10 +344,10 @@ func AjouterSSH(ctx context.Context, d *app.Deps, u *app.Utilisateur, boitierID 
 	return id, nil
 }
 
-// Retirer retire une adresse déclarée (retiree_le) : la ligne reste, mais
-// l'adresse n'est plus listée ni déclarée. Une console ne se retire pas
-// (ErrInconnue). Droit adresses.gerer, élévation exigée par la
-// route. Journalisé.
+// Retirer removes a declared address (retiree_le): the row stays, but the
+// address is no longer listed nor declared. A console is not removed
+// (ErrInconnue). Right adresses.gerer, elevation required by the route.
+// Logged.
 func Retirer(ctx context.Context, d *app.Deps, u *app.Utilisateur, boitierID int64, valeur string) error {
 	if err := adressesPour(ctx, d, u, boitierID, droits.AdressesGerer); err != nil {
 		return err
@@ -374,8 +371,9 @@ func Retirer(ctx context.Context, d *app.Deps, u *app.Utilisateur, boitierID int
 	return nil
 }
 
-// NoterNomLu note le nom d'hôte lu sur l'invite de la connexion (agent
-// 0.7.0, flux d'une console ou d'une session SSH) : voir NoterNomLuDans.
+// NoterNomLu records the host name read from the connection's prompt
+// (agent 0.7.0, stream of a console or of an SSH session): see
+// NoterNomLuDans.
 func NoterNomLu(ctx context.Context, d *app.Deps, boitierID int64, valeur, nom string) error {
 	return NoterNomLuDans(ctx, d.DB, boitierID, valeur, nom)
 }

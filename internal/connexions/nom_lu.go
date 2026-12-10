@@ -11,17 +11,17 @@ import (
 	"github.com/Ops-Lorva/relais/internal/invite"
 )
 
-// Executeur écrit en base : *sql.DB, ou *sql.Tx d'une écriture plus large
-// (état d'un boîtier).
+// Executeur writes to the database: *sql.DB, or the *sql.Tx of a wider
+// write (a box's state).
 type Executeur interface {
 	ExecContext(ctx context.Context, q string, args ...any) (sql.Result, error)
 }
 
-// NoterNomLuDans note par ex le nom d'hôte lu sur l'invite de la
-// connexion : nom_lu seulement, jamais nom_choisi. Un nom qui n'est pas
-// un nom d'hôte propre est refusé (ErrNom), une valeur illisible aussi
-// (ErrInconnue). Une connexion inconnue, retirée ou non déclarée n'est
-// pas créée : rien n'est écrit.
+// NoterNomLuDans records through ex the host name read from the
+// connection's prompt: nom_lu only, never nom_choisi. A name that is not
+// a clean host name is refused (ErrNom), an unreadable value too
+// (ErrInconnue). An unknown, removed or undeclared connection is not
+// created: nothing is written.
 func NoterNomLuDans(ctx context.Context, ex Executeur, boitierID int64, valeur, nom string) error {
 	nom, ok := invite.Propre(nom)
 	if !ok {
@@ -44,39 +44,39 @@ func NoterNomLuDans(ctx context.Context, ex Executeur, boitierID int64, valeur, 
 }
 
 const (
-	// TailleFinLue : fin du flux gardée pour y lire l'invite (sa dernière
-	// ligne, une invite coupée entre deux lectures comprise).
+	// TailleFinLue: end of the stream kept to read the prompt from it (its
+	// last line, including a prompt cut between two reads).
 	TailleFinLue = 512
-	// IntervalleNomLu : au plus une écriture du nom lu par connexion et
-	// par intervalle.
+	// IntervalleNomLu: at most one write of the read name per connection and
+	// per interval.
 	IntervalleNomLu = time.Minute
-	// delaiNomLu borne une écriture du nom lu.
+	// delaiNomLu bounds a write of the read name.
 	delaiNomLu = 5 * time.Second
 )
 
-// Lecteur lit le nom d'hôte sur l'invite du flux d'une connexion ouverte
-// depuis le hub (console, session SSH) et le note (NoterNomLu) au plus
-// une fois par IntervalleNomLu, seulement s'il change. L'écriture se fait
-// hors du flux, dans une goroutine, une à la fois : Lire n'attend jamais
-// la base.
+// Lecteur reads the host name from the prompt of the stream of a
+// connection opened from the hub (console, SSH session) and records it
+// (NoterNomLu) at most once per IntervalleNomLu, only if it changes. The
+// write is done outside the stream, in a goroutine, one at a time: Lire
+// never waits for the database.
 type Lecteur struct {
 	boitierID int64
 	valeur    string
 
-	// Remplacés dans les tests.
+	// Replaced in tests.
 	maintenant func() time.Time
 	noter      func(ctx context.Context, boitierID int64, valeur, nom string) error
 
 	mu      sync.Mutex
-	fin     []byte    // TailleFinLue derniers octets reçus
-	dernier string    // dernier nom noté
-	noteLe  time.Time // instant de la dernière écriture lancée
+	fin     []byte    // last TailleFinLue bytes received
+	dernier string    // last name recorded
+	noteLe  time.Time // time of the last write started
 	enCours sync.WaitGroup
-	occupe  bool // une écriture en cours
+	occupe  bool // a write in progress
 }
 
-// NouveauLecteur rend un lecteur d'invite pour la connexion valeur
-// (« console:console1 », « ssh:192.0.2.10 ») du boîtier.
+// NouveauLecteur returns a prompt reader for connection valeur
+// ("console:console1", "ssh:192.0.2.10") of the box.
 func NouveauLecteur(d *app.Deps, boitierID int64, valeur string) *Lecteur {
 	l := &Lecteur{boitierID: boitierID, valeur: valeur, maintenant: time.Now}
 	l.noter = func(ctx context.Context, boitierID int64, valeur, nom string) error {
@@ -85,7 +85,7 @@ func NouveauLecteur(d *app.Deps, boitierID int64, valeur string) *Lecteur {
 	return l
 }
 
-// Lire passe au lecteur la sortie p du flux.
+// Lire passes the stream's output p to the reader.
 func (l *Lecteur) Lire(p []byte) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
@@ -120,5 +120,5 @@ func (l *Lecteur) Lire(p []byte) {
 	}()
 }
 
-// Attendre attend la fin de l'écriture en cours, s'il y en a une.
+// Attendre waits for the end of the write in progress, if there is one.
 func (l *Lecteur) Attendre() { l.enCours.Wait() }

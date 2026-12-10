@@ -12,8 +12,8 @@ import (
 	"golang.org/x/crypto/ssh"
 )
 
-// cleDeTest rend une clé d'hôte neuve au format authorized_keys, sans fin
-// de ligne.
+// cleDeTest returns a fresh host key in authorized_keys format, without a
+// line ending.
 func cleDeTest(t *testing.T) string {
 	t.Helper()
 	pub, _, err := ed25519.GenerateKey(rand.Reader)
@@ -27,8 +27,8 @@ func cleDeTest(t *testing.T) string {
 	return strings.TrimSpace(string(ssh.MarshalAuthorizedKey(p)))
 }
 
-// TestAdresseDeclaree : seule une adresse SSH déclarée, non retirée, d'un
-// boîtier non révoqué est rendue, avec son port et son nom affiché.
+// TestAdresseDeclaree: only a declared, non-removed SSH address of a
+// non-revoked box is returned, with its port and its displayed name.
 func TestAdresseDeclaree(t *testing.T) {
 	b := nouveauBanc(t)
 	ctx := fr()
@@ -55,9 +55,9 @@ func TestAdresseDeclaree(t *testing.T) {
 	}
 }
 
-// TestCleHoteRetenue : la première clé présentée est retenue ; une
-// seconde ne remplace jamais la première (deux premières connexions
-// concurrentes) ; la clé vue différente est notée sans rien remplacer.
+// TestCleHoteRetenue: the first key presented is retained; a second one
+// never replaces the first (two concurrent first connections); the
+// different seen key is recorded without replacing anything.
 func TestCleHoteRetenue(t *testing.T) {
 	b := nouveauBanc(t)
 	ctx := fr()
@@ -84,8 +84,8 @@ func TestCleHoteRetenue(t *testing.T) {
 	}
 }
 
-// TestAccepterCleHote : seul un admin, élevé, accepte la clé vue, celle
-// dont il a lu l'empreinte ; c'est journalisé avec les deux empreintes.
+// TestAccepterCleHote: only an elevated admin accepts the seen key, the
+// one whose fingerprint they read; it is logged with both fingerprints.
 func TestAccepterCleHote(t *testing.T) {
 	b := nouveauBanc(t)
 	ctx := fr()
@@ -110,7 +110,8 @@ func TestAccepterCleHote(t *testing.T) {
 	if w := b.poster(lea.ID, true, chemin, form); w.Code != http.StatusForbidden {
 		t.Fatalf("technicienne élevée : %d", w.Code)
 	}
-	// La clé a encore changé depuis l'affichage : l'empreinte lue ne vaut plus.
+	// The key has changed again since it was displayed: the fingerprint read
+	// is no longer valid.
 	if w := b.poster(bruno.ID, true, chemin, url.Values{"empreinte": {Empreinte(k3)}}); w.Code != http.StatusConflict {
 		t.Fatalf("autre empreinte : %d", w.Code)
 	}
