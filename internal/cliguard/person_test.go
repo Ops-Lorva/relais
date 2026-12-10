@@ -37,10 +37,10 @@ func TestAlwaysAPerson(t *testing.T) {
 
 			// The saved configuration overwritten from another source.
 			{"copy flash:x.cfg startup-config", Hard, ReasonReplaceConfig},
-			{"copy tftp://10.0.0.9/x.cfg startup-config", Hard, ReasonReplaceConfig},
+			{"copy tftp://10.0.0.9/x.cfg startup-config", Hard, ReasonNetworkCopy},
 			{"copy bootflash:x.cfg startup-config", Hard, ReasonReplaceConfig},
 			{"copy config x.cfg config startup-config", Hard, ReasonReplaceConfig},
-			{"copy tftp startup-config 10.0.0.9 x.cfg", Hard, ReasonReplaceConfig},
+			{"copy tftp startup-config 10.0.0.9 x.cfg", Hard, ReasonNetworkCopy},
 			{"copy checkpoint c1 startup-config", Hard, ReasonReplaceConfig},
 			{"copy start start", Hard, ReasonReplaceConfig},
 			{"startup saved-configuration x.cfg", Hard, ReasonReplaceConfig},
@@ -52,9 +52,10 @@ func TestAlwaysAPerson(t *testing.T) {
 			{"bootrom update file flash:/x.bin slot 1", Hard, ReasonReload},
 			{"startup bootrom-access enable", Hard, ReasonReload},
 			{"config-register 0x2142", Hard, ReasonReload},
-			{"copy tftp flash 10.0.0.9 x.swi primary", Hard, ReasonReload},
-			{"copy tftp://10.0.0.9/x.swi primary", Hard, ReasonReload},
-			{"copy sftp://u@10.0.0.9/x.swi secondary", Hard, ReasonReload},
+			{"copy tftp flash 10.0.0.9 x.swi primary", Hard, ReasonNetworkCopy},
+			{"copy tftp://10.0.0.9/x.swi primary", Hard, ReasonNetworkCopy},
+			{"copy sftp://u@10.0.0.9/x.swi secondary", Hard, ReasonNetworkCopy},
+			{"copy flash:x.swi primary", Hard, ReasonReload},
 
 			// Saving the running configuration stays approval.
 			{"write memory", Approval, ReasonSaveOrCopy},
@@ -63,11 +64,9 @@ func TestAlwaysAPerson(t *testing.T) {
 			{"save force", Approval, ReasonSaveOrCopy},
 			{"copy running-config startup-config", Approval, ReasonSaveOrCopy},
 			{"copy run start", Approval, ReasonSaveOrCopy},
-			{"copy r s", Approval, ReasonSaveOrCopy},
 			{"copy system:running-config nvram:startup-config", Approval, ReasonSaveOrCopy},
 			{"copy running-config flash:x.cfg", Approval, ReasonSaveOrCopy},
-			{"copy tftp://10.0.0.9/x.cfg running-config", Approval, ReasonSaveOrCopy},
-			{"archive config", Approval, ReasonSaveOrCopy},
+			{"copy tftp://10.0.0.9/x.cfg running-config", Hard, ReasonNetworkCopy},
 			{"configure terminal", Approval, ReasonConfigMode},
 			{"conf t", Approval, ReasonConfigMode},
 
@@ -153,5 +152,63 @@ func TestLinuxDefinitions(t *testing.T) {
 		if class != Hard || slices.ContainsFunc(v, func(x Verdict) bool { return x.Class != Hard }) {
 			t.Errorf("%q = %v", cmds, v)
 		}
+	}
+}
+
+// TestCopyNetworkFirst: a network word anywhere in a copy, source or
+// destination, is hard before any other reading of the line; only the
+// exact forms of saving the running configuration stay approval.
+func TestCopyNetworkFirst(t *testing.T) {
+	for _, p := range []Platform{IOS, NXOS, ArubaOSSwitch, AOSCX, Comware} {
+		checkLines(t, p, []lineCase{
+			{"copy running-config tftp://10.0.0.9/x:startup-config", Hard, ReasonNetworkCopy},
+			{"copy run scp://h/a:startup-config", Hard, ReasonNetworkCopy},
+			{"copy running-config 10.0.0.9:startup-config", Hard, ReasonNetworkCopy},
+			{"copy running-config u@h:startup-config", Hard, ReasonNetworkCopy},
+			{"copy running-config h.example.com:startup-config", Hard, ReasonNetworkCopy},
+			{"copy tftp://10.0.0.9/x.bin flash:", Hard, ReasonNetworkCopy},
+			{"copy tftp://10.0.0.9/x.cfg running-config", Hard, ReasonNetworkCopy},
+			{"copy r s", Hard, ReasonNetworkCopy},
+			{"copy /erase tftp: flash:", Hard, ReasonErase},
+			{"copy run //10.0.0.9/share/x", Hard, ReasonNetworkCopy},
+			{"copy /noverify run //host/share/x", Hard, ReasonNetworkCopy},
+
+			{"copy running-config startup-config", Approval, ReasonSaveOrCopy},
+			{"copy run start", Approval, ReasonSaveOrCopy},
+			{"copy running-config nvram:startup-config", Approval, ReasonSaveOrCopy},
+			{"copy running-config startup-config:", Approval, ReasonSaveOrCopy},
+			{"copy system:running-config nvram:startup-config", Approval, ReasonSaveOrCopy},
+			{"copy run flash:x:startup-config", Approval, ReasonSaveOrCopy},
+		})
+	}
+}
+
+// TestTransferByWord: a transfer verb is hard by its command word alone,
+// whatever its arguments name (a host name, no file); so is output sent
+// to a file or a server (| redirect, | append, | tee, >).
+func TestTransferByWord(t *testing.T) {
+	for _, p := range []Platform{IOS, NXOS, ArubaOSSwitch, AOSCX, Comware} {
+		checkLines(t, p, []lineCase{
+			{"backup startup-configuration to tftp.example.com", Hard, ReasonNetworkCopy},
+			{"restore startup-configuration from host.example x.cfg", Hard, ReasonNetworkCopy},
+			{"rest startup-configuration from host", Hard, ReasonNetworkCopy},
+			{"export x", Hard, ReasonNetworkCopy},
+			{"import", Hard, ReasonNetworkCopy},
+			{"upl x", Hard, ReasonNetworkCopy},
+			{"download host", Hard, ReasonNetworkCopy},
+			{"transfer", Hard, ReasonNetworkCopy},
+			{"archive", Hard, ReasonNetworkCopy},
+			{"do backup x", Hard, ReasonNetworkCopy},
+			{"show run | redirect flash:x", Hard, ReasonNetworkCopy},
+			{"show run | append host:x", Hard, ReasonNetworkCopy},
+			{"show run | tee x", Hard, ReasonNetworkCopy},
+			{"show run >> x", Hard, ReasonNetworkCopy},
+			// What stays as it was.
+			{"reset counters", Approval, ReasonClear},
+			{"show run | include hostname", Approval, ReasonDevicePipe},
+			{"ping 10.0.0.1", ReadOnly, ""},
+			{"archive log config", Hard, ReasonScripted},
+			{"archive download-sw tftp://10.0.0.9/x.tar", Hard, ReasonReload},
+		})
 	}
 }

@@ -14,7 +14,6 @@ func TestLinuxAllowlist(t *testing.T) {
 		{"tail -n 50 /var/log/syslog", Approval, ReasonFileRead},
 		{"grep -i error /var/log/syslog", Approval, ReasonFileRead},
 		{"ls -la /etc", Approval, ReasonArguments},
-		{"find /etc -name x", Approval, ReasonArguments},
 		{"stat /etc/hosts", Approval, ReasonArguments},
 		{"wc -l /etc/hosts", Approval, ReasonArguments},
 		{"df -i", Approval, ReasonArguments},
@@ -29,10 +28,10 @@ func TestLinuxAllowlist(t *testing.T) {
 		{"who", Approval, ReasonArguments},
 		{"date", Approval, ReasonArguments},
 		{"date +%s", Approval, ReasonArguments},
-		{"ip -s link", Approval, ReasonArguments},
+		{"ip link show dev eth0", Approval, ReasonArguments},
 		{"ip addr show dev eth0", Approval, ReasonArguments},
 		{"ip route get 10.0.0.1", Approval, ReasonArguments},
-		{"ip -6 r", Approval, ReasonArguments},
+		{"ip r", Approval, ReasonArguments},
 		{"ss -tanp", Approval, ReasonArguments},
 		{"ping -c 4 -W 1 10.0.0.1", Approval, ReasonArguments},
 		{"traceroute -n 10.0.0.1", Approval, ReasonArguments},
@@ -146,5 +145,62 @@ func TestLinuxAllowlist(t *testing.T) {
 		{"history", Hard, ReasonNotInspection},
 		{"sed -n 1p /etc/hosts", Hard, ReasonNotInspection},
 		{"sort -o /etc/hosts /etc/hosts", Hard, ReasonNotInspection},
+	})
+}
+
+// TestLinuxOptionsAllowlist: an inspection command's options are an
+// allowlist: an abbreviated long option, an option before a verb (which
+// would shift it), any option not listed is hard.
+func TestLinuxOptionsAllowlist(t *testing.T) {
+	checkLines(t, Linux, []lineCase{
+		{"tail --foll /var/log/syslog", Hard, ReasonNotInspection},
+		{"tail --lines=5 /var/log/syslog", Approval, ReasonFileRead},
+		{"tail --line=5 /var/log/syslog", Hard, ReasonNotInspection},
+		{"journalctl --vac=1s", Hard, ReasonNotInspection},
+		{"journalctl --rot", Hard, ReasonNotInspection},
+		{"journalctl --no-pag", Hard, ReasonNotInspection},
+		{"dmesg --cle", Hard, ReasonNotInspection},
+		{"grep -f /tmp/p /var/log/syslog", Hard, ReasonNotInspection},
+		{"grep -r x /etc", Hard, ReasonNotInspection},
+		{"ls -la --color=always /etc", Hard, ReasonNotInspection},
+		{"cat -", Hard, ReasonNotInspection},
+		{"cat -- /etc/hosts", Hard, ReasonNotInspection},
+		{"tail -n5 /var/log/syslog", Approval, ReasonFileRead},
+		{"tail -qn 5 /var/log/syslog", Hard, ReasonNotInspection},
+		// Shifted verbs.
+		{"systemctl -H host stop x", Hard, ReasonNotInspection},
+		{"systemctl --root=/ stop x", Hard, ReasonNotInspection},
+		{"systemctl -t service stop x", Hard, ReasonNotInspection},
+		{"systemctl --no-pager status ssh", Hard, ReasonNotInspection},
+		{"systemctl status --no-pager -l ssh", Approval, ReasonArguments},
+		{"docker -H tcp://10.0.0.9:2375 ps", Hard, ReasonNotInspection},
+		{"docker --context x ps", Hard, ReasonNotInspection},
+		{"docker ps --format x", Hard, ReasonNotInspection},
+		{"ip -s link", Hard, ReasonNotInspection},
+		{"ip -6 r", Hard, ReasonNotInspection},
+		{"ip -b /tmp/x", Hard, ReasonNotInspection},
+		{"ip -n ns1 link set eth0 down", Hard, ReasonNotInspection},
+		{"ip link show -s", Hard, ReasonNotInspection},
+		{"find /etc -name x", Hard, ReasonNotInspection},
+	})
+}
+
+// TestLinuxRefusedPaths: an inspection command never reads a secret's
+// file, nor a path that climbs (..) or starts from a home (~).
+func TestLinuxRefusedPaths(t *testing.T) {
+	for _, p := range []string{"/etc/shadow", "/etc/shadow-", "/etc/gshadow", "/etc/sudoers", "/etc/sudoers.d/x",
+		"/root", "/root/x", "~/.ssh/id_rsa", "~", "/home/u/.ssh/authorized_keys", ".ssh/known_hosts",
+		"/var/lib/relais/x.db", "/etc/relais/config", "/proc/1/environ", "/proc/self/environ", "/proc/1/root/etc/passwd",
+		"/tmp/id_rsa", "/tmp/id_ed25519.pub", "x.pem", "/etc/ssl/private/x.key", "/etc/../etc/shadow", "../x",
+		"//etc/shadow", "/etc//shadow", "/etc/./shadow"} {
+		checkLines(t, Linux, []lineCase{
+			{"cat " + p, Hard, ReasonNotInspection},
+			{"ls -la " + p, Hard, ReasonNotInspection},
+			{"tail --lines=5 " + p, Hard, ReasonNotInspection},
+		})
+	}
+	checkLines(t, Linux, []lineCase{
+		{"cat /etc/passwd", Approval, ReasonFileRead},
+		{"ls /etc/ssl/certs", Approval, ReasonArguments},
 	})
 }

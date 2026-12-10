@@ -60,7 +60,7 @@ func TestScripted(t *testing.T) {
 			{"cdp run", Approval, ReasonUnknownCommand},
 			{"mac address-table aging-time 300", Approval, ReasonUnknownCommand},
 			{"description link for printers", Approval, ReasonUnknownCommand},
-			{"archive config", Approval, ReasonSaveOrCopy},
+			{"archive config", Hard, ReasonNetworkCopy},
 			{"configure terminal", Approval, ReasonConfigMode},
 		})
 	}

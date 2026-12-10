@@ -240,7 +240,7 @@ var netHard = []struct {
 // copyDestinations: the network and removable destinations of copy, as
 // bare words that the device accepts abbreviated (ArubaOS-Switch: copy
 // running-config tf 10.0.0.9 x.cfg); any prefix of one is one.
-var copyDestinations = []string{"tftp", "sftp", "scp", "ftp", "http", "https", "xmodem", "usb"}
+var copyDestinations = []string{"tftp", "sftp", "scp", "ftp", "http", "https", "rcp", "xmodem", "usb"}
 
 var (
 	// networkScheme: a network destination, "tftp:" or "tftp://…".
@@ -257,6 +257,9 @@ func hardReason(p Platform, low string) Reason {
 	// A CLI variable ($(v) on NX-OS) may hold any command.
 	if strings.Contains(low, "$(") {
 		return ReasonScripted
+	}
+	if outputSent(low) {
+		return ReasonNetworkCopy
 	}
 	for _, seg := range segments(low) {
 		if r := netHardSegment(seg); r != "" {
@@ -316,6 +319,9 @@ func netHardSegment(seg string) Reason {
 	}
 	if r := netReplace(words); r != "" {
 		return r
+	}
+	if transferVerb(words[0]) {
+		return ReasonNetworkCopy
 	}
 	if abbrev(words[0], "show", 2) || abbrev(words[0], "display", 3) || abbrev(words[0], "copy", 3) {
 		return ""
@@ -571,12 +577,10 @@ func netHardWords(words []string) Reason {
 	if abbrev(w0, "startup-default", 9) {
 		return ReasonReplaceConfig
 	}
-	if r := transfer(words); r != "" {
-		return r
-	}
 	if abbrev(w0, "copy", 3) {
-		// copy [/options] SOURCE DESTINATION…: a network source is a
-		// download (approval), a network word anywhere after it an upload.
+		// copy [/options] SOURCE DESTINATION…: a network word anywhere,
+		// source or destination, is checked first, before any reading of
+		// the line that could end it.
 		var args []string
 		for _, a := range words[1:] {
 			if !strings.HasPrefix(a, "/") {
@@ -585,15 +589,10 @@ func netHardWords(words []string) Reason {
 				return ReasonErase // erases the destination file system first
 			}
 		}
-		if r := copyOver(args); r != "none" {
-			return r
+		if slices.ContainsFunc(words[1:], remoteWord) {
+			return ReasonNetworkCopy
 		}
-		for i := 1; i < len(args); i++ {
-			if networkWord.MatchString(args[i]) || abbrevAny(args[i], copyDestinations...) {
-				return ReasonNetworkCopy
-			}
-		}
-		return ""
+		return copyOver(args)
 	}
 	for _, w := range words[1:] {
 		if networkScheme.MatchString(w) {
@@ -603,20 +602,46 @@ func netHardWords(words []string) Reason {
 	return ""
 }
 
-// copyOver: the reason of a copy whose destination is the saved
-// configuration or a boot image; "" for saving the running
-// configuration (copy running-config startup-config, down to copy r s);
-// "none" if neither.
-func copyOver(args []string) Reason {
-	if len(args) < 2 {
-		return "none"
+// remoteWord: a word of copy that names a place off the device: a
+// network or removable destination or a prefix of one (tf, s), a URL, a
+// share (//host/x), an address, user@host or host:path with an address
+// or a dotted name.
+func remoteWord(a string) bool {
+	if networkWord.MatchString(a) || abbrevAny(a, copyDestinations...) || strings.Contains(a, "://") ||
+		strings.Contains(a, "@") || strings.HasPrefix(a, "//") || strings.HasPrefix(a, `\\`) {
+		return true
 	}
-	running := func(a string) bool { return abbrev(a, "running-config", 1) || strings.HasSuffix(a, ":running-config") }
-	if len(args) == 2 && running(args[0]) && (abbrev(args[1], "startup-config", 1) || strings.HasSuffix(args[1], ":startup-config")) {
+	if _, err := netip.ParseAddr(a); err == nil {
+		return true
+	}
+	host, _, ok := strings.Cut(a, ":")
+	if !ok {
+		return false
+	}
+	if _, err := netip.ParseAddr(host); err == nil {
+		return true
+	}
+	return strings.Contains(host, ".")
+}
+
+// copyOver: the reason of a local copy whose destination is the saved
+// configuration or a boot image; "" otherwise, saving the running
+// configuration among them, recognised only in its exact forms: two
+// arguments, running-config (abbreviated, or system:running-config) to
+// startup-config (abbreviated, nvram:startup-config, startup-config:).
+func copyOver(args []string) Reason {
+	running := func(a string) bool { return abbrev(a, "running-config", 1) || a == "system:running-config" }
+	startup := func(a string) bool {
+		return abbrev(a, "startup-config", 4) || a == "nvram:startup-config" || a == "startup-config:"
+	}
+	if len(args) < 2 {
+		return ""
+	}
+	if len(args) == 2 && running(args[0]) && (startup(args[1]) || abbrev(args[1], "startup-config", 1)) {
 		return ""
 	}
 	for _, a := range args[1:] {
-		if (abbrev(a, "startup-config", 4) || strings.HasSuffix(a, ":startup-config")) && !running(args[0]) {
+		if startup(a) {
 			return ReasonReplaceConfig
 		}
 	}
@@ -626,41 +651,37 @@ func copyOver(args []string) Reason {
 			return ReasonReload
 		}
 	}
-	return "none"
+	return ""
 }
 
-var (
-	// transferVerbs: command words that send or fetch a file, matched
-	// from 3 characters on (4 for transfer, which traceroute shares 3 of).
-	transferVerbs = []readVerb{{word: "backup", min: 3}, {word: "restore", min: 3}, {word: "export", min: 3},
-		{word: "import", min: 3}, {word: "upload", min: 3}, {word: "download", min: 3}, {word: "transfer", min: 4},
-		{word: "archive", min: 3}}
-	// fileName: a file name with a usual extension of a configuration,
-	// an image or a script.
-	fileName = regexp.MustCompile(`\.(cfg|conf|config|txt|bin|swi|ipe|tar|pkg|zip|gz|tgz|xml|json|py|tcl|img|cnf)$`)
-)
+// transferVerbs: command words that send or fetch a file, hard by
+// themselves whatever their arguments, matched from 3 characters on (4
+// for restore and transfer, which reset and traceroute share 3 of).
+var transferVerbs = []readVerb{{word: "backup", min: 3}, {word: "restore", min: 4}, {word: "export", min: 3},
+	{word: "import", min: 3}, {word: "upload", min: 3}, {word: "download", min: 3}, {word: "transfer", min: 4},
+	{word: "archive", min: 3}}
 
-// transfer returns ReasonNetworkCopy for a transfer verb (backup,
-// restore, export, import, upload, download, transfer, archive) whose
-// arguments hold both an address (IPv4, IPv6 or URL) and a file or a
-// configuration (Comware backup startup-configuration to 10.0.0.9 x.cfg).
-func transfer(words []string) Reason {
-	if !slices.ContainsFunc(transferVerbs, func(v readVerb) bool { return abbrev(words[0], v.word, v.min) }) {
-		return ""
+func transferVerb(w string) bool {
+	return slices.ContainsFunc(transferVerbs, func(v readVerb) bool { return abbrev(w, v.word, v.min) })
+}
+
+// outputSent: a network line sends its output to a file or a server
+// (| redirect, | append, | tee, >, >>), whatever the destination.
+func outputSent(low string) bool {
+	if strings.Contains(low, ">") {
+		return true
 	}
-	address, file := false, false
-	for _, a := range words[1:] {
-		if _, err := netip.ParseAddr(a); err == nil || strings.Contains(a, "://") || networkScheme.MatchString(a) {
-			address = true
+	parts := strings.Split(low, "|")
+	for _, part := range parts[1:] {
+		if w := strings.Fields(part); len(w) > 0 && abbrevAny3(w[0], "redirect", "append", "tee") {
+			return true
 		}
-		if fileName.MatchString(a) || strings.Contains(a, "config") || strings.Contains(a, "startup") || isFileSystem(a) {
-			file = true
-		}
 	}
-	if address && file {
-		return ReasonNetworkCopy
-	}
-	return ""
+	return false
+}
+
+func abbrevAny3(w string, vs ...string) bool {
+	return slices.ContainsFunc(vs, func(v string) bool { return abbrev(w, v, 3) })
 }
 
 // Approval words of the network platforms, matched by any prefix, in
@@ -899,8 +920,8 @@ func linuxReadOnly(words []string) bool {
 // linuxClass classifies a Linux line linuxStrictHard let through, on the
 // words as typed: the exact read-only forms; a line that defines a word
 // or changes the shell (hard, and so is every line after it: see
-// Classify); an inspection command (approval) unless an option it
-// refuses; anything else hard.
+// Classify); an inspection command (approval) whose options are all
+// listed and whose arguments name no refused path; anything else hard.
 func linuxClass(words []string) (Class, Reason) {
 	if linuxReadOnly(words) {
 		return ReadOnly, ""
@@ -913,7 +934,18 @@ func linuxClass(words []string) (Class, Reason) {
 		return Hard, ReasonNotInspection
 	}
 	c, ok := linuxInspection[cmd]
-	if !ok || c.refuse != nil && c.refuse(words[1:]) {
+	if !ok || slices.ContainsFunc(words[1:], refusedPath) {
+		return Hard, ReasonNotInspection
+	}
+	args := words[1:]
+	if c.verbs != nil {
+		if len(args) == 0 || !slices.Contains(c.verbs, args[0]) {
+			return Hard, ReasonNotInspection
+		}
+		args = args[1:]
+	}
+	positional, ok := c.options.parse(args)
+	if !ok || c.check != nil && !c.check(args, positional) {
 		return Hard, ReasonNotInspection
 	}
 	if c.reason == "" {
@@ -942,139 +974,196 @@ func linuxCommand(w string) (string, bool) {
 	return "", false
 }
 
-// inspection is a Linux command a line may run without a person in the
-// hub; refuse reports the arguments that take it out of inspection.
-type inspection struct {
-	reason Reason // "" for ReasonArguments
-	refuse func(args []string) bool
-}
-
-// linuxInspection: the only Linux commands that run without a person in
-// the hub (approval class: Go mode runs them), chosen because they read
-// the machine's state and write nothing, with their options that write,
-// change the system or never end refused. Left out on purpose: pagers
-// and editors (less, more, vi), encoders that would carry a secret past
-// the scrubbing (base64, xxd, od), printenv and env (the environment
-// holds secrets), sed, sort and uniq (they write files), docker inspect
-// (prints the environment), mount (mounts with arguments), and every
-// command that changes something (kill, cp, mv, ln, package managers,
-// firewalls, accounts, services, mail, remote shells…).
-var linuxInspection = map[string]inspection{
-	// Files.
-	"cat": {reason: ReasonFileRead}, "tac": {reason: ReasonFileRead}, "head": {reason: ReasonFileRead},
-	"tail": {reason: ReasonFileRead, refuse: func(a []string) bool { return linuxOption(a, "fF", "follow", "retry") }},
-	"grep": {reason: ReasonFileRead}, "egrep": {reason: ReasonFileRead}, "fgrep": {reason: ReasonFileRead},
-	"wc": {}, "ls": {}, "stat": {}, "du": {}, "df": {},
-	// find: -exec, -delete, -fprint… are hard already (linuxStrictHard).
-	"find": {},
-	// System.
-	"uptime": {}, "uname": {}, "id": {}, "who": {}, "w": {}, "whoami": {}, "last": {}, "free": {}, "ps": {},
-	"vmstat": {}, "iostat": {}, "nproc": {}, "lsblk": {}, "lscpu": {}, "lspci": {}, "lsusb": {}, "lsmod": {},
-	"lsof": {}, "sensors": {},
-	// top: only one batch iteration.
-	"top": {refuse: func(a []string) bool { return !linuxOption(a, "b") || !linuxOption(a, "n") }},
-	// hostname and date set what they show when given a value.
-	"hostname": {refuse: func(a []string) bool { return linuxPositional(a) || linuxOption(a, "Fb", "file", "boot") }},
-	"date": {refuse: func(a []string) bool {
-		return linuxOption(a, "s", "set") || !onlyFormat(a)
-	}},
-	"dmesg": {refuse: func(a []string) bool {
-		return linuxOption(a, "cCnDEwW", "clear", "read-clear", "console-level", "console-off", "console-on", "follow", "follow-new")
-	}},
-	// Network.
-	"ip":      {refuse: ipChanges},
-	"ss":      {refuse: func(a []string) bool { return linuxOption(a, "KD", "kill", "diag") }},
-	"netstat": {}, "dig": {}, "nslookup": {}, "host": {}, "traceroute": {}, "tracepath": {},
-	"ping":    {refuse: func(a []string) bool { return linuxOption(a, "f") || !pingBounded(a) }},
-	"arp":     {refuse: func(a []string) bool { return linuxOption(a, "dsf", "delete", "set", "file") }},
-	"ethtool": {refuse: ethtoolChanges},
-	// Services and logs.
-	"journalctl": {refuse: func(a []string) bool {
-		return linuxOption(a, "f", "follow", "vacuum-", "rotate", "flush", "sync", "relinquish-var",
-			"smart-relinquish-var", "setup-keys", "update-catalog")
-	}},
-	"systemctl": {refuse: func(a []string) bool { return !verbIn(a, systemctlRead) }},
-	"docker":    {refuse: containerChanges},
-	"podman":    {refuse: containerChanges},
-}
-
-var (
-	systemctlRead = []string{"", "status", "is-active", "is-enabled", "is-failed", "is-system-running", "list-units",
-		"list-unit-files", "list-timers", "list-sockets", "list-dependencies", "show", "cat"}
-	containerRead = []string{"ps", "logs", "images", "version", "info", "stats"}
-	ipObjects     = []string{"a", "addr", "address", "l", "link", "r", "ro", "route", "n", "neigh", "neighbor",
-		"neighbour", "ru", "rule", "maddr", "mroute"}
-	ipReadVerbs     = []string{"show", "list", "ls", "lst", "get"}
-	ethtoolReadOpts = []string{"-i", "--driver", "-S", "--statistics", "-k", "--show-features", "-a", "--show-pause",
-		"-g", "--show-ring", "-c", "--show-coalesce", "-m", "--module-info", "-T", "--show-time-stamping",
-		"-P", "--show-permaddr", "-l", "--show-channels"}
-)
-
-// linuxOption reports whether args hold one of the short options (a
-// letter of a cluster: -tf) or long ones (--name or --name=value; a name
-// ending with a dash is a prefix: vacuum-).
-func linuxOption(args []string, short string, long ...string) bool {
-	for _, a := range args {
-		if n, ok := strings.CutPrefix(a, "--"); ok {
-			n, _, _ = strings.Cut(n, "=")
-			for _, l := range long {
-				if n == l || strings.HasSuffix(l, "-") && strings.HasPrefix(n, l) {
-					return true
-				}
-			}
-			continue
+// refusedPath: a word that names, or may name, a file holding a secret:
+// /etc/shadow, /etc/gshadow, /etc/sudoers*, /root, any .ssh directory,
+// the box's and the hub's own files (/var/lib/relais, /etc/relais), a
+// process's files under /proc/PID (environ, root, cwd…), a private key's
+// usual name (id_*, *.pem, *.key); and any path that climbs (..) or
+// starts from a home (~). The value of --name=value is read too. A
+// symbolic link elsewhere is not seen.
+func refusedPath(w string) bool {
+	if _, v, ok := strings.Cut(w, "="); ok {
+		w = v
+	}
+	if strings.HasPrefix(w, "~") {
+		return true
+	}
+	segs := strings.Split(w, "/")
+	for _, s := range segs {
+		if s == ".." || s == ".ssh" {
+			return true
 		}
-		if len(a) > 1 && a[0] == '-' && strings.ContainsAny(a[1:], short) {
+	}
+	base := segs[len(segs)-1]
+	if strings.HasPrefix(base, "id_") || strings.HasSuffix(base, ".pem") || strings.HasSuffix(base, ".key") {
+		return true
+	}
+	if !strings.HasPrefix(w, "/") {
+		return false
+	}
+	clean := path.Clean(w)
+	for _, p := range []string{"/etc/shadow", "/etc/gshadow", "/etc/sudoers"} {
+		if strings.HasPrefix(clean, p) {
+			return true
+		}
+	}
+	for _, p := range []string{"/root", "/var/lib/relais", "/etc/relais"} {
+		if clean == p || strings.HasPrefix(clean, p+"/") {
+			return true
+		}
+	}
+	if p := strings.Split(clean, "/"); len(p) > 3 && p[1] == "proc" {
+		if _, err := strconv.Atoi(p[2]); err == nil || p[2] == "self" || p[2] == "thread-self" {
 			return true
 		}
 	}
 	return false
 }
 
-// linuxPositional reports whether args hold a word that is not an
-// option.
-func linuxPositional(args []string) bool {
-	return slices.ContainsFunc(args, func(a string) bool { return !strings.HasPrefix(a, "-") })
+// linuxOptions lists the options an inspection command accepts: short
+// letters without a value (flags) and with one (valued: -n 5, -n5), long
+// names in full (true: with a value, --name=v or --name v). Anything else
+// starting with a dash, an abbreviated long option, "-" and "--" among
+// them, is refused.
+type linuxOptions struct {
+	flags, valued string
+	long          map[string]bool
 }
 
-// onlyFormat: date's words that are not options are all +FORMAT.
-func onlyFormat(args []string) bool {
-	for i := 0; i < len(args); i++ {
-		if slices.Contains([]string{"-d", "-r", "-f"}, args[i]) {
-			i++
-		} else if !strings.HasPrefix(args[i], "-") && !strings.HasPrefix(args[i], "+") {
-			return false
-		}
-	}
-	return true
-}
-
-// verbIn: the first word of args that is not an option is one of verbs
-// ("" in verbs: none may be).
-func verbIn(args []string, verbs []string) bool {
-	for _, a := range args {
-		if !strings.HasPrefix(a, "-") {
-			return slices.Contains(verbs, a)
-		}
-	}
-	return slices.Contains(verbs, "")
-}
-
-// ipChanges: ip outside [options] OBJECT [show|list|get …]; -batch and
-// -force run commands from a file.
-func ipChanges(args []string) bool {
+// parse returns the words of args that are not options nor their
+// values; ok false on an option not listed.
+func (o linuxOptions) parse(args []string) (positional []string, ok bool) {
 	for i := 0; i < len(args); i++ {
 		a := args[i]
-		if !strings.HasPrefix(a, "-") {
-			rest := args[i+1:]
-			return !slices.Contains(ipObjects, a) || len(rest) > 0 && !slices.Contains(ipReadVerbs, rest[0])
+		switch {
+		case strings.HasPrefix(a, "--"):
+			name, _, withValue := strings.Cut(a[2:], "=")
+			valued, listed := o.long[name]
+			if !listed || withValue && !valued {
+				return nil, false
+			}
+			if valued && !withValue {
+				if i+1 == len(args) {
+					return nil, false
+				}
+				i++
+			}
+		case strings.HasPrefix(a, "-"):
+			if len(a) == 1 {
+				return nil, false
+			}
+			for j := 1; j < len(a); j++ {
+				c := a[j]
+				if strings.IndexByte(o.flags, c) >= 0 {
+					continue
+				}
+				if strings.IndexByte(o.valued, c) < 0 {
+					return nil, false
+				}
+				if j == len(a)-1 {
+					if i+1 == len(args) {
+						return nil, false
+					}
+					i++
+				}
+				break
+			}
+		default:
+			positional = append(positional, a)
 		}
-		switch strings.TrimLeft(a, "-") {
-		case "b", "batch", "force":
-			return true
-		case "n", "netns":
-			i++
+	}
+	return positional, true
+}
+
+// inspection is a Linux command a line may run without a person in the
+// hub: its verbs (the first argument must be one; no option before it),
+// its options, and a check of the whole.
+type inspection struct {
+	reason  Reason // "" for ReasonArguments
+	verbs   []string
+	options linuxOptions
+	check   func(args, positional []string) bool
+}
+
+// linuxInspection: the only Linux commands that run without a person in
+// the hub (approval class: Go mode runs them). Kept short on purpose:
+// each reads the machine's state and writes nothing with the options
+// listed; when in doubt a command is left out (find, sed, sort, less,
+// base64, printenv, lsof, netstat, podman…), and so is every command that
+// changes something.
+var linuxInspection = map[string]inspection{
+	// Files.
+	"cat":  {reason: ReasonFileRead, options: linuxOptions{flags: "nAbEsTv"}},
+	"head": {reason: ReasonFileRead, options: linuxOptions{valued: "nc", long: map[string]bool{"lines": true, "bytes": true}}},
+	"tail": {reason: ReasonFileRead, options: linuxOptions{valued: "nc", long: map[string]bool{"lines": true, "bytes": true}}},
+	// grep: no -r (a whole tree, secrets included), no -f (patterns from a file).
+	"grep": {reason: ReasonFileRead, options: linuxOptions{flags: "ivnclwxEFoHhs", valued: "mABCe",
+		long: map[string]bool{"ignore-case": false, "invert-match": false, "line-number": false, "count": false, "max-count": true}}},
+	"ls":    {options: linuxOptions{flags: "laAhtrSdi1FR"}},
+	"stat":  {},
+	"wc":    {options: linuxOptions{flags: "lwcm"}},
+	"du":    {options: linuxOptions{flags: "shac", valued: "d", long: map[string]bool{"max-depth": true}}},
+	"df":    {options: linuxOptions{flags: "hiTPl"}},
+	"lsblk": {options: linuxOptions{flags: "fap"}},
+	// System.
+	"uptime": {options: linuxOptions{flags: "ps"}, check: none},
+	"uname":  {options: linuxOptions{flags: "arsnmvopi"}, check: none},
+	"id":     {options: linuxOptions{flags: "ugGn"}},
+	"who":    {check: none},
+	"whoami": {check: none},
+	"free":   {options: linuxOptions{flags: "hmgkbtw"}, check: none},
+	"ps":     {options: linuxOptions{flags: "efAauxwlH", valued: "p"}},
+	"top":    {options: linuxOptions{flags: "b", valued: "n"}, check: func(a, _ []string) bool { return slices.Contains(a, "-b") && hasNumber(a, "-n") }},
+	"nproc":  {check: none},
+	// hostname and date set what they show when given a value.
+	"hostname": {options: linuxOptions{flags: "IifsdA"}, check: none},
+	"date":     {options: linuxOptions{flags: "uR"}, check: func(_, p []string) bool { return len(p) == 0 || len(p) == 1 && strings.HasPrefix(p[0], "+") }},
+	"dmesg":    {options: linuxOptions{flags: "Tkx"}, check: none},
+	// Network.
+	"ip": {verbs: ipObjects, check: func(_, p []string) bool { return len(p) == 0 || slices.Contains(ipReadVerbs, p[0]) }},
+	"ss": {options: linuxOptions{flags: "tuanlps46xwHeimo"}},
+	"ping": {options: linuxOptions{flags: "46nq", valued: "cWwI"}, check: func(a, p []string) bool {
+		return len(p) == 1 && validHost(p[0]) && pingBounded(a)
+	}},
+	"traceroute": {options: linuxOptions{flags: "n46IT", valued: "wqm"}, check: oneHost},
+	"dig":        {check: func(_, p []string) bool { return len(p) >= 1 }},
+	"nslookup":   {check: func(_, p []string) bool { return len(p) >= 1 && len(p) <= 2 }},
+	// Services and logs.
+	"journalctl": {options: linuxOptions{flags: "krxa", valued: "unpo", long: map[string]bool{"no-pager": false,
+		"unit": true, "lines": true, "priority": true, "since": true, "until": true, "reverse": false, "dmesg": false,
+		"output": true, "boot": false}}, check: none},
+	"systemctl": {verbs: systemctlRead, options: linuxOptions{flags: "la", valued: "n",
+		long: map[string]bool{"no-pager": false, "full": false, "all": false, "failed": false, "lines": true, "type": true, "state": true}}},
+	"docker": {verbs: []string{"ps", "logs"}, options: linuxOptions{flags: "aqt", valued: "n",
+		long: map[string]bool{"all": false, "no-trunc": false, "tail": true, "timestamps": false, "since": true, "until": true}}},
+}
+
+var (
+	systemctlRead = []string{"status", "is-active", "is-enabled", "is-failed", "is-system-running", "list-units",
+		"list-unit-files", "list-timers", "list-sockets", "list-dependencies", "show", "cat"}
+	ipObjects = []string{"a", "addr", "address", "l", "link", "r", "ro", "route", "n", "neigh", "neighbor",
+		"neighbour", "ru", "rule", "maddr", "mroute"}
+	ipReadVerbs = []string{"show", "list", "ls", "lst", "get"}
+)
+
+// none: no word other than options.
+func none(_, positional []string) bool { return len(positional) == 0 }
+
+// oneHost: exactly one address or host name.
+func oneHost(_, positional []string) bool { return len(positional) == 1 && validHost(positional[0]) }
+
+// hasNumber: option o (-n 1) or its attached form (-n1) has a number.
+func hasNumber(args []string, o string) bool {
+	for i, a := range args {
+		v, ok := strings.CutPrefix(a, o)
+		if !ok {
+			continue
 		}
+		if v == "" && i+1 < len(args) {
+			v = args[i+1]
+		}
+		_, err := strconv.Atoi(v)
+		return err == nil
 	}
 	return false
 }
@@ -1093,25 +1182,4 @@ func pingBounded(args []string) bool {
 		return err == nil && n >= 1 && n <= 100
 	}
 	return false
-}
-
-// ethtoolChanges: ethtool other than an interface alone or one of the
-// options that show.
-func ethtoolChanges(args []string) bool {
-	if len(args) == 1 && !strings.HasPrefix(args[0], "-") {
-		return false
-	}
-	return len(args) == 0 || !slices.Contains(ethtoolReadOpts, args[0])
-}
-
-// containerChanges: docker or podman other than ps, logs (not
-// following), images, version, info, stats --no-stream.
-func containerChanges(args []string) bool {
-	if !verbIn(args, containerRead) {
-		return true
-	}
-	if slices.Contains(args, "stats") && !slices.Contains(args, "--no-stream") {
-		return true
-	}
-	return slices.Contains(args, "logs") && linuxOption(args, "f", "follow")
 }

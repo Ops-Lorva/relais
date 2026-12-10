@@ -51,7 +51,7 @@ func TestClassifyIOS(t *testing.T) {
 			{"wr", Approval, ReasonSaveOrCopy},
 			{"write memory", Approval, ReasonSaveOrCopy},
 			{"copy running-config startup-config", Approval, ReasonSaveOrCopy},
-			{"copy tftp://10.0.0.9/new.cfg running-config", Approval, ReasonSaveOrCopy},
+			{"copy tftp://10.0.0.9/new.cfg running-config", Hard, ReasonNetworkCopy},
 			{"copy flash:a.bin usbflash0:a.bin", Approval, ReasonSaveOrCopy},
 			{"clear counters", Approval, ReasonClear},
 			{"clear ip arp", Approval, ReasonClear},
@@ -63,7 +63,7 @@ func TestClassifyIOS(t *testing.T) {
 			{"ssh -l admin 10.0.0.3", Approval, ReasonPivot},
 			{"telnet 10.0.0.3", Approval, ReasonPivot},
 			{"show run | include secret", Approval, ReasonDevicePipe},
-			{"show run > flash:x", Approval, ReasonDevicePipe},
+			{"show run > flash:x", Hard, ReasonNetworkCopy},
 			{"show clock; reload", Hard, ReasonReload},
 			{"show clock & x", Approval, ReasonDevicePipe},
 			{"show `x`", Approval, ReasonDevicePipe},
@@ -103,7 +103,7 @@ func TestClassifyIOS(t *testing.T) {
 			{"copy /noverify startup-config ftp:", Hard, ReasonNetworkCopy},
 			{"copy flash:x scp://u@10.0.0.9/x", Hard, ReasonNetworkCopy},
 			{"cop run http://10.0.0.9/r", Hard, ReasonNetworkCopy},
-			{"archive config", Approval, ReasonSaveOrCopy},
+			{"archive config", Hard, ReasonNetworkCopy},
 			{"show run | redirect tftp://10.0.0.9/x", Hard, ReasonNetworkCopy},
 			{"path tftp://10.0.0.9/$h", Hard, ReasonNetworkCopy},
 		})
@@ -148,7 +148,7 @@ func TestClassifyAruba(t *testing.T) {
 			{"zeroize", Hard, ReasonErase},
 			{"copy running-config tftp 10.0.0.9 r.cfg", Hard, ReasonNetworkCopy},
 			{"copy startup-config sftp user@10.0.0.9 r.cfg", Hard, ReasonNetworkCopy},
-			{"copy tftp startup-config 10.0.0.9 r.cfg", Hard, ReasonReplaceConfig},
+			{"copy tftp startup-config 10.0.0.9 r.cfg", Hard, ReasonNetworkCopy},
 			{"copy running-config startup-config", Approval, ReasonSaveOrCopy},
 		})
 	}
@@ -213,10 +213,10 @@ func TestClassifyLinux(t *testing.T) {
 		{"journalctl -n 5 -u x", Approval, ReasonArguments},
 		{"systemctl status ssh", Approval, ReasonArguments},
 		{"systemctl restart ssh", Hard, ReasonNotInspection},
-		{"cat /etc/shadow", Approval, ReasonFileRead},
+		{"cat /etc/shadow", Hard, ReasonNotInspection},
 		{"ssh 10.0.0.3", Hard, ReasonNotInspection},
 		{"ls -la /etc", Approval, ReasonArguments},
-		{"find /etc -name x", Approval, ReasonArguments},
+		{"find /etc -name x", Hard, ReasonNotInspection},
 		{"sed -n 1p /etc/hosts", Hard, ReasonNotInspection},
 
 		// Shell syntax: never modelled, always hard.
