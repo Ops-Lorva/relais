@@ -2,6 +2,6 @@
 
 package boitiers
 
-// sousRace : le détecteur de courses ralentit tout, les chronométrages
-// n'ont plus de sens.
+// sousRace: the race detector slows everything down, timings no longer
+// make sense.
 const sousRace = true

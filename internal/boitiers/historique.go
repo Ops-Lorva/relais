@@ -17,34 +17,33 @@ import (
 	"github.com/Ops-Lorva/relais/internal/ui"
 )
 
-// parPage : lignes par page de l'historique.
+// parPage: rows per page of the history.
 const parPage = 50
 
-// Genres de l'historique (?k=), dans l'ordre des puces.
+// History kinds (?k=), in the chips' order.
 var genres = []string{"session", "script", "config", "outil"}
 
-// evenement est une ligne de l'historique du boîtier : session de
-// terminal, exécution de script, configuration sauvegardée, opération
-// préparée ou outil.
+// evenement is a row of the box's history: terminal session, script
+// execution, saved configuration, prepared operation or tool.
 type evenement struct {
 	Genre     string // session, script, operation, config, outil
 	Temps     int64
-	Connexion string // valeur (console:console1, ssh:…), "shell", ou ""
-	Quoi      string // nom du script, titre de l'opération, type d'outil
-	Detail    string // cible d'un outil
+	Connexion string // value (console:console1, ssh:…), "shell", or ""
+	Quoi      string // script name, operation title, tool type
+	Detail    string // target of a tool
 	Qui       string
-	Ref       string // id de la session, de l'exécution, de l'opération, de l'outil
+	Ref       string // id of the session, execution, operation, tool
 	Etat      string
-	Duree     int64 // session : secondes, -1 en cours
-	Fichier   int64 // config : fichier rangé dans le site
+	Duree     int64 // session: seconds, -1 in progress
+	Fichier   int64 // config: file filed in the site
 	NomFich   string
 	SiteFich  int64
 }
 
-// historique rend la page (1…) des événements du boîtier, du plus récent
-// au plus ancien, du genre k ("" : tous) ; plus dit qu'une page suit.
-// Chaque branche ne lit que les lignes utiles par son index (boitier_id,
-// temps).
+// historique returns page (1…) of the box's events, from the most recent
+// to the oldest, of kind k ("": all); plus says a page follows. Each
+// branch only reads the useful rows through its index (boitier_id,
+// time).
 func historique(ctx context.Context, d *app.Deps, boitierID int64, k string, page int) ([]evenement, bool, error) {
 	debut := (page - 1) * parPage
 	n := debut + parPage + 1
@@ -124,7 +123,7 @@ func historique(ctx context.Context, d *app.Deps, boitierID int64, k string, pag
 	return l, plus, nil
 }
 
-// ligneHistorique est une ligne prête à rendre.
+// ligneHistorique is a row ready to render.
 type ligneHistorique struct {
 	evenement
 	URL, Connexion, Quoi, Lien, LienURL string
@@ -134,10 +133,11 @@ type vueHistorique struct {
 	Tete         fiche.TeteBoitier
 	Puces        []ui.Puce
 	Lignes       []ligneHistorique
-	Avant, Apres string // pages plus récente et plus ancienne
+	Avant, Apres string // more recent and older pages
 }
 
-// adresseHistorique rend /devices/{id}/history avec k et p (p 1 omise).
+// adresseHistorique returns /devices/{id}/history with k and p (p 1
+// omitted).
 func adresseHistorique(id int64, k string, p int) string {
 	q := url.Values{}
 	if k != "" {
@@ -153,7 +153,7 @@ func adresseHistorique(id int64, k string, p int) string {
 	return s
 }
 
-// dureeLue rend une durée de session lisible.
+// dureeLue returns a readable session duration.
 func dureeLue(ctx context.Context, s int64) string {
 	switch {
 	case s < 0:
@@ -166,9 +166,9 @@ func dureeLue(ctx context.Context, s int64) string {
 	return i18n.TC(ctx, "devices.history.dur.h", s/3600, s%3600/60)
 }
 
-// pageHistorique sert GET /devices/{id}/history?k=&p= : sessions,
-// exécutions, configurations sauvegardées, opérations et outils du
-// boîtier, en lecture seule.
+// pageHistorique serves GET /devices/{id}/history?k=&p=: the box's
+// sessions, executions, saved configurations, operations and tools,
+// read-only.
 func pageHistorique(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	ctx := r.Context()
 	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)

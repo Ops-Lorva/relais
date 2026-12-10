@@ -5,9 +5,9 @@ import (
 	"testing"
 )
 
-// TestFicheAgentSansOperations (QA 0.6.0) : le badge « à mettre à jour »
-// d'un agent 0.5.x dit que les opérations manquent ; d'un agent 0.6.x,
-// que les adresses SSH manquent ; un agent 0.7.0 n'en a aucun.
+// TestFicheAgentSansOperations (QA 0.6.0): the "to update" badge of a
+// 0.5.x agent says the operations are missing; of a 0.6.x agent, that the
+// SSH addresses are missing; a 0.7.0 agent has none.
 func TestFicheAgentSansOperations(t *testing.T) {
 	d, mux := parc(t)
 	for version, titre := range map[string]string{

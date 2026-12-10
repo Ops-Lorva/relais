@@ -11,10 +11,9 @@ import (
 	"github.com/Ops-Lorva/relais/internal/app"
 )
 
-// historiqueDeTest remplit Relais-04 : une session console, une session
-// shell, une exécution de script, une sauvegarde rangée dans le site, une
-// opération préparée et un ping, de 1000 à 1500 ; une exécution de
-// Relais-02 (Cabinet Est).
+// historiqueDeTest fills Relais-04: a console session, a shell session, a
+// script execution, a backup filed in the site, a prepared operation and a
+// ping, from 1000 to 1500; an execution of Relais-02 (Cabinet Est).
 func historiqueDeTest(t *testing.T, d *app.Deps) {
 	t.Helper()
 	for _, q := range []string{
@@ -38,7 +37,7 @@ func historiqueDeTest(t *testing.T, d *app.Deps) {
 	}
 }
 
-// lignes rend les data-href des lignes du tableau, dans l'ordre.
+// lignes returns the data-href of the table's rows, in order.
 func lignes(html string) []string {
 	var l []string
 	for _, p := range strings.Split(html, `<tr data-href="`)[1:] {
@@ -47,9 +46,9 @@ func lignes(html string) []string {
 	return l
 }
 
-// TestHistoriqueUnion : sessions, exécutions, configurations sauvegardées,
-// opérations et outils du boîtier, du plus récent au plus ancien ; rien
-// d'un autre boîtier.
+// TestHistoriqueUnion: the box's sessions, executions, saved
+// configurations, operations and tools, from the most recent to the
+// oldest; nothing from another box.
 func TestHistoriqueUnion(t *testing.T) {
 	d, mux := parc(t)
 	historiqueDeTest(t, d)
@@ -74,8 +73,8 @@ func TestHistoriqueUnion(t *testing.T) {
 	}
 }
 
-// TestHistoriqueSessionDeScript : une session ouverte par un script
-// porte le nom du script, pas l'identifiant de son exécution.
+// TestHistoriqueSessionDeScript: a session opened by a script carries the
+// script's name, not its execution's identifier.
 func TestHistoriqueSessionDeScript(t *testing.T) {
 	d, mux := parc(t)
 	historiqueDeTest(t, d)
@@ -93,8 +92,8 @@ func TestHistoriqueSessionDeScript(t *testing.T) {
 	}
 }
 
-// TestHistoriqueSessionSSH : une session du terminal SSH porte le nom de
-// l'adresse déclarée (nom lu), pas une console.
+// TestHistoriqueSessionSSH: an SSH terminal session carries the name of
+// the declared address (read name), not a console.
 func TestHistoriqueSessionSSH(t *testing.T) {
 	d, mux := parc(t)
 	historiqueDeTest(t, d)
@@ -117,8 +116,8 @@ func TestHistoriqueSessionSSH(t *testing.T) {
 	}
 }
 
-// TestHistoriqueFiltre : ?k= ne garde qu'un genre ; une valeur inconnue
-// montre tout, sans ressortir.
+// TestHistoriqueFiltre: ?k= keeps only one kind; an unknown value shows
+// everything, without echoing it.
 func TestHistoriqueFiltre(t *testing.T) {
 	d, mux := parc(t)
 	historiqueDeTest(t, d)
@@ -142,8 +141,8 @@ func TestHistoriqueFiltre(t *testing.T) {
 	}
 }
 
-// TestHistoriquePagination : 50 lignes par page, pages suivante et
-// précédente, filtre gardé ; une page illisible est la première.
+// TestHistoriquePagination: 50 rows per page, next and previous pages,
+// filter kept; an unreadable page is the first.
 func TestHistoriquePagination(t *testing.T) {
 	d, mux := parc(t)
 	historiqueDeTest(t, d)
@@ -170,8 +169,8 @@ func TestHistoriquePagination(t *testing.T) {
 	}
 }
 
-// TestHistoriqueAutreSite404 : boîtier d'un autre site, inconnu ou
-// illisible : 404.
+// TestHistoriqueAutreSite404: box of another site, unknown or unreadable:
+// 404.
 func TestHistoriqueAutreSite404(t *testing.T) {
 	d, mux := parc(t)
 	historiqueDeTest(t, d)
@@ -182,9 +181,9 @@ func TestHistoriqueAutreSite404(t *testing.T) {
 	}
 }
 
-// TestHistoriqueRapide : 10 000 lignes par table, la première page et la
-// vingtième se lisent en moins de 50 ms (le coût d'une page croît avec son
-// rang : décalage, pas de curseur).
+// TestHistoriqueRapide: 10,000 rows per table, the first page and the
+// twentieth are read in less than 50 ms (a page's cost grows with its
+// rank: offset, no cursor).
 func TestHistoriqueRapide(t *testing.T) {
 	if testing.Short() || sousRace {
 		t.Skip("banc")

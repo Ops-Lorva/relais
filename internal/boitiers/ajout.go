@@ -19,23 +19,23 @@ import (
 	"github.com/Ops-Lorva/relais/internal/ui"
 )
 
-// Durée de validité d'un code d'appairage.
+// Validity period of a pairing code.
 const dureeCode = 24 * time.Hour
 
-// alphabetCode : 32 signes, sans 0, O, 1 ni I.
+// alphabetCode: 32 signs, without 0, O, 1 or I.
 const alphabetCode = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
 
 var (
-	// ErrNomPris : un boîtier, ou un code en attente, porte déjà ce nom.
+	// ErrNomPris: a box, or a pending code, already carries this name.
 	ErrNomPris = errors.New("boitiers: nom déjà pris")
-	// ErrNomVide : le nom est obligatoire.
+	// ErrNomVide: the name is mandatory.
 	ErrNomVide = errors.New("boitiers: nom obligatoire")
-	// ErrSiteInconnu : le site choisi n'existe pas.
+	// ErrSiteInconnu: the chosen site does not exist.
 	ErrSiteInconnu = errors.New("boitiers: site inconnu")
 )
 
-// messageErreur rend le texte affiché pour une erreur de saisie, dans la
-// langue de ctx.
+// messageErreur returns the text displayed for an input error, in ctx's
+// language.
 func messageErreur(ctx context.Context, err error) string {
 	switch {
 	case errors.Is(err, ErrNomPris):
@@ -48,9 +48,9 @@ func messageErreur(ctx context.Context, err error) string {
 	return i18n.TC(ctx, "ui.error.internal")
 }
 
-// CreerCodeAppairage enregistre un code d'appairage pour un futur boîtier
-// nommé nom, rattaché à siteID (nil : le site par défaut), et rend le code
-// en clair (XXXX-XXXX) et son expiration. Seul son hash est conservé.
+// CreerCodeAppairage records a pairing code for a future box named nom,
+// attached to siteID (nil: the default site), and returns the code in
+// clear (XXXX-XXXX) and its expiry. Only its hash is kept.
 func CreerCodeAppairage(ctx context.Context, d *app.Deps, nom string, siteID *int64, parID int64) (clair string, expire time.Time, err error) {
 	nom = strings.TrimSpace(nom)
 	if nom == "" {
@@ -106,8 +106,8 @@ func CreerCodeAppairage(ctx context.Context, d *app.Deps, nom string, siteID *in
 	return clair, expire, nil
 }
 
-// genererCode tire 8 signes de alphabetCode (32 signes : un octet & 31
-// est uniforme).
+// genererCode draws 8 signs from alphabetCode (32 signs: a byte & 31 is
+// uniform).
 func genererCode() string {
 	b := make([]byte, 8)
 	rand.Read(b)
@@ -117,12 +117,12 @@ func genererCode() string {
 	return string(b[:4]) + "-" + string(b[4:])
 }
 
-// ajout est la donnée du gabarit ajouter.
+// ajout is the data of the ajouter template.
 type ajout struct {
 	Nom      string
-	SiteID   int64 // présélectionné : le site par défaut
+	SiteID   int64 // preselected: the default site
 	Sites    []site
-	Code     string // affiché une seule fois, juste après la génération
+	Code     string // displayed only once, right after generation
 	Expire   time.Time
 	Commande string
 	Codes    []codeAttente
@@ -131,7 +131,7 @@ type ajout struct {
 type codeAttente struct {
 	Nom, Site string
 	Expire    int64
-	BoitierID sql.NullInt64 // renseigné une fois le code utilisé
+	BoitierID sql.NullInt64 // filled in once the code is used
 }
 
 func pageAjouter(w http.ResponseWriter, r *http.Request, d *app.Deps) {
@@ -140,7 +140,7 @@ func pageAjouter(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 
 func ajouter(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	a := ajout{Nom: strings.TrimSpace(r.PostFormValue("nom"))}
-	// Sans site choisi : le site par défaut (CreerCodeAppairage).
+	// Without a chosen site: the default site (CreerCodeAppairage).
 	var siteID *int64
 	if r.PostFormValue("site_id") != "" {
 		var ok bool
@@ -167,15 +167,15 @@ func ajouter(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 		erreurInterne(w, r, err)
 		return
 	}
-	// L'adresse publique (RELAIS_PUBLIC_URL) d'abord : derrière un proxy,
-	// l'hôte de la requête peut être l'adresse interne du hub.
+	// The public address (RELAIS_PUBLIC_URL) first: behind a proxy, the
+	// request's host can be the hub's internal address.
 	hub := d.Cfg.URLPublique
 	if hub == "" {
 		hub = urlHub(r, d.Cfg.ProxiesFiables)
 	}
 	a.Commande = "relais-agent appairer --hub " + hub
 	if strings.HasPrefix(hub, "http://") {
-		// Banc d'essai : sans l'option, l'agent refuse un hub en clair.
+		// Test bench: without the option, the agent refuses a hub in clear.
 		a.Commande += " --insecure-http"
 	}
 	a.Commande += " --code " + a.Code
@@ -221,9 +221,10 @@ func afficherAjout(w http.ResponseWriter, r *http.Request, d *app.Deps, a ajout,
 	ui.Afficher(w, r, gabarits, "ajouter", ui.Page{Titre: i18n.TC(r.Context(), "devices.add.title"), Nav: "boitiers", Donnees: a, Message: message})
 }
 
-// urlHub rend l'URL du hub telle que vue par le navigateur, pour la
-// commande à taper sur le boîtier quand RELAIS_PUBLIC_URL n'est pas définie. X-Forwarded-Proto n'est lu que si la
-// requête vient d'un proxy de fiables (RELAIS_TRUSTED_PROXIES).
+// urlHub returns the hub's URL as seen by the browser, for the command to
+// type on the box when RELAIS_PUBLIC_URL is not set. X-Forwarded-Proto is
+// only read if the request comes from a trusted proxy
+// (RELAIS_TRUSTED_PROXIES).
 func urlHub(r *http.Request, fiables []netip.Prefix) string {
 	proto := "http"
 	if r.TLS != nil {

@@ -12,9 +12,9 @@ import (
 	"github.com/Ops-Lorva/relais/internal/ui"
 )
 
-// revoquer sert POST /devices/{id}/revoke : le boîtier est marqué révoqué
-// (son jeton reste en base, refusé), son pair WireGuard retiré et sa
-// connexion fermée. Le second bouton de la fiche envoie confirm=1.
+// revoquer serves POST /devices/{id}/revoke: the box is marked revoked
+// (its token stays in the database, refused), its WireGuard peer removed
+// and its connection closed. The sheet's second button sends confirm=1.
 func revoquer(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	ctx := r.Context()
 	b, ok, err := boitierVisible(r, d)

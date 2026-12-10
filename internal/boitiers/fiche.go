@@ -22,29 +22,29 @@ import (
 	"github.com/Ops-Lorva/relais/internal/ui"
 )
 
-// apercu est la donnée du gabarit fiche (onglet Aperçu).
+// apercu is the data of the fiche template (Overview tab).
 type apercu struct {
 	Tete       fiche.TeteBoitier
 	Connexions []connexion
-	// Manque liste ce qui manque pour partir chez le client (clés de
-	// catalogue) ; vide : prêt à partir. Prevu : profil prévu à l'arrivée.
+	// Manque lists what is missing to go to the client (catalog keys); empty:
+	// ready to go. Prevu: profile planned on arrival.
 	Manque      []string
 	Prevu       string
-	Admin       bool   // droit boitiers.gerer
-	Adresses    bool   // droit adresses.gerer
-	Declarer    bool   // adresses.gerer ou ssh.libre : déclarer une adresse SSH
-	Sites       []site // admin seulement, pour Déplacer
+	Admin       bool   // boitiers.gerer right
+	Adresses    bool   // adresses.gerer right
+	Declarer    bool   // adresses.gerer or ssh.libre: declare an SSH address
+	Sites       []site // admin only, for Move
 	SiteCourant int64
 	Wifi        reglages.WifiGestion
-	// Saisie : formulaire d'ajout d'une adresse SSH refusé (adresse, port).
+	// Saisie: refused SSH address add form (address, port).
 	Saisie map[string]string
 }
 
-// Pret dit si le boîtier est prêt à partir.
+// Pret says whether the box is ready to go.
 func (a apercu) Pret() bool { return len(a.Manque) == 0 }
 
-// Manquant dit si le point quoi (tunnel, site, profile, planned,
-// settings) manque pour partir.
+// Manquant says whether item quoi (tunnel, site, profile, planned,
+// settings) is missing to go.
 func (a apercu) Manquant(quoi string) bool {
 	return slices.Contains(a.Manque, "profiles.ready.missing."+quoi)
 }
@@ -55,7 +55,7 @@ type site struct {
 	ParDefaut bool
 }
 
-// boitierVisible lit le boîtier {id} de la requête s'il est visible.
+// boitierVisible reads the request's box {id} if it is visible.
 func boitierVisible(r *http.Request, d *app.Deps) (boitier, bool, error) {
 	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
 	if err != nil {
@@ -68,7 +68,7 @@ func boitierVisible(r *http.Request, d *app.Deps) (boitier, bool, error) {
 	return bs[0], true, nil
 }
 
-// ancienOnglet est un onglet console de la 0.6 (?tab=console1).
+// ancienOnglet is a 0.6 console tab (?tab=console1).
 var ancienOnglet = regexp.MustCompile(`^console[0-9]{1,3}$`)
 
 func pageFiche(w http.ResponseWriter, r *http.Request, d *app.Deps) {
@@ -81,8 +81,8 @@ func pageFiche(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	}
 	base := "/devices/" + strconv.FormatInt(id, 10)
 	if r.URL.Query().Has("tab") {
-		// Onglets de la 0.6 : console, réseau ; tout autre, dont l'ancien
-		// onglet des équipements, mène à l'Aperçu.
+		// 0.6 tabs: console, network; any other, including the old devices tab,
+		// leads to the Overview.
 		cible := base
 		switch tab := r.URL.Query().Get("tab"); {
 		case tab == "network":
@@ -103,9 +103,8 @@ func pageFiche(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	afficherFiche(w, r, d, id, http.StatusOK, "", nil)
 }
 
-// afficherFiche affiche l'Aperçu du boîtier id ; message (erreur) et
-// saisie (formulaire d'ajout d'une adresse SSH refusé : adresse, port)
-// sont réaffichés.
+// afficherFiche displays the Overview of box id; message (error) and
+// saisie (refused SSH address add form: address, port) are redisplayed.
 func afficherFiche(w http.ResponseWriter, r *http.Request, d *app.Deps, id int64, code int, message string, saisie map[string]string) {
 	ctx := r.Context()
 	u := app.UtilisateurDe(ctx)
@@ -169,8 +168,9 @@ func listerSites(r *http.Request, d *app.Deps) ([]site, error) {
 	return ss, rows.Err()
 }
 
-// lireSite rend le site choisi dans le champ site_id ; ok est faux si le
-// site n'existe pas (ou n'est pas choisi : plus de boîtier sans site).
+// lireSite returns the site chosen in the site_id field; ok is false if
+// the site does not exist (or is not chosen: no more boxes without a
+// site).
 func lireSite(r *http.Request, d *app.Deps) (id *int64, nom string, ok bool, err error) {
 	n, err := strconv.ParseInt(r.PostFormValue("site_id"), 10, 64)
 	if err != nil {
@@ -186,7 +186,7 @@ func lireSite(r *http.Request, d *app.Deps) (id *int64, nom string, ok bool, err
 	return &n, nom, true, nil
 }
 
-// deplacer change le site d'un boîtier et tient l'historique boitier_sites.
+// deplacer changes a box's site and keeps the boitier_sites history.
 func deplacer(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	b, ok, err := boitierVisible(r, d)
 	if err != nil {

@@ -6,8 +6,8 @@ import (
 	"testing"
 )
 
-// TestAjouterBoitierRefait : la page d'ajout suit la fiche refaite — fil
-// d'Ariane, deux cartes (nom et site ; code d'appairage et codes émis).
+// TestAjouterBoitierRefait: the add page follows the redone sheet —
+// breadcrumb, two cards (name and site; pairing code and issued codes).
 func TestAjouterBoitierRefait(t *testing.T) {
 	_, mux := parc(t)
 	html := faire(t, mux, admin, "GET", "/devices/new", nil).Body.String()
@@ -25,9 +25,9 @@ func TestAjouterBoitierRefait(t *testing.T) {
 	}
 }
 
-// TestAjouterAuBureau : la page d'ajout propose le site par défaut,
-// présélectionné, sans « Sans site » ; un code émis sans site choisi
-// vise le site par défaut.
+// TestAjouterAuBureau: the add page offers the default site, preselected,
+// without "Sans site"; a code issued without a chosen site targets the
+// default site.
 func TestAjouterAuBureau(t *testing.T) {
 	d, mux := parc(t)
 	html := faire(t, mux, admin, "GET", "/devices/new", nil).Body.String()
@@ -46,8 +46,8 @@ func TestAjouterAuBureau(t *testing.T) {
 	}
 }
 
-// TestFicheSansChoixSansSite : le choix du site d'un boîtier n'offre plus
-// « Sans site » ; au Bureau, « Prêt à partir » dit le site à choisir.
+// TestFicheSansChoixSansSite: the choice of a box's site no longer offers
+// "Sans site"; at the Bureau, "Prêt à partir" says which site to choose.
 func TestFicheSansChoixSansSite(t *testing.T) {
 	_, mux := parc(t)
 	html := faire(t, mux, admin, "GET", "/devices/3", nil).Body.String()

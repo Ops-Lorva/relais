@@ -11,9 +11,9 @@ import (
 	"github.com/Ops-Lorva/relais/internal/publication"
 )
 
-// TestFicheOngletScripts : la fiche mène aux scripts du boîtier (page
-// servie par internal/executions) pour qui voit son site, quel que soit
-// l'agent (la page dit elle-même si l'agent sert les scripts).
+// TestFicheOngletScripts: the sheet leads to the box's scripts (page
+// served by internal/executions) for whoever sees its site, whatever the
+// agent (the page itself says whether the agent serves scripts).
 func TestFicheOngletScripts(t *testing.T) {
 	d, mux := parc(t)
 	for _, u := range []*app.Utilisateur{admin, lea, marcNord} {
@@ -31,9 +31,9 @@ func TestFicheOngletScripts(t *testing.T) {
 	}
 }
 
-// TestFicheAgentSansScripts (QA 0.5.0) : le badge « à mettre à jour »
-// d'un agent antérieur à 0.5.0 dit que les scripts manquent ; avant
-// 0.4.0, que le shell et les outils manquent.
+// TestFicheAgentSansScripts (QA 0.5.0): the "to update" badge of an agent
+// older than 0.5.0 says the scripts are missing; before 0.4.0, that the
+// shell and the tools are missing.
 func TestFicheAgentSansScripts(t *testing.T) {
 	d, mux := parc(t)
 	badge := `<span class="badge up" title="En 0.5.0 : scripts indisponibles">à mettre à jour</span>`
@@ -47,8 +47,8 @@ func TestFicheAgentSansScripts(t *testing.T) {
 	}
 }
 
-// TestFicheConfiance : la fiche dit si le boîtier reconnaît la clé de
-// publication du hub, ou l'a refusée (à accepter sur place).
+// TestFicheConfiance: the sheet says whether the box recognises the hub's
+// publishing key, or has refused it (to accept on site).
 func TestFicheConfiance(t *testing.T) {
 	d, mux := parc(t)
 	if html := faire(t, mux, admin, "GET", "/devices/4", nil).Body.String(); !strings.Contains(html, "Signature <b>—</b>") {
@@ -66,8 +66,9 @@ func TestFicheConfiance(t *testing.T) {
 	}
 }
 
-// TestFicheIsolementReseau (red team J5) : le boîtier annonce que son
-// noyau ne ferme pas le tunnel aux scripts ; la fiche le montre, discret.
+// TestFicheIsolementReseau (red team J5): the box announces that its
+// kernel does not close the tunnel to scripts; the sheet shows it,
+// discreetly.
 func TestFicheIsolementReseau(t *testing.T) {
 	d, mux := parc(t)
 	publication.Register(http.NewServeMux(), d)

@@ -9,10 +9,9 @@ import (
 	"github.com/Ops-Lorva/relais/internal/ui"
 )
 
-// Compteur rend la fonction qui compte les boîtiers visibles, en ligne et
-// hors ligne, pour le compteur du rail (branchée sur ui.CompterBoitiers
-// au démarrage). Une
-// seule requête légère : elle passe à chaque page.
+// Compteur returns the function that counts the visible boxes, online and
+// offline, for the rail's counter (plugged into ui.CompterBoitiers at
+// startup). A single light query: it runs on every page.
 func Compteur(d *app.Deps) func(*http.Request) ui.CompteBoitiers {
 	return func(r *http.Request) ui.CompteBoitiers {
 		var p ui.CompteBoitiers

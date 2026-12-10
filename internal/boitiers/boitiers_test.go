@@ -27,15 +27,15 @@ import (
 var (
 	admin = &app.Utilisateur{ID: 1, Nom: "Bruno", Role: "admin"}
 	lea   = &app.Utilisateur{ID: 2, Nom: "Léa", Role: "technicien", Droits: droits.Technicien(), TousSites: true}
-	// Marc : Clinique Nord, et le site par défaut comme tout technicien
+	// Marc: Clinique Nord, and the default site like every technician
 	// (sites_visibles).
 	marcNord = &app.Utilisateur{ID: 3, Nom: "Marc", Role: "technicien", Droits: droits.Technicien(), Sites: []int64{1, 9}}
 )
 
-// parc prépare : Clinique Nord (1), Cabinet Est (2), Bureau (9, site par
-// défaut) ; Relais-04 sur Clinique Nord avec deux ports (console1 répond,
-// nom lu SW-CLINIQUE ; console2 muet), Relais-02 sur Cabinet Est sans
-// port, Relais-03 au Bureau.
+// parc prepares: Clinique Nord (1), Cabinet Est (2), Bureau (9, default
+// site); Relais-04 on Clinique Nord with two ports (console1 answers, name
+// read SW-CLINIQUE; console2 silent), Relais-02 on Cabinet Est without a
+// port, Relais-03 at the Bureau.
 func parc(t *testing.T) (*app.Deps, *http.ServeMux) {
 	t.Helper()
 	d := apptest.Deps(t)
@@ -113,7 +113,7 @@ func TestParcColonnes(t *testing.T) {
 			t.Errorf("parc sans %q", m)
 		}
 	}
-	// En ligne d'abord, puis par nom.
+	// Online first, then by name.
 	i3, i2, i4 := strings.Index(html, "Relais-03"), strings.Index(html, "Relais-02"), strings.Index(html, "Relais-04")
 	if !(i3 < i2 && i2 < i4) {
 		t.Errorf("ordre : 03=%d 02=%d 04=%d", i3, i2, i4)
@@ -123,7 +123,7 @@ func TestParcColonnes(t *testing.T) {
 	}
 }
 
-// noms rend les boîtiers listés par la page, dans l'ordre.
+// noms returns the boxes listed by the page, in order.
 func noms(t *testing.T, mux http.Handler, u *app.Utilisateur, chemin string) []string {
 	t.Helper()
 	html := faire(t, mux, u, "GET", chemin, nil).Body.String()
@@ -134,10 +134,10 @@ func noms(t *testing.T, mux http.Handler, u *app.Utilisateur, chemin string) []s
 	return l
 }
 
-// TestListeFiltres : puces Tous, En ligne, Hors ligne, À mettre à jour
-// (agent antérieur à 0.7.0) avec leurs comptes, filtre par site (ou sans
-// site), recherche sur le nom, le site, les consoles et les adresses ;
-// une valeur inconnue est ignorée.
+// TestListeFiltres: chips All, Online, Offline, To update (agent older
+// than 0.7.0) with their counts, filter by site (or without a site),
+// search on the name, the site, the consoles and the addresses; an unknown
+// value is ignored.
 func TestListeFiltres(t *testing.T) {
 	d, mux := parc(t)
 	enLigne(d, 4)
@@ -184,23 +184,23 @@ func TestListeFiltres(t *testing.T) {
 	if html := faire(t, mux, admin, "GET", "/devices?q=%22%3E%3Cimg+src%3Dx%3E", nil).Body.String(); strings.Contains(html, "<img") {
 		t.Error("recherche réinjectée sans échappement")
 	}
-	// Marc ne voit ni le boîtier ni le site de Cabinet Est.
+	// Marc sees neither the box nor the site of Cabinet Est.
 	if got := noms(t, mux, marcNord, "/devices?site=2"); strings.Join(got, ",") != "Relais-04,Relais-03" {
 		t.Errorf("Marc, site 2 : %v", got)
 	}
 	if html := faire(t, mux, marcNord, "GET", "/devices", nil).Body.String(); strings.Contains(html, "Cabinet Est") {
 		t.Error("Marc : site d'un autre dans le filtre")
 	}
-	// Chaque ligne ouvre son panneau ; son nom mène à la fiche, sans JS.
+	// Each row opens its panel; its name leads to the sheet, without JS.
 	html = faire(t, mux, admin, "GET", "/devices?f=on", nil).Body.String()
 	if !strings.Contains(html, `<tr data-href="/devices?f=on&amp;sel=4" data-sel="4" tabindex="0">`) || !strings.Contains(html, `<a class="rl" href="/devices/4">Relais-04</a>`) {
 		t.Errorf("ligne :\n%s", html)
 	}
 }
 
-// TestPanneauSel : ?sel= ouvre le panneau du boîtier : connexions avec
-// « Ouvrir », Shell, Outils, Scripts, Historique, réseau, dernière
-// activité, lien vers la fiche ; la croix garde les filtres.
+// TestPanneauSel: ?sel= opens the box's panel: connections with "Ouvrir",
+// Shell, Tools, Scripts, History, network, last activity, link to the
+// sheet; the cross keeps the filters.
 func TestPanneauSel(t *testing.T) {
 	d, mux := parc(t)
 	enLigne(d, 4)
@@ -232,7 +232,7 @@ func TestPanneauSel(t *testing.T) {
 	if !strings.Contains(html, `<tr class="sel" data-href=`) {
 		t.Error("ligne choisie non marquée")
 	}
-	// Hors ligne : pas de « Ouvrir ».
+	// Offline: no "Ouvrir".
 	d.Agents.(*apptest.FauxAgents).Deconnecter(4)
 	html = faire(t, mux, admin, "GET", "/devices?sel=4", nil).Body.String()
 	if strings.Contains(html[strings.Index(html, `<aside`):], ">Ouvrir</a>") {
@@ -240,9 +240,9 @@ func TestPanneauSel(t *testing.T) {
 	}
 }
 
-// TestPanneauAgentAncien : Shell et Outils demandent un agent 0.4.0,
-// Scripts un agent 0.5.0 ; avant, le bouton cède la place au badge « à
-// mettre à jour ».
+// TestPanneauAgentAncien: Shell and Tools require a 0.4.0 agent, Scripts
+// a 0.5.0 agent; before that, the button gives way to the "to update"
+// badge.
 func TestPanneauAgentAncien(t *testing.T) {
 	d, mux := parc(t)
 	enLigne(d, 4)
@@ -264,8 +264,8 @@ func TestPanneauAgentAncien(t *testing.T) {
 	}
 }
 
-// TestPanneauSelInconnu : un sel inconnu, illisible ou hors droits est
-// ignoré, sans rien révéler.
+// TestPanneauSelInconnu: an unknown, unreadable or out-of-rights sel is
+// ignored, without revealing anything.
 func TestPanneauSelInconnu(t *testing.T) {
 	_, mux := parc(t)
 	for _, chemin := range []string{"/devices?sel=2", "/devices?sel=99", "/devices?sel=abc", "/devices?sel=%22%3E%3Cimg%3E"} {
@@ -277,8 +277,8 @@ func TestPanneauSelInconnu(t *testing.T) {
 	}
 }
 
-// TestOngletsRestentDansLaFiche : les onglets de la fiche mènent tous à
-// des pages de la fiche, plus à ?tab= ; Aperçu est l'onglet actif.
+// TestOngletsRestentDansLaFiche: the sheet's tabs all lead to pages of the
+// sheet, no longer to ?tab=; Overview is the active tab.
 func TestOngletsRestentDansLaFiche(t *testing.T) {
 	d, mux := parc(t)
 	enLigne(d, 4)
@@ -296,8 +296,8 @@ func TestOngletsRestentDansLaFiche(t *testing.T) {
 	}
 }
 
-// TestAncienOngletRedirige : ?tab= (0.6) répond 301 vers la page de la
-// fiche ; une valeur inconnue mène à l'Aperçu ; les droits d'abord.
+// TestAncienOngletRedirige: ?tab= (0.6) answers 301 to the sheet's page;
+// an unknown value leads to the Overview; rights first.
 func TestAncienOngletRedirige(t *testing.T) {
 	_, mux := parc(t)
 	for tab, veut := range map[string]string{
@@ -317,10 +317,10 @@ func TestAncienOngletRedirige(t *testing.T) {
 	}
 }
 
-// TestApercuConnexionsNomAffiche : l'Aperçu montre le nom affiché de
-// chaque connexion (choisi, sinon lu, sinon « Console N ») et, pour qui
-// peut agir, renommer, revenir au nom lu, retirer une adresse et en
-// ajouter une (sous élévation).
+// TestApercuConnexionsNomAffiche: the Overview shows the displayed name of
+// each connection (chosen, otherwise read, otherwise "Console N") and, for
+// whoever can act, rename, revert to the read name, remove an address and
+// add one (under elevation).
 func TestApercuConnexionsNomAffiche(t *testing.T) {
 	d, mux := parc(t)
 	enLigne(d, 4)
@@ -336,8 +336,8 @@ func TestApercuConnexionsNomAffiche(t *testing.T) {
 			t.Errorf("aperçu sans %q", m)
 		}
 	}
-	// Retirer une adresse SSH : droit adresses.gerer (M1) ; la déclarer :
-	// adresses.gerer ou ssh.libre, que le groupe Technicien livré a.
+	// Removing an SSH address: adresses.gerer right (M1); declaring it:
+	// adresses.gerer or ssh.libre, which the shipped Technician group has.
 	if m := "/connections/ssh:192.0.2.10/retire"; strings.Contains(html, m) {
 		t.Errorf("technicienne : %q proposé", m)
 	}
@@ -365,15 +365,15 @@ func TestApercuConnexionsNomAffiche(t *testing.T) {
 	if !strings.Contains(html, `<span class="pn">Coeur</span>`) || !strings.Contains(html, `action="/devices/4/connections/console:console1/name/reset"`) || strings.Contains(html, "console 1 · nom lu") {
 		t.Errorf("nom choisi :\n%s", html)
 	}
-	// Marc voit Relais-03 (Bureau, site par défaut) et y agit.
+	// Marc sees Relais-03 (Bureau, default site) and acts on it.
 	html = faire(t, mux, marcNord, "GET", "/devices/3", nil).Body.String()
 	if !strings.Contains(html, `action="/devices/3/connections/ssh"`) || !strings.Contains(html, "Aucune connexion") {
 		t.Errorf("Marc, Relais-03 :\n%s", html)
 	}
 }
 
-// TestAjouterBoitierInchange : la page d'ajout reste celle de la 0.6,
-// réservée à l'admin.
+// TestAjouterBoitierInchange: the add page stays the 0.6 one, reserved for
+// the admin.
 func TestAjouterBoitierInchange(t *testing.T) {
 	_, mux := parc(t)
 	html := faire(t, mux, admin, "GET", "/devices/new", nil).Body.String()
@@ -426,8 +426,7 @@ func TestDeplacerBoitier(t *testing.T) {
 	if n != 1 {
 		t.Errorf("journal : %d ligne(s)", n)
 	}
-	// Plus de « Sans site » : refusé, comme un site inconnu ; rien ne
-	// change.
+	// No more "Sans site": refused, like an unknown site; nothing changes.
 	for _, v := range []string{"", "99", "x"} {
 		if w := faire(t, mux, admin, "POST", "/devices/4/site", url.Values{"site_id": {v}}); w.Code != 400 {
 			t.Errorf("site %q : code %d", v, w.Code)
@@ -437,7 +436,7 @@ func TestDeplacerBoitier(t *testing.T) {
 	if site != 2 {
 		t.Errorf("après refus : site_id = %d", site)
 	}
-	// Du Bureau vers un client.
+	// From the Bureau to a client.
 	if w := faire(t, mux, admin, "POST", "/devices/3/site", url.Values{"site_id": {"1"}}); w.Code != http.StatusSeeOther {
 		t.Fatalf("Bureau → Clinique Nord : %d", w.Code)
 	}
@@ -483,8 +482,8 @@ func TestCodeAppairage(t *testing.T) {
 	if strings.Contains(html, "install.sh") {
 		t.Error("ligne install.sh affichée")
 	}
-	// Hub joint en http:// (banc d'essai) : la commande porte l'option
-	// sans laquelle l'agent refuse (F3, audit v1).
+	// Hub reached over http:// (test bench): the command carries the option
+	// without which the agent refuses (F3, v1 audit).
 	r = httptest.NewRequest("POST", "/devices/new", strings.NewReader(url.Values{"nom": {"Relais-07"}, "site_id": {"1"}}.Encode()))
 	r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	r.Host = "127.0.0.1:8470"
@@ -493,8 +492,8 @@ func TestCodeAppairage(t *testing.T) {
 	if html := w.Body.String(); !strings.Contains(html, "relais-agent appairer --hub http://127.0.0.1:8470 --insecure-http --code ") {
 		t.Error("commande d'appairage en http:// sans --insecure-http")
 	}
-	// RELAIS_PUBLIC_URL définie : la commande la reprend, quel que soit
-	// l'hôte de la requête, et jamais avec --insecure-http si elle est en https.
+	// RELAIS_PUBLIC_URL set: the command uses it, whatever the request's host,
+	// and never with --insecure-http if it is https.
 	d.Cfg.URLPublique = "https://relais.example.com"
 	t.Cleanup(func() { d.Cfg.URLPublique = "" })
 	r = httptest.NewRequest("POST", "/devices/new", strings.NewReader(url.Values{"nom": {"Relais-08"}, "site_id": {"1"}}.Encode()))
@@ -519,7 +518,8 @@ func TestCodeAppairage(t *testing.T) {
 	if ecart := time.Until(time.Unix(expire, 0)) - 24*time.Hour; ecart > time.Minute || ecart < -time.Minute {
 		t.Errorf("expiration décalée de %v", ecart)
 	}
-	// La liste des codes en attente reprend le nouveau, sans le code en clair.
+	// The list of pending codes includes the new one, without the code in
+	// clear.
 	html = faire(t, mux, admin, "GET", "/devices/new", nil).Body.String()
 	if !strings.Contains(html, "Relais-06") || !strings.Contains(html, "en attente") {
 		t.Error("code en attente absent de la liste")
@@ -549,8 +549,8 @@ func TestCodeAppairageNomPris(t *testing.T) {
 	}
 }
 
-// TestCompteurParc : le compteur du rail compte les boîtiers visibles,
-// non révoqués, en ligne et hors ligne.
+// TestCompteurParc: the rail's counter counts the visible, non-revoked
+// boxes, online and offline.
 func TestCompteurParc(t *testing.T) {
 	d, mux := parc(t)
 	enLigne(d, 4)
@@ -603,7 +603,7 @@ func TestURLHubProtoDeConfiance(t *testing.T) {
 	}
 }
 
-// TestParcLangues : le parc et la fiche suivent la langue de la requête.
+// TestParcLangues: the fleet and the sheet follow the request's language.
 func TestParcLangues(t *testing.T) {
 	d, mux := parc(t)
 	enLigne(d, 3)
@@ -628,8 +628,8 @@ func TestParcLangues(t *testing.T) {
 	}
 }
 
-// TestRevocationRetirePair : révoquer retire le pair, ferme la connexion,
-// journalise, publie boitier.revoque ; le jeton est ensuite refusé.
+// TestRevocationRetirePair: revoking removes the peer, closes the
+// connection, logs, publishes boitier.revoque; the token is then refused.
 func TestRevocationRetirePair(t *testing.T) {
 	d, mux := parc(t)
 	tun := d.Tunnel.(*apptest.FauxTunnel)
@@ -643,7 +643,7 @@ func TestRevocationRetirePair(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// Sans le second bouton, rien n'est révoqué.
+	// Without the second button, nothing is revoked.
 	if w := faire(t, mux, admin, "POST", "/devices/4/revoke", url.Values{}); w.Code != http.StatusBadRequest {
 		t.Fatalf("sans confirmation : code %d", w.Code)
 	}
@@ -682,7 +682,7 @@ func TestRevocationRetirePair(t *testing.T) {
 		t.Fatal("boitier.revoque non publié")
 	}
 
-	// Nouvelle connexion de l'agent : 401.
+	// New connection of the agent: 401.
 	r := httptest.NewRequest("GET", "/agent/v1", nil)
 	r.Header.Set("Authorization", "Bearer "+jeton)
 	rec := httptest.NewRecorder()
@@ -690,7 +690,7 @@ func TestRevocationRetirePair(t *testing.T) {
 	if rec.Code != http.StatusUnauthorized {
 		t.Fatalf("connexion après révocation : code %d", rec.Code)
 	}
-	// Le boîtier quitte le parc ; une seconde révocation ne trouve rien.
+	// The box leaves the fleet; a second revocation finds nothing.
 	if w := faire(t, mux, admin, "GET", "/devices", nil); strings.Contains(w.Body.String(), "Relais-04") {
 		t.Error("boîtier révoqué encore au parc")
 	}
@@ -711,8 +711,8 @@ func TestRevocationTechnicien(t *testing.T) {
 	}
 }
 
-// TestFicheBoutonRevoquer : l'admin voit Révoquer et sa confirmation, pas
-// le technicien.
+// TestFicheBoutonRevoquer: the admin sees Revoke and its confirmation, not
+// the technician.
 func TestFicheBoutonRevoquer(t *testing.T) {
 	_, mux := parc(t)
 	b := faire(t, mux, admin, "GET", "/devices/4", nil).Body.String()
@@ -739,8 +739,8 @@ func TestDeplacementPublie(t *testing.T) {
 	}
 }
 
-// TestFicheProfilEtPretAPartir : la bande d'état dit le profil actif et
-// son état ; la carte « Prêt à partir » dit ce qui manque.
+// TestFicheProfilEtPretAPartir: the status strip states the active
+// profile and its state; the "Prêt à partir" card states what is missing.
 func TestFicheProfilEtPretAPartir(t *testing.T) {
 	d, mux := parc(t)
 	if _, err := d.DB.Exec(`UPDATE boitiers SET profil_actif = 'DHCP', profil_etat = 'retour', profil_etat_le = 1 WHERE id = 4`); err != nil {
@@ -762,8 +762,8 @@ func TestFicheProfilEtPretAPartir(t *testing.T) {
 	}
 }
 
-// TestFicheWifiGestion : l'Aperçu montre le Wi‑Fi de gestion voulu ;
-// l'admin choisit la surcharge du boîtier (élévation).
+// TestFicheWifiGestion: the Overview shows the wanted management Wi‑Fi;
+// the admin chooses the box's override (elevation).
 func TestFicheWifiGestion(t *testing.T) {
 	d, mux := parc(t)
 	corps := faire(t, mux, admin, "GET", "/devices/4", nil).Body.String()
@@ -785,9 +785,9 @@ func TestFicheWifiGestion(t *testing.T) {
 	}
 }
 
-// TestFicheOngletsShellOutils : la fiche mène au terminal et aux outils
-// du boîtier pour qui voit son site ; le technicien d'un autre site n'a
-// pas la fiche.
+// TestFicheOngletsShellOutils: the sheet leads to the box's terminal and
+// tools for whoever sees its site; the technician of another site does not
+// get the sheet.
 func TestFicheOngletsShellOutils(t *testing.T) {
 	_, mux := parc(t)
 	for _, u := range []*app.Utilisateur{admin, lea, marcNord} {
@@ -803,9 +803,9 @@ func TestFicheOngletsShellOutils(t *testing.T) {
 	}
 }
 
-// TestFicheAgentTropAncien : un agent 0.3.1 porte le badge « à mettre à
-// jour » qui dit ce qui lui manque. Un agent « dev » (compilé sans
-// -ldflags) est tenu pour récent.
+// TestFicheAgentTropAncien: a 0.3.1 agent carries the "to update" badge
+// stating what it lacks. A "dev" agent (built without -ldflags) is
+// considered recent.
 func TestFicheAgentTropAncien(t *testing.T) {
 	d, mux := parc(t)
 	d.DB.Exec(`UPDATE boitiers SET version_agent = '0.3.1' WHERE id = 4`)
@@ -820,8 +820,8 @@ func TestFicheAgentTropAncien(t *testing.T) {
 	}
 }
 
-// TestFicheTransport : en ligne, la fiche dit par où passe l'agent, le
-// tunnel ou le secours HTTPS ; hors ligne, depuis quand.
+// TestFicheTransport: online, the sheet states which way the agent goes,
+// the tunnel or the HTTPS fallback; offline, since when.
 func TestFicheTransport(t *testing.T) {
 	d, mux := parc(t)
 	if html := faire(t, mux, lea, "GET", "/devices/4", nil).Body.String(); strings.Contains(html, "secours HTTPS") || !strings.Contains(html, `<span class="dot off"></span>Hors ligne · vu `) {
@@ -840,9 +840,9 @@ func TestFicheTransport(t *testing.T) {
 	}
 }
 
-// TestFicheLiensJalon6 : plus de lien vers les équipements (refonte
-// 0.7) ; « Préparer une opération » pour qui peut agir sur son site
-// seulement (site par défaut : tout technicien).
+// TestFicheLiensJalon6: no more link to the devices (0.7 redesign);
+// "Préparer une opération" only for whoever can act on its site (default
+// site: every technician).
 func TestFicheLiensJalon6(t *testing.T) {
 	_, mux := parc(t)
 	for _, c := range []struct {
@@ -862,9 +862,9 @@ func TestFicheLiensJalon6(t *testing.T) {
 	}
 }
 
-// TestFicheReafficheAdresseRefusee : la fiche réaffichée après une adresse
-// SSH refusée (connexions.AfficherFiche) garde la saisie, formulaire
-// ouvert, champ marqué, avec l'erreur.
+// TestFicheReafficheAdresseRefusee: the sheet redisplayed after a refused
+// SSH address (connexions.AfficherFiche) keeps the input, form open, field
+// marked, with the error.
 func TestFicheReafficheAdresseRefusee(t *testing.T) {
 	_, _ = parc(t)
 	if connexions.AfficherFiche == nil {

@@ -21,37 +21,38 @@ import (
 	"github.com/Ops-Lorva/relais/internal/ui"
 )
 
-// boitier est un boîtier tel que lu pour le parc, la baie et la fiche.
+// boitier is a box as read for the fleet, the rack and the sheet.
 type boitier struct {
 	ID       int64
 	Nom      string
 	SiteID   *int64
-	Site     string // "" = sans site
+	Site     string // "" = no site
 	IPTunnel string
 	Reseau   agentproto.Reseau
 	VuLe     sql.NullInt64
 	EnLigne  bool
 	Ports    []port
-	// Profil réseau actif et son état (actif, essai, retour, echec).
+	// Active network profile and its state (actif, essai, retour, echec).
 	ProfilActif, ProfilEtat string
 	Version                 string
-	// AMettreAJour : l'agent précède agentproto.VersionAgentConnexions.
+	// AMettreAJour: the agent predates agentproto.VersionAgentConnexions.
 	AMettreAJour bool
-	// AgentAncien : l'agent annoncé précède agentproto.VersionAgentMin et
-	// ne sert ni le shell ni les outils.
+	// AgentAncien: the announced agent predates agentproto.VersionAgentMin and
+	// serves neither the shell nor the tools.
 	AgentAncien bool
-	// AgentSansScripts : l'agent précède agentproto.VersionAgentScripts et
-	// ne sert pas les scripts.
+	// AgentSansScripts: the agent predates agentproto.VersionAgentScripts and
+	// does not serve the scripts.
 	AgentSansScripts bool
-	// AgentSansOperations : l'agent précède
-	// agentproto.VersionAgentOperations et ne sert ni opérations
-	// préparées ni relectures.
+	// AgentSansOperations: the agent predates
+	// agentproto.VersionAgentOperations and serves neither prepared operations
+	// nor rereads.
 	AgentSansOperations bool
 }
 
-// port est un port console du boîtier. NomConsole : nom choisi, sinon nom
-// lu par la sonde (nom d'hôte de l'appareil branché), vide sinon ; c'est
-// la seule trace de l'appareil que garde le hub (refonte 0.7).
+// port is a console port of the box. NomConsole: chosen name, otherwise
+// name read by the probe (host name of the plugged device), empty
+// otherwise; it is the only trace of the device the hub keeps (0.7
+// redesign).
 type port struct {
 	ID, Nom    string
 	Adaptateur bool
@@ -61,7 +62,7 @@ type port struct {
 	NomConsole string
 }
 
-// Etat rend l'état du port pour ui.Unite et la fonction cable.
+// Etat returns the port's state for ui.Unite and the cable function.
 func (p port) Etat() string {
 	switch {
 	case !p.Adaptateur:
@@ -72,13 +73,13 @@ func (p port) Etat() string {
 	return "muet"
 }
 
-// Numero rend « 1 » pour « console1 ».
+// Numero returns "1" for "console1".
 func (p port) Numero() string {
 	return strings.TrimPrefix(p.ID, "console")
 }
 
-// Libelle rend le nom affiché du port : nom choisi ou lu, sinon
-// « Console N ».
+// Libelle returns the port's displayed name: chosen or read name,
+// otherwise "Console N".
 func (p port) Libelle(langue string) string {
 	if p.NomConsole != "" {
 		return p.NomConsole
@@ -86,7 +87,7 @@ func (p port) Libelle(langue string) string {
 	return i18n.T(langue, "devices.port.label", p.Numero())
 }
 
-// Adresse rend la première adresse côté client, ou "".
+// Adresse returns the first client-side address, or "".
 func (b boitier) Adresse() string {
 	if len(b.Reseau.Adresses) > 0 {
 		return b.Reseau.Adresses[0]
@@ -94,8 +95,8 @@ func (b boitier) Adresse() string {
 	return ""
 }
 
-// correspond dit si le boîtier répond à la recherche q (en minuscules) :
-// nom, site, consoles, adresses.
+// correspond says whether the box matches search q (lowercase): name,
+// site, consoles, addresses.
 func (b boitier) correspond(q string) bool {
 	champs := append([]string{b.Nom, b.Site, b.IPTunnel}, b.Reseau.Adresses...)
 	for _, p := range b.Ports {
@@ -109,8 +110,8 @@ func (b boitier) correspond(q string) bool {
 	return false
 }
 
-// lister rend les boîtiers non révoqués visibles par u, en ligne d'abord
-// puis par nom ; seul restreint la liste à un boîtier.
+// lister returns the non-revoked boxes visible to u, online first then by
+// name; seul restricts the list to one box.
 func lister(ctx context.Context, d *app.Deps, u *app.Utilisateur, seul *int64) ([]boitier, error) {
 	filtre, args := auth.FiltreBoitiers(u, "b")
 	filtre += " AND b.revoque_le IS NULL"
@@ -142,7 +143,7 @@ func lister(ctx context.Context, d *app.Deps, u *app.Utilisateur, seul *int64) (
 			b.SiteID = &site.Int64
 		}
 		if reseau != "" {
-			json.Unmarshal([]byte(reseau), &b.Reseau) // un réseau illisible s'affiche vide
+			json.Unmarshal([]byte(reseau), &b.Reseau) // an unreadable network displays empty
 		}
 		b.EnLigne = d.Agents.EnLigne(b.ID)
 		index[b.ID] = len(bs)
@@ -192,7 +193,7 @@ func lister(ctx context.Context, d *app.Deps, u *app.Utilisateur, seul *int64) (
 	return bs, nil
 }
 
-// comparerPorts range console2 avant console10.
+// comparerPorts orders console2 before console10.
 func comparerPorts(a, b string) int {
 	na, ea := strconv.Atoi(strings.TrimPrefix(a, "console"))
 	nb, eb := strconv.Atoi(strings.TrimPrefix(b, "console"))
@@ -202,19 +203,19 @@ func comparerPorts(a, b string) int {
 	return cmp.Compare(a, b)
 }
 
-// vueParc est la donnée du gabarit parc.
+// vueParc is the data of the parc template.
 type vueParc struct {
 	Boitiers []boitier
 	Total    int
 	Puces    []ui.Puce
 	Sites    []site
-	F, Site  string // filtres retenus : f (on, off, maj, bureau), site (ID)
+	F, Site  string // selected filters: f (on, off, maj, bureau), site (ID)
 	Q        string
 	Sel      *panneau
 	Admin    bool
 }
 
-// panneau est le détail d'un boîtier dans le panneau latéral (?sel=).
+// panneau is a box's detail in the side panel (?sel=).
 type panneau struct {
 	boitier
 	ViaTunnel  bool
@@ -222,13 +223,12 @@ type panneau struct {
 	Activite   []activite
 }
 
-// connexion est une connexion d'un boîtier, avec l'adresse de son
-// terminal.
+// connexion is a connection of a box, with its terminal's address.
 type connexion struct {
 	connexions.Connexion
 }
 
-// C rend le paramètre c du terminal : « console1 », « ssh:192.0.2.10 ».
+// C returns the terminal's c parameter: "console1", "ssh:192.0.2.10".
 func (c connexion) C() string {
 	if c.Type == "console" {
 		return strings.TrimPrefix(c.Valeur, "console:")
@@ -236,12 +236,12 @@ func (c connexion) C() string {
 	return c.Valeur
 }
 
-// Ouvrable dit si le terminal de la connexion peut s'ouvrir.
+// Ouvrable says whether the connection's terminal can open.
 func (c connexion) Ouvrable(enLigne bool) bool {
 	return enLigne && c.Etat != "none"
 }
 
-// activite est une exécution récente du boîtier.
+// activite is a recent execution of the box.
 type activite struct {
 	Debut             int64
 	Script, Connexion string
@@ -256,8 +256,8 @@ func lireConnexions(ctx context.Context, d *app.Deps, id int64) ([]connexion, er
 	return cs, err
 }
 
-// garder dit si le boîtier passe le filtre f ; bureau : le boîtier est au
-// site par défaut, d'identifiant bureau.
+// garder says whether the box passes filter f; bureau: the box is at the
+// default site, with identifier bureau.
 func garder(b boitier, f string, bureau int64) bool {
 	switch f {
 	case "on":
@@ -272,8 +272,8 @@ func garder(b boitier, f string, bureau int64) bool {
 	return true
 }
 
-// adresseParc rend /devices avec le filtre f, la recherche et le site
-// retenus.
+// adresseParc returns /devices with filter f, the search and the selected
+// site.
 func adresseParc(f, q, site string) string {
 	v := url.Values{}
 	for k, x := range map[string]string{"f": f, "q": q, "site": site} {
@@ -353,8 +353,7 @@ func pageParc(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	ui.Afficher(w, r, gabarits, "parc", ui.Page{Titre: i18n.TC(ctx, "devices.list.title"), Nav: "boitiers", Donnees: v})
 }
 
-// lirePanneau lit les connexions et les deux dernières exécutions du
-// boîtier.
+// lirePanneau reads the box's connections and last two executions.
 func lirePanneau(ctx context.Context, d *app.Deps, b boitier) (*panneau, error) {
 	p := &panneau{boitier: b, ViaTunnel: b.EnLigne && d.Agents.ViaTunnel(b.ID)}
 	var err error
