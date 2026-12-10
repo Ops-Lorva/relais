@@ -1,7 +1,7 @@
 {{define "contenu"}}{{with .Donnees}}{{$admin := .Tete.Admin}}{{$id := .Tete.ID}}{{template "tete-site" .Tete}}
 {{with $.Message}}<span class="badge ko">{{.}}</span>{{end}}
-{{- /* Aperçu : documentation à gauche (réseaux, équipements, baies),
-     boîtiers, coordonnées et historique en colonne de contexte. */}}
+{{- /* Aperçu: documentation on the left (networks, devices, racks),
+     boxes, contact details and history in the context column. */}}
 <div class="ecran"><div class="pile">
 <section class="pan"><header><h2><a href="/sites/{{$id}}/networks">{{t "ui.site.tab.networks"}}</a></h2>{{with .Doc.Reseaux}}<span class="badge">{{len .}}</span>{{end}}
 {{- if .Doc.ADocumenter}}<div class="r"><span class="muted" style="font-size:12.5px">{{t "sites.doc.todo"}}</span><a class="badge up mono" href="{{.Doc.CheminADocumenter}}">{{.Doc.ADocumenter}}</a></div>{{end}}</header>

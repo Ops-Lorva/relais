@@ -19,9 +19,9 @@ import (
 	"github.com/Ops-Lorva/relais/internal/droits"
 )
 
-// fichiersSite range dans le site 1 une configuration sensible déposée
-// par une exécution (h-1, Relais-04) et un résultat à la racine ; dans le
-// site 2, un fichier. Rend leurs identifiants.
+// fichiersSite files into site 1 a sensitive configuration dropped by an
+// execution (h-1, Relais-04) and a result at the root; into site 2, a
+// file. Returns their identifiers.
 func fichiersSite(t *testing.T, d *app.Deps) (config, resultat, autre int64) {
 	t.Helper()
 	ctx := context.Background()
@@ -89,7 +89,7 @@ func TestFichiersDuSite(t *testing.T) {
 	if strings.Contains(b, "est.txt") {
 		t.Error("fichier d'un autre site")
 	}
-	// Filtres et recherche.
+	// Filters and search.
 	b = faire(t, mux, marcNord, "GET", "/sites/1/files?d=configs", nil).Body.String()
 	if !strings.Contains(b, "sw-nord_") || strings.Contains(b, "scan_192") {
 		t.Errorf("filtre configurations :\n%s", b)
@@ -103,9 +103,9 @@ func TestFichiersDuSite(t *testing.T) {
 	_ = autre
 }
 
-// TestFenetreDepot : « Déposer » ouvre une fenêtre (dossier en segments,
-// fichier) ; sans script, ?add=1 la rend ouverte par le serveur. Qui ne
-// peut pas déposer n'a ni le bouton ni la fenêtre.
+// TestFenetreDepot: "Déposer" opens a window (folder as segments, file);
+// without a script, ?add=1 returns it open from the server. Whoever
+// cannot upload has neither the button nor the window.
 func TestFenetreDepot(t *testing.T) {
 	_, mux := preparer(t)
 	b := faire(t, mux, marcNord, "GET", "/sites/1/files", nil).Body.String()
@@ -126,9 +126,9 @@ func TestFenetreDepot(t *testing.T) {
 	}
 }
 
-// TestFichiersCadenas : un fichier d'un dossier sensible porte le cadenas
-// et ne se télécharge que par un formulaire sous élévation ; les autres
-// par un lien.
+// TestFichiersCadenas: a file of a sensitive folder carries the padlock
+// and can only be downloaded through a form under elevation; the others
+// through a link.
 func TestFichiersCadenas(t *testing.T) {
 	d, mux := preparer(t)
 	config, resultat, _ := fichiersSite(t, d)
@@ -169,7 +169,7 @@ func TestFichiersAutreSite404(t *testing.T) {
 func TestFichierEnEvidence(t *testing.T) {
 	d, mux := preparer(t)
 	config, resultat, _ := fichiersSite(t, d)
-	// ?f= met le fichier en évidence, même hors du filtre courant.
+	// ?f= highlights the file, even outside the current filter.
 	b := faire(t, mux, marcNord, "GET", "/sites/1/files?d=results&f="+strconv.FormatInt(config, 10), nil).Body.String()
 	if !strings.Contains(b, `<tr class="sel" data-sel="`+strconv.FormatInt(config, 10)+`"`) {
 		t.Errorf("fichier non mis en évidence :\n%s", b)
@@ -187,13 +187,13 @@ func TestLienExecutionDOrigine(t *testing.T) {
 	}
 }
 
-// poserFichier poste un fichier vers /sites/{site}/files.
+// poserFichier posts a file to /sites/{site}/files.
 func poserFichier(t *testing.T, mux http.Handler, u *app.Utilisateur, site, dossier, nom, contenu string) *httptest.ResponseRecorder {
 	t.Helper()
 	return poserFichierEleve(t, mux, u, site, dossier, nom, contenu, true)
 }
 
-// poserFichierEleve poste un fichier, sous élévation ou non.
+// poserFichierEleve posts a file, under elevation or not.
 func poserFichierEleve(t *testing.T, mux http.Handler, u *app.Utilisateur, site, dossier, nom, contenu string, eleve bool) *httptest.ResponseRecorder {
 	t.Helper()
 	var corps bytes.Buffer
@@ -216,8 +216,8 @@ func poserFichierEleve(t *testing.T, mux http.Handler, u *app.Utilisateur, site,
 
 func TestDeposerFichier(t *testing.T) {
 	d, mux := preparer(t)
-	preparerGroupes(t, d) // compte de Marc, auteur des dépôts
-	// Dossier sensible des configurations : élévation exigée.
+	preparerGroupes(t, d) // Marc's account, author of the drops
+	// Sensitive configurations folder: elevation required.
 	if w := poserFichierEleve(t, mux, marcNord, "1", "configs", "sw-nord.cfg", "hostname sw-nord", false); w.Code != http.StatusForbidden {
 		t.Errorf("configuration sans élévation : %d", w.Code)
 	}
@@ -244,7 +244,7 @@ func TestDeposerFichier(t *testing.T) {
 	if racine != 1 {
 		t.Error("résultat hors de la racine du site")
 	}
-	// Doublon : page réaffichée avec un message.
+	// Duplicate: page displayed again with a message.
 	if w := poserFichier(t, mux, marcNord, "1", "results", "notes.txt", "n"); w.Code != http.StatusConflict {
 		t.Errorf("doublon : %d", w.Code)
 	}
@@ -254,14 +254,14 @@ func TestEnvoyerVers(t *testing.T) {
 	d, mux := preparer(t)
 	config, resultat, _ := fichiersSite(t, d)
 	d.Agents.(*apptest.FauxAgents).Connecter(4)
-	// Panneau : boîtiers du site.
+	// Panel: the site's boxes.
 	b := faire(t, mux, marcNord, "GET", "/sites/1/files?side=send&f="+strconv.FormatInt(resultat, 10), nil).Body.String()
 	for _, m := range []string{`class="drawer open"`, `action="/sites/1/files/` + strconv.FormatInt(resultat, 10) + `/send"`, `<option value="4">Relais-04</option>`} {
 		if !strings.Contains(b, m) {
 			t.Errorf("panneau d'envoi : %q absent", m)
 		}
 	}
-	// Fichier sensible : élévation exigée.
+	// Sensitive file: elevation required.
 	if w := faire(t, mux, marcNord, "POST", "/sites/1/files/"+strconv.FormatInt(config, 10)+"/send", url.Values{"boitier": {"4"}, "duree": {"2"}}); w.Code != http.StatusForbidden {
 		t.Errorf("sensible sans élévation : %d", w.Code)
 	}
@@ -277,8 +277,8 @@ func TestEnvoyerVers(t *testing.T) {
 	}
 }
 
-// TestDeposerPlan : une image se dépose dans le dossier Plans du site,
-// sans élévation, se filtre et se montre dans le navigateur.
+// TestDeposerPlan: an image is uploaded into the site's Plans folder,
+// without elevation, can be filtered and is shown in the browser.
 func TestDeposerPlan(t *testing.T) {
 	d, mux := preparer(t)
 	preparerGroupes(t, d)

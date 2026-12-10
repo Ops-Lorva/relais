@@ -9,11 +9,10 @@ import (
 	"github.com/Ops-Lorva/relais/internal/ui"
 )
 
-// acces est une ligne de l'onglet Accès : un compte et ce par quoi il voit
-// le site (tous les sites, un groupe, un accès direct, ou le site par
-// défaut, ouvert à tous les techniciens). Un compte qui le voit par
-// plusieurs chemins a une ligne par chemin ; au site par défaut, une
-// seule.
+// acces is a row of the Accès tab: an account and through what it sees
+// the site (all sites, a group, a direct access, or the default site,
+// open to all technicians). An account that sees it through several
+// paths has one row per path; at the default site, only one.
 type acces struct {
 	ID          int64
 	Nom, Role   string
@@ -29,15 +28,15 @@ type vueAcces struct {
 	Lignes []acces
 }
 
-// pageAcces sert GET /sites/{id}/access.
+// pageAcces serves GET /sites/{id}/access.
 func pageAcces(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	t, ok := tete(w, r, d, "access")
 	if !ok {
 		return
 	}
 	v := vueAcces{Tete: t}
-	// Par compte : tous les sites, puis les groupes par nom, puis l'accès
-	// direct. Site par défaut : tout autre compte, « tous les techniciens ».
+	// Per account: all sites, then the groups by name, then the direct
+	// access. Default site: every other account, "all technicians".
 	autres := `SELECT u.id, u.nom, u.role, u.actif, 0, 0, IFNULL(o.groupe_id, 0), IFNULL(g.nom, '') FROM sites_ouverts o
 			JOIN utilisateurs u ON u.id = o.utilisateur_id LEFT JOIN groupes_sites g ON g.id = o.groupe_id
 			WHERE o.site_id = ? AND u.role <> 'admin' AND u.tous_sites = 0`

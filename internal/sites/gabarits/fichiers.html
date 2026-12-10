@@ -3,8 +3,8 @@
 <div class="barre"><div class="seg" role="group" aria-label="{{t "sites.files.folder"}}"><a href="{{$base}}{{with .Q}}?q={{.}}{{end}}" aria-pressed="{{eq .D ""}}">{{t "sites.files.all"}}</a><a href="{{$base}}?d=configs{{with .Q}}&amp;q={{.}}{{end}}" aria-pressed="{{eq .D "configs"}}">{{t "sites.files.configs"}} {{.Configs}}</a><a href="{{$base}}?d=plans{{with .Q}}&amp;q={{.}}{{end}}" aria-pressed="{{eq .D "plans"}}">{{t "sites.files.plans"}} {{.Plans}}</a><a href="{{$base}}?d=results{{with .Q}}&amp;q={{.}}{{end}}" aria-pressed="{{eq .D "results"}}">{{t "sites.files.results"}} {{.Results}}</a></div>
 <form class="search" method="get" action="{{$base}}" role="search">{{with .D}}<input type="hidden" name="d" value="{{.}}">{{end}}<svg aria-hidden="true"><use href="#i-search"/></svg><input name="q" value="{{.Q}}" placeholder="{{t "sites.files.search"}}" aria-label="{{t "sites.files.search"}}" maxlength="100"></form>
 {{- if .PeutDeposer}}<div class="r"><a class="btn pri" href="{{$base}}?add=1" data-ouvre="deposer"><span class="plus-i">+</span>{{t "sites.files.upload.go"}}</a></div>{{end}}</div>
-{{- /* Fenêtre de dépôt : ouverte par fenetre.js, ou rendue ouverte par le
-     serveur (?add=1) sans script. */}}
+{{- /* Upload window: opened by fenetre.js, or returned open by the
+     server (?add=1) without a script. */}}
 {{- if .PeutDeposer}}
 <dialog class="dlg" id="deposer" data-fenetre{{if .Depot}} open{{end}}><form method="post" action="{{$base}}" enctype="multipart/form-data" data-elevation-si="dossier=configs">
 <header><h3>{{t "sites.files.upload"}}</h3><a class="x" href="{{$base}}" data-fermer aria-label="{{t "sites.form.cancel"}}">×</a></header>

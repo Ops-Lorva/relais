@@ -118,9 +118,9 @@ func TestListeSites(t *testing.T) {
 	}
 }
 
-// TestFicheSansInventaire (refonte 0.7) : la fiche d'un site ne montre
-// plus d'équipements relevés. Son onglet Équipements mène à la
-// documentation saisie à la main (internal/docsite).
+// TestFicheSansInventaire (0.7 redesign): a site's sheet no longer shows
+// surveyed devices. Its Équipements tab leads to the documentation entered
+// by hand (internal/docsite).
 func TestFicheSansInventaire(t *testing.T) {
 	_, mux := preparer(t)
 	html := faire(t, mux, marcNord, "GET", "/sites/1", nil).Body.String()
@@ -131,8 +131,8 @@ func TestFicheSansInventaire(t *testing.T) {
 	}
 }
 
-// TestApercuDocumente : l'aperçu résume la documentation du site, réseaux
-// avec leur charge, équipements par type, baies.
+// TestApercuDocumente: the overview summarizes the site's documentation,
+// networks with their occupancy, devices by type, racks.
 func TestApercuDocumente(t *testing.T) {
 	d, mux := preparer(t)
 	if strings.Contains(faire(t, mux, marcNord, "GET", "/sites/1", nil).Body.String(), "/sites/1/networks") == false {
@@ -160,7 +160,7 @@ func TestApercuDocumente(t *testing.T) {
 	}
 }
 
-// TestSitesLangues : liste et formulaire suivent la langue de la requête.
+// TestSitesLangues: list and form follow the request's language.
 func TestSitesLangues(t *testing.T) {
 	_, mux := preparer(t)
 	for langue, attendus := range map[string][]string{

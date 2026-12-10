@@ -15,43 +15,42 @@ import (
 	"github.com/Ops-Lorva/relais/internal/ui"
 )
 
-// champSites préfixe les champs du sélecteur de sites d'un groupe.
+// champSites prefixes the fields of a group's site selector.
 const champSites = "sites"
 
-// ligneGroupe est une ligne de la liste des groupes.
+// ligneGroupe is a row of the group list.
 type ligneGroupe struct {
 	groupes.Groupe
 	Comptes []string
 }
 
-// vueGroupes est la donnée du gabarit groupes.
+// vueGroupes is the data of the groupes template.
 type vueGroupes struct {
 	Onglets []ui.Onglet
 	Lignes  []ligneGroupe
 }
 
-// compteGroupe est un compte à qui un groupe est accordé.
+// compteGroupe is an account to which a group is granted.
 type compteGroupe struct {
 	ID        int64
 	Nom, Role string
 	Actif     bool
 }
 
-// vueGroupe est la donnée du gabarit groupe : ID nul pour un nouveau
-// groupe.
+// vueGroupe is the data of the groupe template: zero ID for a new group.
 type vueGroupe struct {
 	ID        int64
-	Ancien    string // nom enregistré, pour le titre
+	Ancien    string // saved name, for the title
 	Nom       string
 	Sites     int
 	Selecteur selecteur.Selecteur
 	Comptes   []compteGroupe
 }
 
-// routesSites aiguille GET et POST /sites/{id}/{x} : /sites/groups/{gid}
-// (et /sites/groups/new) partagent leur forme avec les onglets d'un site,
-// que le routeur ne sait pas départager. Les autres onglets (files,
-// access) sont servis par fiche.go.
+// routesSites dispatches GET and POST /sites/{id}/{x}: /sites/groups/{gid}
+// (and /sites/groups/new) share their shape with a site's tabs, which the
+// router cannot tell apart. The other tabs (files, access) are served by
+// fiche.go.
 func routesSites(d *app.Deps) (get, post, retire http.HandlerFunc) {
 	admin := func(h func(http.ResponseWriter, *http.Request, *app.Deps, int64)) http.HandlerFunc {
 		return gerer(func(w http.ResponseWriter, r *http.Request) {
@@ -133,7 +132,7 @@ func listeGroupes(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	ui.Afficher(w, r, gabarits, "groupes", ui.Page{Titre: i18n.TC(ctx, "sites.groups.title"), Nav: "sites", Donnees: v})
 }
 
-// lireGroupe rend le nom et les sites du groupe en cours gid.
+// lireGroupe returns the name and the sites of current group gid.
 func lireGroupe(r *http.Request, d *app.Deps, gid int64) (string, []int64, error) {
 	var nom string
 	err := d.DB.QueryRowContext(r.Context(), `SELECT nom FROM groupes_en_cours WHERE id = ?`, gid).Scan(&nom)
@@ -147,8 +146,8 @@ func lireGroupe(r *http.Request, d *app.Deps, gid int64) (string, []int64, error
 	return nom, sites, err
 }
 
-// afficherGroupe rend la fiche v avec la sélection sel (recherche q
-// ouverte si ouvrir).
+// afficherGroupe returns sheet v with selection sel (search q open if
+// ouvrir).
 func afficherGroupe(w http.ResponseWriter, r *http.Request, d *app.Deps, v vueGroupe, sel selecteur.Selection, q string, ouvrir bool, code int, message string) {
 	ctx := r.Context()
 	var err error
@@ -199,7 +198,7 @@ func creerGroupe(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	enregistrerGroupe(w, r, d, 0)
 }
 
-// enregistrerGroupe sert POST /sites/groups (gid 0 : création) et
+// enregistrerGroupe serves POST /sites/groups (gid 0: creation) and
 // POST /sites/groups/{gid}.
 func enregistrerGroupe(w http.ResponseWriter, r *http.Request, d *app.Deps, gid int64) {
 	ctx := r.Context()
@@ -265,8 +264,8 @@ func enregistrerGroupe(w http.ResponseWriter, r *http.Request, d *app.Deps, gid 
 	http.Redirect(w, r, "/sites/groups/"+strconv.FormatInt(gid, 10), http.StatusSeeOther)
 }
 
-// archiverGroupe sert POST /sites/groups/{gid}/retire (« Supprimer le
-// groupe ») : le groupe est archivé, ses sites restent.
+// archiverGroupe serves POST /sites/groups/{gid}/retire ("Supprimer le
+// groupe"): the group is archived, its sites remain.
 func archiverGroupe(w http.ResponseWriter, r *http.Request, d *app.Deps, gid int64) {
 	err := groupes.Archiver(r.Context(), d, app.UtilisateurDe(r.Context()), gid)
 	switch {

@@ -19,8 +19,8 @@ func compter(t *testing.T, d *app.Deps, q string, args ...any) int {
 	return n
 }
 
-// preparerGroupes ajoute au jeu de preparer le site 3 (Agence Sud), le
-// groupe 1 Région Est (site 2) accordé à Marc (compte 3).
+// preparerGroupes adds to preparer's set site 3 (Agence Sud), group 1
+// Région Est (site 2) granted to Marc (account 3).
 func preparerGroupes(t *testing.T, d *app.Deps) {
 	t.Helper()
 	for _, q := range []string{
@@ -52,14 +52,14 @@ func TestGroupesAdmin(t *testing.T) {
 			t.Errorf("technicien %s %s : code %d", c.m, c.p, w.Code)
 		}
 	}
-	// Liste : onglets, groupe, nombre de sites, comptes.
+	// List: tabs, group, number of sites, accounts.
 	b := faire(t, mux, admin, "GET", "/sites/groups", nil).Body.String()
 	for _, m := range []string{`href="/sites/groups/1"`, "Région Est", "Marc", `href="/sites/groups/new"`, `aria-current="page">Groupes`} {
 		if !strings.Contains(b, m) {
 			t.Errorf("liste : %q absent", m)
 		}
 	}
-	// Création : nom et sites, journal.
+	// Creation: name and sites, journal.
 	w := faire(t, mux, admin, "POST", "/sites/groups", url.Values{"nom": {"Client Nord"}, "sites.s": {"1", "3"}})
 	if w.Code != http.StatusSeeOther || !strings.HasPrefix(w.Header().Get("Location"), "/sites/groups/") {
 		t.Fatalf("création : code %d, %q", w.Code, w.Header().Get("Location"))
@@ -67,7 +67,7 @@ func TestGroupesAdmin(t *testing.T) {
 	if n := compter(t, d, `SELECT COUNT(*) FROM groupe_sites_en_cours gs JOIN groupes_en_cours g ON g.id = gs.groupe_id WHERE g.nom = 'Client Nord'`); n != 2 {
 		t.Errorf("%d sites dans le groupe créé", n)
 	}
-	// Fiche : nom, sites dans le sélecteur, comptes.
+	// Sheet: name, sites in the selector, accounts.
 	b = faire(t, mux, admin, "GET", "/sites/groups/1", nil).Body.String()
 	for _, m := range []string{`value="Région Est"`, `name="sites.s" value="2"`, "Cabinet Est", "Marc", `data-pick="sites"`, `data-types="s"`,
 		`action="/sites/groups/1/retire"`, "Supprimer le groupe", "<b>1</b> site couvert"} {
@@ -83,8 +83,8 @@ func TestGroupesAdmin(t *testing.T) {
 	}
 }
 
-// TestGroupeSansJS : les boutons du sélecteur réaffichent la fiche sans
-// rien enregistrer ; Enregistrer applique nom et sites.
+// TestGroupeSansJS: the selector's buttons display the sheet again
+// without saving anything; Enregistrer applies name and sites.
 func TestGroupeSansJS(t *testing.T) {
 	d, mux := preparer(t)
 	preparerGroupes(t, d)
@@ -116,7 +116,7 @@ func TestGroupeSansJS(t *testing.T) {
 	if n := compter(t, d, `SELECT COUNT(*) FROM groupes_en_cours WHERE id = 1 AND nom = 'Région Est bis'`); n != 1 {
 		t.Error("nom non changé")
 	}
-	// Nom vide : réaffiché avec un message, rien d'enregistré.
+	// Empty name: displayed again with a message, nothing saved.
 	w = faire(t, mux, admin, "POST", "/sites/groups/1", url.Values{"nom": {" "}, "sites.s": {"1"}})
 	if w.Code != http.StatusBadRequest || compter(t, d, `SELECT COUNT(*) FROM groupe_sites_en_cours WHERE groupe_id = 1 AND site_id = 1`) != 0 {
 		t.Errorf("nom vide : %d", w.Code)
@@ -159,7 +159,7 @@ func TestFormulaireSiteGroupes(t *testing.T) {
 			t.Errorf("formulaire : %q absent", m)
 		}
 	}
-	// Ajout sans JS : rien d'enregistré, saisie gardée.
+	// Adding without JS: nothing saved, input kept.
 	w := faire(t, mux, admin, "POST", "/sites/2/edit", url.Values{"nom": {"Cabinet Est 2"}, "groupes.g": {"1"}, "pk": {"groupes:+g2"}})
 	if b := w.Body.String(); w.Code != 200 || !strings.Contains(b, `value="Cabinet Est 2"`) || !strings.Contains(b, `name="groupes.g" value="2"`) {
 		t.Fatalf("ajout sans JS : %d", w.Code)
@@ -175,7 +175,7 @@ func TestFormulaireSiteGroupes(t *testing.T) {
 		compter(t, d, `SELECT COUNT(*) FROM groupe_sites_en_cours WHERE site_id = 2 AND groupe_id = 1`) != 0 {
 		t.Error("groupes du site non appliqués")
 	}
-	// Nouveau site rangé d'emblée dans un groupe.
+	// New site filed into a group right away.
 	w = faire(t, mux, admin, "POST", "/sites/new", url.Values{"nom": {"Agence Ouest"}, "groupes.g": {"1"}})
 	if w.Code != http.StatusSeeOther {
 		t.Fatalf("création : %d", w.Code)
@@ -192,12 +192,12 @@ func TestListeSitesRecherche(t *testing.T) {
 	if !strings.Contains(b, "Clinique Nord") || strings.Contains(b, "Cabinet Est") || !strings.Contains(b, `value="nord"`) {
 		t.Errorf("recherche par nom :\n%s", b)
 	}
-	// Le nom d'un groupe trouve ses sites.
+	// A group's name finds its sites.
 	b = faire(t, mux, admin, "GET", "/sites?q=r%C3%A9gion", nil).Body.String()
 	if !strings.Contains(b, `href="/sites/2"`) || strings.Contains(b, `href="/sites/1"`) {
 		t.Errorf("recherche par groupe :\n%s", b)
 	}
-	// Colonnes : groupes (admin), boîtiers, état, fichiers ; onglets.
+	// Columns: groups (admin), boxes, state, files; tabs.
 	fa := d.Agents.(interface{ Connecter(int64) })
 	fa.Connecter(4)
 	b = faire(t, mux, admin, "GET", "/sites", nil).Body.String()
@@ -206,12 +206,12 @@ func TestListeSitesRecherche(t *testing.T) {
 			t.Errorf("liste : %q absent", m)
 		}
 	}
-	// Technicien : ses sites, ni groupes ni onglet Groupes.
+	// Technician: their sites, neither groups nor Groupes tab.
 	b = faire(t, mux, marcNord, "GET", "/sites", nil).Body.String()
 	if strings.Contains(b, "Cabinet Est") || strings.Contains(b, "/sites/groups") || !strings.Contains(b, "Clinique Nord") {
 		t.Errorf("technicien :\n%s", b)
 	}
-	// Recherche hostile échappée.
+	// Hostile search escaped.
 	if b := faire(t, mux, admin, "GET", "/sites?q=%22%3E%3Cimg+src%3Dx+onerror%3Dalert(1)%3E", nil).Body.String(); strings.Contains(b, "<img") {
 		t.Error("q non échappé")
 	}

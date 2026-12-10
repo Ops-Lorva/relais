@@ -2,8 +2,8 @@
 <div class="ph"><h1>{{t "sites.list.title"}}</h1>{{if $v.Admin}}<div class="r"><a class="btn pri" href="/sites/new"><span class="plus-i">+</span>{{t "sites.new.title"}}</a></div>{{end}}</div>
 {{template "onglets" $v.Onglets}}
 {{with .Message}}<span class="badge ko">{{.}}</span>{{end}}
-{{- /* Liste à gauche ; le site choisi (?sel=) en colonne de contexte à
-     droite, À ranger sous la liste. */}}
+{{- /* List on the left; the chosen site (?sel=) in the context column on
+     the right, À ranger below the list. */}}
 <div class="{{if $v.Sel}}liste-pan{{else}}pile{{end}}"><div class="pile">
 <form class="barre" style="margin:0" method="get" action="/sites" role="search">
 <label class="search"><svg aria-hidden="true"><use href="#i-search"/></svg><input name="q" value="{{$v.Q}}" placeholder="{{if $v.Admin}}{{t "sites.search"}}{{else}}{{t "sites.search.site"}}{{end}}" aria-label="{{t "sites.search.label"}}" maxlength="100"></label>

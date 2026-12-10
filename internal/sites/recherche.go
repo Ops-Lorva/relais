@@ -9,17 +9,17 @@ import (
 	"github.com/Ops-Lorva/relais/internal/ui"
 )
 
-// nomSelecteur borne le préfixe des champs d'un sélecteur.
+// nomSelecteur bounds the prefix of a selector's fields.
 var nomSelecteur = regexp.MustCompile(`^[a-z][a-z0-9_-]{0,31}$`)
 
-// rechercher sert GET /sites/search (admin) au sélecteur de sites et de
-// groupes (selecteur.js) : un fragment HTML, jamais une page.
+// rechercher serves GET /sites/search (admin) to the site and group
+// selector (selecteur.js): an HTML fragment, never a page.
 //
-//   - sans vue : propositions pour q (gabarit selecteur-resultats) ;
-//   - vue=corps : corps du sélecteur après l'action a (« +g3 », « -s4 »).
+//   - without vue: suggestions for q (selecteur-resultats template);
+//   - vue=corps: body of the selector after action a ("+g3", "-s4").
 //
-// nom : préfixe des champs ; types : gs, g ou s ; deja : sélection
-// courante (« g1,s7 »).
+// nom: prefix of the fields; types: gs, g or s; deja: current selection
+// ("g1,s7").
 func rechercher(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	p := r.URL.Query()
 	nom := p.Get("nom")

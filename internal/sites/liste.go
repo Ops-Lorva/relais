@@ -16,16 +16,16 @@ import (
 	"github.com/Ops-Lorva/relais/internal/ui"
 )
 
-// parPage borne la liste des sites affichée à la fois.
+// parPage bounds the list of sites displayed at once.
 const parPage = 100
 
-// lien est un groupe d'une ligne de la liste.
+// lien is a group of a row of the list.
 type lien struct {
 	ID  int64
 	Nom string
 }
 
-// ligneListe est une ligne de la liste des sites.
+// ligneListe is a row of the list of sites.
 type ligneListe struct {
 	ID                          int64
 	Nom                         string
@@ -33,21 +33,21 @@ type ligneListe struct {
 	Boitiers, EnLigne, Fichiers int
 }
 
-// vueListe est la donnée du gabarit liste.
+// vueListe is the data of the liste template.
 type vueListe struct {
 	Admin   bool
 	Q       string
 	Onglets []ui.Onglet
 	Lignes  []ligneListe
-	// Precedente, Suivante : adresses des pages voisines ("" sans).
+	// Precedente, Suivante: addresses of the neighbouring pages ("" if none).
 	Precedente, Suivante string
 	Sel                  *panneauSite
 	ARanger              []identifiants.Identifiant
-	// Sites : noms proposés pour ranger un identifiant (carte À ranger).
+	// Sites: names offered to file a credential (À ranger card).
 	Sites []string
 }
 
-// panneauSite est le panneau latéral d'un site (?sel=).
+// panneauSite is a site's side panel (?sel=).
 type panneauSite struct {
 	ID       int64
 	Nom      string
@@ -60,7 +60,7 @@ type fichierRecent struct {
 	AjouteLe int64
 }
 
-// ongletsSites rend les onglets Sites · Groupes (Groupes : admin).
+// ongletsSites returns the Sites · Groupes tabs (Groupes: admin).
 func ongletsSites(ctx context.Context, d *app.Deps, u *app.Utilisateur, actif string) ([]ui.Onglet, error) {
 	filtre, args := filtreSites(u)
 	var n int
@@ -78,7 +78,7 @@ func ongletsSites(ctx context.Context, d *app.Deps, u *app.Utilisateur, actif st
 	return o, nil
 }
 
-// plier rend s comparable sans tenir compte de la casse.
+// plier makes s comparable case-insensitively.
 func plier(s string) string { return strings.ToLower(strings.TrimSpace(s)) }
 
 func liste(w http.ResponseWriter, r *http.Request, d *app.Deps) {
@@ -104,7 +104,7 @@ func liste(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 		index[s.ID] = len(tous)
 		tous = append(tous, ligneListe{ID: s.ID, Nom: s.Nom})
 	}
-	// Groupes, boîtiers et fichiers : une requête chacun, pas une par site.
+	// Groups, boxes and files: one query each, not one per site.
 	if err := parcourir(ctx, d, `SELECT gs.site_id, g.id, g.nom FROM groupe_sites_en_cours gs JOIN groupes_en_cours g ON g.id = gs.groupe_id
 		ORDER BY g.nom COLLATE NOCASE, g.id`, nil, func(rows *sql.Rows) error {
 		var s int64
@@ -194,7 +194,7 @@ func liste(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	ui.Afficher(w, r, gabarits, "liste", ui.Page{Titre: i18n.TC(ctx, "sites.list.title"), Nav: "sites", Donnees: v})
 }
 
-// pageListe rend l'adresse de la page n de la liste pour la recherche q.
+// pageListe returns the address of page n of the list for search q.
 func pageListe(q string, n int) string {
 	a := "/sites?page=" + strconv.Itoa(n)
 	if q != "" {
@@ -203,7 +203,7 @@ func pageListe(q string, n int) string {
 	return a
 }
 
-// lirePanneau lit le panneau du site l : boîtiers et derniers fichiers.
+// lirePanneau reads the panel of site l: boxes and latest files.
 func lirePanneau(ctx context.Context, d *app.Deps, l ligneListe) (*panneauSite, error) {
 	p := &panneauSite{ID: l.ID, Nom: l.Nom}
 	if err := parcourir(ctx, d, `SELECT id, nom FROM boitiers WHERE site_id = ? AND revoque_le IS NULL ORDER BY nom`, []any{l.ID}, func(rows *sql.Rows) error {

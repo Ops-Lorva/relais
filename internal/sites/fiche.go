@@ -26,8 +26,8 @@ import (
 	"github.com/Ops-Lorva/relais/internal/ui"
 )
 
-// tete lit l'en-tête du site {id} pour l'onglet donné ; faux (404 rendu)
-// si le site est inconnu ou invisible.
+// tete reads the header of site {id} for the given tab; false (404
+// rendered) if the site is unknown or invisible.
 func tete(w http.ResponseWriter, r *http.Request, d *app.Deps, onglet string) (fiche.TeteSite, bool) {
 	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
 	var t fiche.TeteSite
@@ -46,7 +46,7 @@ func tete(w http.ResponseWriter, r *http.Request, d *app.Deps, onglet string) (f
 	return t, false
 }
 
-// ongletSite sert GET /sites/{id}/{x} hors groupes : files, access.
+// ongletSite serves GET /sites/{id}/{x} other than groups: files, access.
 func ongletSite(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	switch r.PathValue("x") {
 	case "files":
@@ -58,7 +58,7 @@ func ongletSite(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	}
 }
 
-// console est une pastille de console d'un boîtier de l'Aperçu.
+// console is a console badge of a box in the Aperçu.
 type console struct {
 	C, Nom, Etat string
 }
@@ -68,8 +68,8 @@ type boitierApercu struct {
 	Consoles []console
 }
 
-// consolesDe rend les pastilles de console du boîtier b : off pour un
-// boîtier hors ligne dont la console a un adaptateur.
+// consolesDe returns the console badges of box b: off for an offline box
+// whose console has an adapter.
 func consolesDe(ctx context.Context, d *app.Deps, b BoitierSite) ([]console, error) {
 	l, err := connexions.Liste(ctx, d, b.ID)
 	var cs []console
@@ -85,7 +85,7 @@ func consolesDe(ctx context.Context, d *app.Deps, b BoitierSite) ([]console, err
 	return cs, err
 }
 
-// apercu est la donnée du gabarit fiche (onglet Aperçu).
+// apercu is the data of the fiche template (Aperçu tab).
 type apercu struct {
 	Tete fiche.TeteSite
 	Site
@@ -148,25 +148,25 @@ func voir(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	ui.Afficher(w, r, gabarits, "fiche", ui.Page{Titre: t.Nom, Nav: "sites", Donnees: v})
 }
 
-// Fichiers du site.
+// The site's files.
 
-// Dossiers proposés au filtre et au dépôt : configurations (dossier
-// sensible du site), plans (dossier Plans du site) et résultats (le
-// reste).
+// Folders offered to the filter and to uploads: configurations (the
+// site's sensitive folder), plans (the site's Plans folder) and results
+// (the rest).
 const (
 	dossierConfigs   = "configs"
 	dossierPlans     = "plans"
 	dossierResultats = "results"
 )
 
-// fichierSite est une ligne de l'onglet Fichiers.
+// fichierSite is a row of the Fichiers tab.
 type fichierSite struct {
 	ID         int64
 	Nom        string
-	Dossier    string // nom du dossier, "" pour la racine du site
+	Dossier    string // folder name, "" for the site's root
 	Sensible   bool
-	Plan       bool // rangé dans le dossier Plans du site
-	Affichable bool // image ou PDF, montré dans le navigateur
+	Plan       bool // filed in the site's Plans folder
+	Affichable bool // image or PDF, shown in the browser
 	Taille, Le int64
 	Par        string
 	BoitierID  int64
@@ -175,7 +175,7 @@ type fichierSite struct {
 	EnEvidence bool
 }
 
-// Categorie rend configs, plans ou results.
+// Categorie returns configs, plans or results.
 func (f fichierSite) Categorie() string {
 	if f.Sensible {
 		return dossierConfigs
@@ -186,14 +186,14 @@ func (f fichierSite) Categorie() string {
 	return dossierResultats
 }
 
-// envoi est le panneau « Envoyer vers… » d'un fichier.
+// envoi is the "Envoyer vers…" panel of a file.
 type envoi struct {
 	Fichier  fichierSite
 	Boitiers []BoitierSite
 	Durees   []int
 }
 
-// vueFichiers est la donnée du gabarit fichiers.
+// vueFichiers is the data of the fichiers template.
 type vueFichiers struct {
 	Tete             fiche.TeteSite
 	D, Q             string
@@ -202,19 +202,19 @@ type vueFichiers struct {
 	Plans            int
 	Lignes           []fichierSite
 	PeutDeposer      bool
-	// Depot : fenêtre de dépôt rendue ouverte (?add=1, sans script).
+	// Depot: upload window returned open (?add=1, without a script).
 	Depot      bool
 	Precedente string
 	Suivante   string
 	Envoi      *envoi
 }
 
-// durees sont les fenêtres de service proposées pour un envoi, en heures
-// (celles de la bibliothèque).
+// durees are the service windows offered for a send, in hours (those of
+// the library).
 var durees = []int{2, 8, 24}
 
-// fichiersDuSite rend les fichiers de l'arbre du site, du plus récent au
-// plus ancien, avec leur dossier, leur sensibilité et leur dépôt d'origine.
+// fichiersDuSite returns the files of the site's tree, from most recent
+// to oldest, with their folder, their sensitivity and their original drop.
 func fichiersDuSite(ctx context.Context, d *app.Deps, site int64) ([]fichierSite, error) {
 	affiche, err := bibliotheque.NomsAffiches(ctx, d)
 	if err != nil {
@@ -250,9 +250,9 @@ func fichiersDuSite(ctx context.Context, d *app.Deps, site int64) ([]fichierSite
 	return l, err
 }
 
-// Fichier est un fichier de l'arbre d'un site, tel que le liste l'onglet
-// Fichiers : Dossier, le nom affiché de son dossier ("" à la racine du
-// site) ; Le, son dépôt.
+// Fichier is a file of a site's tree, as the Fichiers tab lists it:
+// Dossier, the displayed name of its folder ("" at the site's root); Le,
+// its drop.
 type Fichier struct {
 	ID         int64
 	Nom        string
@@ -260,8 +260,8 @@ type Fichier struct {
 	Taille, Le int64
 }
 
-// Fichiers rend les fichiers de l'arbre du site, du plus récent au plus
-// ancien. Le site doit avoir été contrôlé par l'appelant.
+// Fichiers returns the files of the site's tree, from most recent to
+// oldest. The site must have been checked by the caller.
 func Fichiers(ctx context.Context, d *app.Deps, siteID int64) ([]Fichier, error) {
 	tous, err := fichiersDuSite(ctx, d, siteID)
 	l := make([]Fichier, len(tous))
@@ -271,7 +271,7 @@ func Fichiers(ctx context.Context, d *app.Deps, siteID int64) ([]Fichier, error)
 	return l, err
 }
 
-// idParam lit un identifiant positif, faux sinon.
+// idParam reads a positive identifier, false otherwise.
 func idParam(v string) (int64, bool) {
 	id, err := strconv.ParseInt(v, 10, 64)
 	return id, err == nil && id > 0
@@ -297,8 +297,8 @@ func afficherFichiers(w http.ResponseWriter, r *http.Request, d *app.Deps, code 
 		erreurInterne(w, r, err)
 		return
 	}
-	// ?f= : un fichier de ce site seulement ; il reste montré quels que
-	// soient le filtre et la recherche.
+	// ?f=: a file of this site only; it stays shown whatever the filter and
+	// the search.
 	var f int64
 	if s := p.Get("f"); s != "" {
 		var ok bool
@@ -361,8 +361,8 @@ func afficherFichiers(w http.ResponseWriter, r *http.Request, d *app.Deps, code 
 	ui.Afficher(w, r, gabarits, "fichiers", ui.Page{Titre: t.Nom, Nav: "sites", Donnees: v, Message: message, Code: code})
 }
 
-// fichierDuSite rend le fichier {fid} s'il appartient à l'arbre du site
-// {id} visible par l'utilisateur ; 404 rendu sinon.
+// fichierDuSite returns file {fid} if it belongs to the tree of site {id}
+// visible to the user; 404 rendered otherwise.
 func fichierDuSite(w http.ResponseWriter, r *http.Request, d *app.Deps) (int64, fichierSite, bool) {
 	id, ok1 := idParam(r.PathValue("id"))
 	fid, ok2 := idParam(r.PathValue("fid"))
@@ -381,10 +381,9 @@ func fichierDuSite(w http.ResponseWriter, r *http.Request, d *app.Deps) (int64, 
 	return 0, fichierSite{}, false
 }
 
-// envoyerVers sert POST /sites/{id}/files/{fid}/send : le fichier est
-// servi à un boîtier ; fichier sensible : élévation exigée, puis droit
-// d'agir, boîtier du même site et journal contrôlés par
-// transferts.Preparer.
+// envoyerVers serves POST /sites/{id}/files/{fid}/send: the file is
+// served to a box; sensitive file: elevation required, then the right to
+// act, box of the same site and journal checked by transferts.Preparer.
 func envoyerVers(d *app.Deps) http.HandlerFunc {
 	envoyer := func(w http.ResponseWriter, r *http.Request) {
 		id, f, ok := fichierDuSite(w, r, d)
@@ -427,10 +426,10 @@ func envoyerVers(d *app.Deps) http.HandlerFunc {
 	}
 }
 
-// deposer sert POST /sites/{id}/files (multipart : dossier, fichier) :
-// configs range dans le dossier sensible des configurations, plans dans le
-// dossier Plans, results à
-// la racine du site. Permis à qui peut agir sur le site.
+// deposer serves POST /sites/{id}/files (multipart: dossier, fichier):
+// configs files into the sensitive configurations folder, plans into the
+// Plans folder, results at the site's root. Allowed to whoever can act
+// on the site.
 func deposer(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	ctx := r.Context()
 	u := app.UtilisateurDe(ctx)
@@ -461,7 +460,7 @@ func deposer(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 		}
 		switch part.FormName() {
 		case "elevation":
-			// Jeton d'élévation du formulaire, livré avant le fichier.
+			// The form's elevation token, delivered before the file.
 			b, _ := io.ReadAll(io.LimitReader(part, 256))
 			if r, _, err = auth.ElevationDuChamp(r, d, strings.TrimSpace(string(b))); err != nil {
 				ui.Erreur(w, r, http.StatusInternalServerError, i18n.TC(ctx, "sites.files.error"))
@@ -481,7 +480,7 @@ func deposer(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 		switch dossier {
 		case dossierConfigs:
 			if !auth.Eleve(ctx) {
-				// Dossier sensible : le jeton vient en paramètre ou en en-tête.
+				// Sensitive folder: the token comes as a parameter or in a header.
 				auth.RefuserSansElevation(w, r, d)
 				return
 			}
@@ -510,7 +509,7 @@ func deposer(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	ui.Erreur(w, r, http.StatusBadRequest, i18n.TC(ctx, "sites.files.error"))
 }
 
-// adresseFichiers rend l'adresse de la page n de l'onglet Fichiers.
+// adresseFichiers returns the address of page n of the Fichiers tab.
 func adresseFichiers(site int64, dossier, q string, n int) string {
 	p := url.Values{"page": {strconv.Itoa(n)}}
 	if dossier != "" {

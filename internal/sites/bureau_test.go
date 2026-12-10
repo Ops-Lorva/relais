@@ -11,16 +11,16 @@ import (
 	"github.com/Ops-Lorva/relais/internal/droits"
 )
 
-// nina : technicienne sans aucun droit ; sa session porte le site par
-// défaut (sites_visibles), comme celle de Marc.
+// nina: technician without any right; her session carries the default
+// site (sites_visibles), like Marc's.
 var (
 	ninaBureau = &app.Utilisateur{ID: 5, Nom: "Nina", Role: "technicien", Droits: droits.Technicien(), Sites: []int64{9}}
 	marcBureau = &app.Utilisateur{ID: 3, Nom: "Marc", Role: "technicien", Droits: droits.Technicien(), Sites: []int64{1, 9}}
 )
 
-// preparerBureau ajoute au jeu de preparer le site par défaut « Bureau »
-// (9), Relais-09 qui y est, les comptes de Marc (Clinique Nord) et de
-// Nina (aucun droit) et un groupe Région Est.
+// preparerBureau adds to preparer's set the default site "Bureau" (9),
+// Relais-09 which is there, the accounts of Marc (Clinique Nord) and of
+// Nina (no right) and a group Région Est.
 func preparerBureau(t *testing.T, d *app.Deps) {
 	t.Helper()
 	preparerGroupes(t, d)
@@ -37,9 +37,9 @@ func preparerBureau(t *testing.T, d *app.Deps) {
 	}
 }
 
-// TestBureauOngletsEtAcces : la fiche du site par défaut a les onglets de
-// tout site, ouverts à tout technicien ; l'onglet Accès dit « Tous les
-// techniciens » pour les techniciens, « Tous les sites » pour l'admin.
+// TestBureauOngletsEtAcces: the default site's sheet has the tabs of any
+// site, open to every technician; the Accès tab says "Tous les
+// techniciens" for technicians, "Tous les sites" for the admin.
 func TestBureauOngletsEtAcces(t *testing.T) {
 	d, mux := preparer(t)
 	preparerBureau(t, d)
@@ -70,8 +70,8 @@ func TestBureauOngletsEtAcces(t *testing.T) {
 	}
 }
 
-// TestBureauEnTeteDeListe : le site par défaut ouvre la liste des sites,
-// pour l'admin comme pour un technicien sans droit.
+// TestBureauEnTeteDeListe: the default site opens the list of sites, for
+// the admin as for a technician without rights.
 func TestBureauEnTeteDeListe(t *testing.T) {
 	d, mux := preparer(t)
 	preparerBureau(t, d)
@@ -91,9 +91,9 @@ func TestBureauEnTeteDeListe(t *testing.T) {
 	}
 }
 
-// TestBureauFormulaire : le site par défaut se renomme ; il n'a pas de
-// groupes (il est déjà ouvert à tous) et le formulaire ne porte aucun
-// réglage du marqueur.
+// TestBureauFormulaire: the default site can be renamed; it has no groups
+// (it is already open to everyone) and the form carries no setting of the
+// marker.
 func TestBureauFormulaire(t *testing.T) {
 	d, mux := preparer(t)
 	preparerBureau(t, d)
@@ -111,15 +111,15 @@ func TestBureauFormulaire(t *testing.T) {
 	if compter(t, d, `SELECT COUNT(*) FROM groupe_sites WHERE site_id = 9`) != 0 {
 		t.Error("Bureau rangé dans un groupe")
 	}
-	// Un autre site ne devient pas le site par défaut par le formulaire.
+	// Another site does not become the default site through the form.
 	faire(t, mux, admin, "POST", "/sites/1/edit", url.Values{"nom": {"Clinique Nord"}, "par_defaut": {"1"}})
 	if compter(t, d, `SELECT COUNT(*) FROM sites WHERE par_defaut = 1`) != 1 || compter(t, d, `SELECT par_defaut FROM sites WHERE id = 1`) != 0 {
 		t.Error("marqueur déplacé par le formulaire")
 	}
 }
 
-// TestBureauNonSupprimable : aucune adresse ne supprime ni n'archive un
-// site ; la base refuse de supprimer le site par défaut.
+// TestBureauNonSupprimable: no address deletes or archives a site; the
+// database refuses to delete the default site.
 func TestBureauNonSupprimable(t *testing.T) {
 	d, mux := preparer(t)
 	preparerBureau(t, d)
@@ -136,9 +136,8 @@ func TestBureauNonSupprimable(t *testing.T) {
 	}
 }
 
-// TestBureauHorsSelecteur : le sélecteur de sites (accès d'un compte,
-// sites d'un groupe) ne propose pas le site par défaut et refuse de
-// l'ajouter.
+// TestBureauHorsSelecteur: the site selector (an account's access, a
+// group's sites) does not offer the default site and refuses to add it.
 func TestBureauHorsSelecteur(t *testing.T) {
 	d, mux := preparer(t)
 	preparerBureau(t, d)

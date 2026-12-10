@@ -10,8 +10,8 @@ import (
 	"github.com/Ops-Lorva/relais/internal/app"
 )
 
-// preparerRecherche ajoute 20 magasins (sites 11 à 30) et le groupe
-// Région Est (magasins 01 à 05) au jeu de preparer.
+// preparerRecherche adds 20 stores (sites 11 to 30) and the group Région
+// Est (stores 01 to 05) to preparer's set.
 func preparerRecherche(t *testing.T, d *app.Deps) {
 	t.Helper()
 	for i := 1; i <= 20; i++ {
@@ -42,7 +42,7 @@ func TestRechercheAdminSeul(t *testing.T) {
 		t.Fatalf("code %d, %q", w.Code, w.Header().Get("Content-Type"))
 	}
 	b := w.Body.String()
-	// Fragment seul : ni gabarit de base, ni rail.
+	// Fragment only: neither base template nor rail.
 	if strings.Contains(b, "<html") || strings.Contains(b, "class=\"rail\"") {
 		t.Errorf("page entière : %s", b)
 	}
@@ -60,7 +60,7 @@ func TestRechercheLimite8(t *testing.T) {
 	d, mux := preparer(t)
 	preparerRecherche(t, d)
 	b := faire(t, mux, admin, "GET", "/sites/search?nom=acces&q=", nil).Body.String()
-	// Groupes puis sites, 8 sites au plus.
+	// Groups then sites, 8 sites at most.
 	if strings.Index(b, "Région Est") > strings.Index(b, "Cabinet Est") {
 		t.Errorf("groupe après les sites : %s", b)
 	}
@@ -84,7 +84,7 @@ func TestRechercheVia(t *testing.T) {
 func TestRechercheCorps(t *testing.T) {
 	d, mux := preparer(t)
 	preparerRecherche(t, d)
-	// Ajouter le groupe retire les sites directs qu'il couvre ; le compte suit.
+	// Adding the group removes the direct sites it covers; the count follows.
 	b := faire(t, mux, admin, "GET", "/sites/search?vue=corps&nom=acces&types=gs&deja=s11,s16&a=%2Bg1", nil).Body.String()
 	for _, m := range []string{`name="acces.g" value="1"`, `name="acces.s" value="16"`, "<b>6</b> sites couverts", "1 groupe", `value="acces:-g1"`} {
 		if !strings.Contains(b, m) {
@@ -94,7 +94,7 @@ func TestRechercheCorps(t *testing.T) {
 	if strings.Contains(b, `name="acces.s" value="11"`) {
 		t.Errorf("site couvert gardé en direct : %s", b)
 	}
-	// Types g : compte de groupes seulement.
+	// Types g: group count only.
 	b = faire(t, mux, admin, "GET", "/sites/search?vue=corps&nom=groupes&types=g&deja=g1", nil).Body.String()
 	if !strings.Contains(b, "1 groupe") || strings.Contains(b, "couvert") || !strings.Contains(b, "Ajouter à un groupe") {
 		t.Errorf("types g : %s", b)
@@ -117,7 +117,7 @@ func TestRechercheInjection(t *testing.T) {
 			}
 		}
 	}
-	// Un nom de site hostile ressort échappé.
+	// A hostile site name comes out escaped.
 	if _, err := d.DB.Exec(`INSERT INTO sites (id, nom, cree_le) VALUES (99, '<img src=x onerror=alert(1)>', 0)`); err != nil {
 		t.Fatal(err)
 	}

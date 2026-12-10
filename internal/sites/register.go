@@ -1,5 +1,5 @@
-// Package sites : sites, leurs groupes, leurs boîtiers, fichiers,
-// profils réseau, identifiants et accès.
+// Package sites: sites, their groups, their boxes, files, network
+// profiles, credentials and access.
 package sites
 
 import (
@@ -9,7 +9,7 @@ import (
 	"github.com/Ops-Lorva/relais/internal/auth"
 )
 
-// Register monte les routes du paquet.
+// Register mounts the package's routes.
 func Register(mux *http.ServeMux, d *app.Deps) {
 	avec := func(h func(http.ResponseWriter, *http.Request, *app.Deps)) http.HandlerFunc {
 		return func(w http.ResponseWriter, r *http.Request) { h(w, r, d) }
@@ -25,8 +25,8 @@ func Register(mux *http.ServeMux, d *app.Deps) {
 	mux.HandleFunc("POST /sites/{id}/edit", gerer(avec(enregistrer)))
 	mux.HandleFunc("POST /sites/{id}/files", auth.ElevationSiJeton(d, avec(deposer)))
 	mux.HandleFunc("POST /sites/{id}/files/{fid}/send", envoyerVers(d))
-	// /sites/groups/{gid}, /sites/groups/new, /sites/groups/{gid}/retire et
-	// les onglets du site : voir routesSites.
+	// /sites/groups/{gid}, /sites/groups/new, /sites/groups/{gid}/retire and
+	// the site's tabs: see routesSites.
 	get, post, retire := routesSites(d)
 	mux.HandleFunc("GET /sites/{id}/{x}", get)
 	mux.HandleFunc("POST /sites/{id}/{x}", post)

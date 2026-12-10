@@ -15,28 +15,28 @@ import (
 	"github.com/Ops-Lorva/relais/internal/ui"
 )
 
-// champGroupes préfixe les champs du sélecteur de groupes du formulaire.
+// champGroupes prefixes the fields of the form's group selector.
 const champGroupes = "groupes"
 
-// formulaire est la donnée du gabarit formulaire : ID nul pour un nouveau
-// site ; Groupes, le sélecteur des groupes du site ; ParDefaut : le site
-// par défaut, sans groupes (il est ouvert à tous les techniciens).
+// formulaire is the data of the formulaire template: zero ID for a new
+// site; Groupes, the selector of the site's groups; ParDefaut: the
+// default site, without groups (it is open to all technicians).
 type formulaire struct {
 	ID     int64
-	Ancien string // nom enregistré, pour le titre
+	Ancien string // saved name, for the title
 	Site
 	Groupes   selecteur.Selecteur
 	ParDefaut bool
 }
 
-// parDefaut dit si le site id est le site par défaut.
+// parDefaut says whether site id is the default site.
 func parDefaut(ctx context.Context, d *app.Deps, id int64) (bool, error) {
 	var p bool
 	err := d.DB.QueryRowContext(ctx, `SELECT par_defaut FROM sites WHERE id = ?`, id).Scan(&p)
 	return p, err
 }
 
-// groupesDuSite rend les groupes en cours du site (0 : aucun).
+// groupesDuSite returns the site's current groups (0: none).
 func groupesDuSite(ctx context.Context, d *app.Deps, id int64) ([]int64, error) {
 	if id == 0 {
 		return nil, nil
@@ -49,8 +49,8 @@ func groupesDuSite(ctx context.Context, d *app.Deps, id int64) ([]int64, error) 
 	return ids, err
 }
 
-// afficherFormulaire rend le formulaire f avec la sélection sel, la
-// recherche q ouverte si ouvrir, le code et le message donnés.
+// afficherFormulaire returns form f with selection sel, search q open if
+// ouvrir, and the given code and message.
 func afficherFormulaire(w http.ResponseWriter, r *http.Request, d *app.Deps, f formulaire, sel selecteur.Selection, q string, ouvrir bool, code int, message string) {
 	ctx := r.Context()
 	var err error
@@ -95,9 +95,9 @@ func pageModifier(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	afficherFormulaire(w, r, d, formulaire{ID: id, Ancien: s.Nom, Site: s, ParDefaut: defaut}, selecteur.Selection{Groupes: g}, "", false, 0, "")
 }
 
-// actionSelecteur traite une action du sélecteur (sans JS) : la page se
-// réaffiche avec la saisie, rien n'est enregistré. Rend faux s'il n'y en
-// a pas.
+// actionSelecteur handles a selector action (without JS): the page is
+// displayed again with the input, nothing is saved. Returns false if
+// there is none.
 func actionSelecteur(w http.ResponseWriter, r *http.Request, d *app.Deps, f formulaire) (selecteur.Selection, bool) {
 	sel, action, q := selecteur.Lire(r, champGroupes)
 	if action == "" {
@@ -175,9 +175,9 @@ func enregistrer(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	http.Redirect(w, r, "/sites/"+strconv.FormatInt(id, 10), http.StatusSeeOther)
 }
 
-// appliquerGroupes met le site dans les groupes voulus et le sort des
-// autres (groupes en cours seulement) ; chaque changement est journalisé
-// par le paquet groupes, et un retrait ferme les accès qu'il retire.
+// appliquerGroupes puts the site into the wanted groups and takes it out
+// of the others (current groups only); each change is logged by the
+// groupes package, and a removal closes the accesses it removes.
 func appliquerGroupes(ctx context.Context, d *app.Deps, u *app.Utilisateur, site int64, voulus []int64) error {
 	actuels, err := groupesDuSite(ctx, d, site)
 	if err != nil {

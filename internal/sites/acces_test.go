@@ -6,8 +6,8 @@ import (
 	"testing"
 )
 
-// ligneAcces rend la ligne du compte nom dans l'onglet Accès, vide si
-// absente.
+// ligneAcces returns the row of account nom in the Accès tab, empty if
+// absent.
 func ligneAcces(corps, nom string) string {
 	for _, l := range regexp.MustCompile(`(?s)<tr.*?</tr>`).FindAllString(corps, -1) {
 		if strings.Contains(l, ">"+nom+"</a>") {
@@ -17,9 +17,9 @@ func ligneAcces(corps, nom string) string {
 	return ""
 }
 
-// TestAccesParOu : l'onglet Accès dit qui voit le site et par quoi ; un
-// compte qui l'a par deux chemins y figure deux fois ; un compte
-// désactivé porte sa marque.
+// TestAccesParOu: the Accès tab says who sees the site and through what;
+// an account that has it through two paths appears twice; a disabled
+// account carries its mark.
 func TestAccesParOu(t *testing.T) {
 	d, mux := preparer(t)
 	preparerGroupes(t, d)
@@ -52,7 +52,7 @@ func TestAccesParOu(t *testing.T) {
 	if strings.Contains(b, "Zoé") {
 		t.Error("compte d'un autre site listé")
 	}
-	// Un technicien voit l'onglet de son site, pas celui d'un autre.
+	// A technician sees the tab of their site, not that of another.
 	if w := faire(t, mux, marcNord, "GET", "/sites/2/access", nil); w.Code != 404 {
 		t.Errorf("autre site : %d", w.Code)
 	}
@@ -61,8 +61,8 @@ func TestAccesParOu(t *testing.T) {
 	}
 }
 
-// TestAccesAdminEtTousSites : admins et comptes « tous les sites » ont
-// accès par « Tous les sites ».
+// TestAccesAdminEtTousSites: admins and "all sites" accounts have access
+// through "Tous les sites".
 func TestAccesAdminEtTousSites(t *testing.T) {
 	d, mux := preparer(t)
 	if _, err := d.DB.Exec(`INSERT INTO utilisateurs (id, email, nom, role, tous_sites, mdp_hash, cree_le) VALUES (2, 'lea@example.test', 'Léa', 'technicien', 1, 'x', 0)`); err != nil {

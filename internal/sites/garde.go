@@ -7,6 +7,6 @@ import (
 	"github.com/Ops-Lorva/relais/internal/droits"
 )
 
-// gerer réserve un gestionnaire aux comptes qui ont le droit de gestion
-// de ce paquet.
+// gerer restricts a handler to the accounts that have this package's
+// management right.
 func gerer(h http.HandlerFunc) http.HandlerFunc { return auth.Droit(h, droits.SitesGerer) }

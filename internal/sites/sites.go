@@ -28,20 +28,20 @@ func init() { i18n.Enregistrer(catalogues, "i18n") }
 
 var gabarits = ui.Analyser(gabaritsFS, "gabarits/*.html")
 
-// Site est ce que l'on saisit pour un site.
+// Site is what is entered for a site.
 type Site struct {
 	Nom, Adresse, Contact, Notes string
 }
 
 var (
-	// ErrNomPris : un autre site porte déjà ce nom.
+	// ErrNomPris: another site already has this name.
 	ErrNomPris = errors.New("sites: nom déjà pris")
-	// ErrNomVide : le nom est obligatoire.
+	// ErrNomVide: the name is mandatory.
 	ErrNomVide = errors.New("sites: nom obligatoire")
 )
 
-// messageErreur rend le texte affiché pour ErrNomPris ou ErrNomVide, dans
-// la langue de ctx.
+// messageErreur returns the text displayed for ErrNomPris or ErrNomVide,
+// in the language of ctx.
 func messageErreur(ctx context.Context, err error) string {
 	if errors.Is(err, ErrNomPris) {
 		return i18n.TC(ctx, "sites.error.name_taken")
@@ -60,7 +60,7 @@ func (s *Site) nettoyer() error {
 	return nil
 }
 
-// Creer enregistre un site et rend son identifiant.
+// Creer saves a site and returns its identifier.
 func Creer(ctx context.Context, d *app.Deps, s Site) (int64, error) {
 	if err := s.nettoyer(); err != nil {
 		return 0, err
@@ -94,7 +94,7 @@ func lireFormulaire(r *http.Request) Site {
 		Contact: r.PostFormValue("contact"), Notes: r.PostFormValue("notes")}
 }
 
-// filtreSites restreint une requête sur sites (alias s) aux sites visibles.
+// filtreSites restricts a query on sites (alias s) to the visible sites.
 func filtreSites(u *app.Utilisateur) (string, []any) {
 	switch {
 	case u == nil:
@@ -111,8 +111,8 @@ func filtreSites(u *app.Utilisateur) (string, []any) {
 	return "s.id IN (?" + strings.Repeat(", ?", len(u.Sites)-1) + ")", args
 }
 
-// BoitierSite est un boîtier en service d'un site : Depuis, son arrivée
-// sur le site ; EnLigne, son état à la lecture.
+// BoitierSite is an in-service box of a site: Depuis, its arrival at the
+// site; EnLigne, its state when read.
 type BoitierSite struct {
 	ID      int64
 	Nom     string
@@ -120,8 +120,8 @@ type BoitierSite struct {
 	EnLigne bool
 }
 
-// BoitiersDuSite rend les boîtiers en service du site, par nom. Le site
-// doit avoir été contrôlé par l'appelant.
+// BoitiersDuSite returns the site's in-service boxes, by name. The site
+// must have been checked by the caller.
 func BoitiersDuSite(ctx context.Context, d *app.Deps, siteID int64) ([]BoitierSite, error) {
 	var l []BoitierSite
 	err := parcourir(ctx, d, `SELECT b.id, b.nom, (SELECT MAX(du) FROM boitier_sites h WHERE h.boitier_id = b.id AND h.site_id = b.site_id AND h.au IS NULL)
@@ -137,8 +137,8 @@ func BoitiersDuSite(ctx context.Context, d *app.Deps, siteID int64) ([]BoitierSi
 	return l, err
 }
 
-// LireSite rend la fiche du site id ; sql.ErrNoRows s'il n'existe pas. Le
-// site doit avoir été contrôlé par l'appelant.
+// LireSite returns the sheet of site id; sql.ErrNoRows if it does not
+// exist. The site must have been checked by the caller.
 func LireSite(ctx context.Context, d *app.Deps, id int64) (Site, error) {
 	var s Site
 	err := d.DB.QueryRowContext(ctx, `SELECT nom, IFNULL(adresse, ''), IFNULL(contact, ''), IFNULL(notes, '') FROM sites WHERE id = ?`, id).
@@ -146,15 +146,15 @@ func LireSite(ctx context.Context, d *app.Deps, id int64) (Site, error) {
 	return s, err
 }
 
-// SiteVu est un site visible par un compte.
+// SiteVu is a site visible to an account.
 type SiteVu struct {
 	ID        int64
 	Nom       string
 	ParDefaut bool
 }
 
-// Visibles rend les sites que u voit : le site par défaut en tête, puis
-// par nom.
+// Visibles returns the sites that u sees: the default site first, then
+// by name.
 func Visibles(ctx context.Context, d *app.Deps, u *app.Utilisateur) ([]SiteVu, error) {
 	filtre, args := filtreSites(u)
 	var l []SiteVu
@@ -174,7 +174,7 @@ type passage struct {
 	Du, Au sql.NullInt64
 }
 
-// lireSite rend le site id s'il est visible par l'utilisateur de la requête.
+// lireSite returns site id if it is visible to the request's user.
 func lireSite(r *http.Request, d *app.Deps) (int64, Site, bool, error) {
 	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
 	if err != nil || !auth.PeutVoirSite(app.UtilisateurDe(r.Context()), &id) {
