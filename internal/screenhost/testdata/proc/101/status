@@ -1,0 +1,11 @@
+Name:	chromium
+Umask:	0022
+State:	S (sleeping)
+Tgid:	101
+Pid:	101
+PPid:	1
+Uid:	20001	20001	20001	20001
+Gid:	20001	20001	20001	20001
+VmPeak:	  900000 kB
+VmRSS:	  500000 kB
+Threads:	12
