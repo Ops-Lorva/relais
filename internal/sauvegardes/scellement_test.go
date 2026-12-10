@@ -17,7 +17,7 @@ import (
 
 const motDePasseTest = "Ceci est un mot de passe d'essai !"
 
-// sceller rend le chemin de l'archive scellée tirée de archive.
+// sceller returns the path of the sealed archive drawn from archive.
 func sceller(t *testing.T, archive, motDePasse string) string {
 	t.Helper()
 	dest := filepath.Join(t.TempDir(), "scellee-"+filepath.Base(archive))
@@ -34,8 +34,8 @@ func sceller(t *testing.T, archive, motDePasse string) string {
 	return dest
 }
 
-// TestScelleeRelisible : l'archive scellée se relit et se restaure avec
-// son mot de passe ; sans lui, ou avec un autre, elle est refusée.
+// TestScelleeRelisible: the sealed archive reads back and restores with
+// its password; without it, or with another, it is refused.
 func TestScelleeRelisible(t *testing.T) {
 	d, archive := sauvegarder(t)
 	clair, err := Inspecter(archive, "")
@@ -75,8 +75,8 @@ func TestScelleeRelisible(t *testing.T) {
 	}
 }
 
-// TestPasDeZipCrypto : toutes les entrées sont en AES-256 (AE-2), aucune
-// en clair ni en ZipCrypto, et l'archive du volume n'est pas modifiée.
+// TestPasDeZipCrypto: all the entries are in AES-256 (AE-2), none in
+// clear nor in ZipCrypto, and the volume's archive is not modified.
 func TestPasDeZipCrypto(t *testing.T) {
 	_, archive := sauvegarder(t)
 	avant, _ := os.ReadFile(archive)
@@ -105,8 +105,8 @@ func TestPasDeZipCrypto(t *testing.T) {
 	}
 }
 
-// TestScelleeAlteree : un octet changé dans les données chiffrées est
-// découvert (HMAC) et rien n'est restauré.
+// TestScelleeAlteree: a byte changed in the encrypted data is discovered
+// (HMAC) and nothing is restored.
 func TestScelleeAlteree(t *testing.T) {
 	d, archive := sauvegarder(t)
 	scellee := sceller(t, archive, motDePasseTest)
@@ -134,8 +134,8 @@ func TestScelleeAlteree(t *testing.T) {
 	}
 }
 
-// septZip rend la commande 7-Zip du PATH, vide s'il n'y en a pas.
-// unzip (Info-ZIP 6.0) ne lit pas l'AES : il n'est pas un témoin valable.
+// septZip returns the 7-Zip command of the PATH, empty if there is none.
+// unzip (Info-ZIP 6.0) does not read AES: it is not a valid witness.
 func septZip() string {
 	for _, nom := range []string{"7z", "7za", "7zz"} {
 		if c, err := exec.LookPath(nom); err == nil {
@@ -145,9 +145,9 @@ func septZip() string {
 	return ""
 }
 
-// TestScelleeLueParOutilExterne : 7-Zip teste l'archive scellée avec le
-// mot de passe, la refuse avec un autre, et en extrait le manifeste à
-// l'identique. Une archive scellée qui ne se rouvre pas ne vaut rien.
+// TestScelleeLueParOutilExterne: 7-Zip tests the sealed archive with the
+// password, refuses it with another, and extracts the manifest from it
+// identically. A sealed archive that does not reopen is worthless.
 func TestScelleeLueParOutilExterne(t *testing.T) {
 	sz := septZip()
 	if sz == "" {
@@ -175,8 +175,8 @@ func TestScelleeLueParOutilExterne(t *testing.T) {
 	}
 }
 
-// TestArchiveDe7ZipRelue : une archive chiffrée en AES-256 par 7-Zip se
-// relit par Inspecter (lecture indépendante de notre écriture).
+// TestArchiveDe7ZipRelue: an archive encrypted in AES-256 by 7-Zip reads
+// back through Inspecter (reading independent of our writing).
 func TestArchiveDe7ZipRelue(t *testing.T) {
 	sz := septZip()
 	if sz == "" {
@@ -206,16 +206,16 @@ func TestArchiveDe7ZipRelue(t *testing.T) {
 	}
 }
 
-// TestPhraseDePasseCourte : Sceller refuse une phrase de moins de
-// LongueurMinPhrase caractères (I3 de l'audit v1 : WinZip AES impose
-// PBKDF2-SHA1 à 1 000 tours, seule la longueur protège) ; une archive
-// scellée avant, d'une phrase plus courte, reste lisible.
+// TestPhraseDePasseCourte: Sceller refuses a passphrase shorter than
+// LongueurMinPhrase characters (I3 of the v1 audit: WinZip AES imposes
+// PBKDF2-SHA1 at 1,000 rounds, only the length protects); an archive
+// sealed before, with a shorter passphrase, stays readable.
 func TestPhraseDePasseCourte(t *testing.T) {
 	_, archive := sauvegarder(t)
 	if err := Sceller(archive, io.Discard, "abcdéfghijk"); !errors.Is(err, ErrPhraseCourte) {
 		t.Fatalf("11 caractères : %v", err)
 	}
-	sceller(t, archive, "abcdéfghijkl") // 12 caractères, 13 octets
+	sceller(t, archive, "abcdéfghijkl") // 12 characters, 13 bytes
 
 	ancienne := filepath.Join(t.TempDir(), "ancienne.zip")
 	f, err := os.Create(ancienne)

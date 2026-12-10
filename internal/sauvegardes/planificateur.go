@@ -10,22 +10,22 @@ import (
 	"github.com/Ops-Lorva/relais/internal/reglages"
 )
 
-// pas est l'intervalle des contrôles du planificateur : c'est la
-// planification réglée qui décide, pas ce pas, pour qu'un changement de
-// réglage prenne effet sans redémarrage.
+// pas is the interval of the scheduler's checks: the configured schedule
+// decides, not this step, so that a setting change takes effect without a
+// restart.
 var pas = time.Minute
 
-// reessai est l'attente après un échec avant de retenter : un échec n'est
-// pas notifié à chaque minute.
+// reessai is the wait after a failure before retrying: a failure is not
+// notified every minute.
 const reessai = time.Hour
 
-// planificateur porte l'état des sauvegardes planifiées.
+// planificateur carries the state of the scheduled backups.
 type planificateur struct {
 	d       *app.Deps
 	echecLe time.Time
 }
 
-// Demarrer lance les sauvegardes planifiées, jusqu'à la fin de ctx.
+// Demarrer runs the scheduled backups, until the end of ctx.
 func Demarrer(ctx context.Context, d *app.Deps) {
 	p := &planificateur{d: d}
 	go func() {
@@ -42,12 +42,11 @@ func Demarrer(ctx context.Context, d *app.Deps) {
 	}()
 }
 
-// verifier sauvegarde si l'échéance qui suit la dernière archive est
-// passée, ou s'il n'y a aucune archive. La dernière échéance traitée se
-// lit dans les archives, jamais depuis le démarrage : un hub redémarré
-// souvent sauvegarde quand même, et un hub arrêté pendant plusieurs
-// échéances ne sauvegarde qu'une fois en revenant (l'archive faite, la
-// prochaine échéance est dans le futur).
+// verifier backs up if the deadline following the last archive has
+// passed, or if there is no archive. The last handled deadline is read
+// from the archives, never since startup: a hub restarted often still
+// backs up, and a hub stopped during several deadlines only backs up once
+// on coming back (the archive made, the next deadline is in the future).
 func (p *planificateur) verifier(ctx context.Context, maintenant time.Time) {
 	r, err := LireReglages(ctx, p.d)
 	if err != nil {
@@ -67,7 +66,7 @@ func (p *planificateur) verifier(ctx context.Context, maintenant time.Time) {
 			return
 		}
 	}
-	// Un échec est journalisé et notifié par Creer.
+	// A failure is logged and notified by Creer.
 	if _, err := Creer(ctx, p.d, Systeme); err != nil && !errors.Is(err, ErrEnCours) {
 		p.echecLe = maintenant
 		return

@@ -17,11 +17,11 @@ import (
 	"github.com/Ops-Lorva/relais/internal/notifications"
 )
 
-// TestPlanifieeSigneeSysteme : sans archive, le contrôle sauvegarde tout
-// de suite, au nom du système ; il ne recommence qu'à l'échéance de la
-// planification (chaque jour à 03:00 par défaut, dans le fuseau du hub :
-// Europe/Paris sans réglage, comme /settings et les boîtiers) ;
-// « Jamais » arrête tout.
+// TestPlanifieeSigneeSysteme: without an archive, the check backs up at
+// once, on behalf of the system; it only does it again at the schedule's
+// deadline (every day at 03:00 by default, in the hub's time zone:
+// Europe/Paris without a setting, like /settings and the boxes); "Jamais"
+// stops everything.
 func TestPlanifieeSigneeSysteme(t *testing.T) {
 	d := nouveauHub(t)
 	peupler(t, d)
@@ -47,12 +47,12 @@ func TestPlanifieeSigneeSysteme(t *testing.T) {
 	}
 
 	a(t0.Add(15 * time.Hour))
-	p.verifier(ctx, t0.Add(15*time.Hour)) // 02:00 à Paris le lendemain
+	p.verifier(ctx, t0.Add(15*time.Hour)) // 02:00 in Paris the next day
 	if l, _ := Lister(d.Cfg.Sauvegardes); len(l) != 1 {
 		t.Fatalf("sauvegarde avant l'échéance : %d archives", len(l))
 	}
 	a(t0.Add(16 * time.Hour))
-	p.verifier(ctx, t0.Add(16*time.Hour)) // 03:00 à Paris
+	p.verifier(ctx, t0.Add(16*time.Hour)) // 03:00 in Paris
 	if l, _ := Lister(d.Cfg.Sauvegardes); len(l) != 2 {
 		t.Fatalf("pas de sauvegarde à l'échéance : %d archives", len(l))
 	}
@@ -67,9 +67,9 @@ func TestPlanifieeSigneeSysteme(t *testing.T) {
 	}
 }
 
-// TestRattrapageUnique : un hub arrêté pendant plusieurs échéances
-// sauvegarde une seule fois au redémarrage, puis reprend le rythme, dans
-// le fuseau réglé.
+// TestRattrapageUnique: a hub stopped during several deadlines backs up
+// only once at restart, then resumes the rhythm, in the configured time
+// zone.
 func TestRattrapageUnique(t *testing.T) {
 	d := nouveauHub(t)
 	peupler(t, d)
@@ -91,7 +91,7 @@ func TestRattrapageUnique(t *testing.T) {
 		quand    time.Time
 		archives int
 	}{
-		{time.Date(2026, 12, 4, 10, 0, 0, 0, loc), 2}, // trois échéances manquées : une sauvegarde
+		{time.Date(2026, 12, 4, 10, 0, 0, 0, loc), 2}, // three missed deadlines: one backup
 		{time.Date(2026, 12, 4, 10, 1, 0, 0, loc), 2},
 		{time.Date(2026, 12, 5, 2, 59, 0, 0, loc), 2},
 		{time.Date(2026, 12, 5, 3, 0, 0, 0, loc), 3},
@@ -105,8 +105,8 @@ func TestRattrapageUnique(t *testing.T) {
 	}
 }
 
-// fauxSMTP reçoit des mails en clair et rend leurs destinataires et
-// contenus sur recu.
+// fauxSMTP receives mails in clear and returns their recipients and
+// contents on recu.
 type mailRecu struct{ a, donnees string }
 
 func fauxSMTP(t *testing.T) (hote string, port int, recu chan mailRecu) {
@@ -159,9 +159,9 @@ func fauxSMTP(t *testing.T) (hote string, port int, recu chan mailRecu) {
 	return a.IP.String(), a.Port, recu
 }
 
-// TestEchecNotifie : une sauvegarde planifiée en échec envoie un mail aux
-// admins, par la file des notifications ; l'échec n'est pas retenté à
-// chaque minute.
+// TestEchecNotifie: a failed scheduled backup sends a mail to the admins,
+// through the notifications queue; the failure is not retried every
+// minute.
 func TestEchecNotifie(t *testing.T) {
 	d := nouveauHub(t)
 	peupler(t, d)
@@ -174,7 +174,7 @@ func TestEchecNotifie(t *testing.T) {
 	}
 	notifications.Demarrer(ctx, d)
 
-	// Le dossier de sauvegarde est un fichier : la sauvegarde échoue.
+	// The backup folder is a file: the backup fails.
 	d.Cfg.Sauvegardes = filepath.Join(t.TempDir(), "fichier")
 	if err := os.WriteFile(d.Cfg.Sauvegardes, nil, 0o600); err != nil {
 		t.Fatal(err)
@@ -204,14 +204,14 @@ func TestEchecNotifie(t *testing.T) {
 	}
 }
 
-// TestRetention : 8 archives, garder 7 : la plus ancienne seule est
-// retirée ; les fichiers inconnus et les archives incomplètes restent.
+// TestRetention: 8 archives, keep 7: only the oldest is removed; unknown
+// files and incomplete archives stay.
 func TestRetention(t *testing.T) {
 	dossier := t.TempDir()
 	debut := time.Date(2026, 11, 20, 3, 0, 0, 0, time.UTC)
 	var noms []string
 	for i := range 8 {
-		// Versions mêlées : l'ordre vient de la date, pas du nom.
+		// Mixed versions: the order comes from the date, not the name.
 		version := []string{"0.2.0", "0.10.0"}[i%2]
 		noms = append(noms, nomArchive(version, debut.Add(time.Duration(i)*24*time.Hour)))
 	}
@@ -238,8 +238,8 @@ func TestRetention(t *testing.T) {
 	}
 }
 
-// TestRetentionApresSauvegarde : la rétention suit une sauvegarde réussie
-// et chaque archive retirée est journalisée.
+// TestRetentionApresSauvegarde: the retention follows a successful backup
+// and each removed archive is logged.
 func TestRetentionApresSauvegarde(t *testing.T) {
 	d := nouveauHub(t)
 	peupler(t, d)
@@ -266,8 +266,8 @@ func TestRetentionApresSauvegarde(t *testing.T) {
 	}
 }
 
-// TestListeEtNoms : un nom d'archive se relit ; l'ordre est chronologique
-// quelles que soient les versions.
+// TestListeEtNoms: an archive name reads back; the order is chronological
+// whatever the versions.
 func TestListeEtNoms(t *testing.T) {
 	quand := time.Date(2026, 12, 3, 14, 30, 0, 0, time.UTC)
 	nom := nomArchive("0.2.0-rc_1", quand)

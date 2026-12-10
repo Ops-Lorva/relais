@@ -14,9 +14,9 @@ import (
 	"github.com/Ops-Lorva/relais/internal/store/storetest"
 )
 
-// TestSauvegardeApresMigration970 : une base écrite au schéma de la 960
-// puis migrée (adresses sur les ports, support par port de panneau) se
-// sauvegarde et se restaure avec ses lignes converties.
+// TestSauvegardeApresMigration970: a database written with the 960 schema
+// then migrated (addresses on the ports, support per patch panel port) is
+// backed up and restored with its converted rows.
 func TestSauvegardeApresMigration970(t *testing.T) {
 	ctx := context.Background()
 	donnees := t.TempDir()
@@ -54,7 +54,7 @@ func TestSauvegardeApresMigration970(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// Changé après la sauvegarde : la restauration le défait.
+	// Changed after the backup: the restore undoes it.
 	if _, err := db.Exec(`UPDATE site_ports SET adresse = '' WHERE equipement_id = 1`); err != nil {
 		t.Fatal(err)
 	}

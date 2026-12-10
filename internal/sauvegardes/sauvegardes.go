@@ -1,28 +1,29 @@
-// Package sauvegardes sauvegarde et restaure le hub, sur le modèle du hub
-// LanProbe : une archive ZIP complète et autonome par sauvegarde, dans le
-// dossier RELAIS_BACKUP_DIR, planifiée (rythme, heure, jour ou expression
-// cron, planif.go), téléchargeable,
-// scellable par mot de passe (AES-256) et restaurable par la ligne de
-// commande.
+// Package sauvegardes backs up and restores the hub, on the model of the
+// LanProbe hub: one complete, self-contained ZIP archive per backup, in
+// the RELAIS_BACKUP_DIR folder, scheduled (rhythm, hour, day or cron
+// expression, planif.go), downloadable,
+// sealable by password (AES-256) and restorable from the command
+// line.
 //
-// Une archive contient :
+// An archive contains:
 //
-//	manifest.json  marqueur, format, version du hub, migrations, date,
-//	               empreinte de la clé maîtresse, chemin, taille et
-//	               SHA-256 de chaque entrée
-//	relais.db      copie cohérente à chaud (VACUUM INTO), jamais une copie
-//	               du fichier
-//	data/…         l'arbre de RELAIS_DATA_DIR, fichiers chiffrés tels quels
+//	manifest.json  marker, format, hub version, migrations, date,
+//	               master key fingerprint, path, size and
+//	               SHA-256 of each entry
+//	relais.db      consistent hot copy (VACUUM INTO), never a copy
+//	               of the file
+//	data/…         the RELAIS_DATA_DIR tree, encrypted files as they are
 //
-// La clé maîtresse n'y est jamais : sans elle, ni la base ni les fichiers
-// ne se déchiffrent. L'empreinte du manifeste identifie la clé sans rien
-// en révéler, et la restauration refuse une archive faite avec une autre.
+// The master key is never in it: without it, neither the database nor the
+// files can be decrypted. The manifest's fingerprint identifies the key
+// without revealing anything of it, and the restore refuses an archive
+// made with another.
 //
-// Les extractions des sources (sources/extraits, sources/travail) ne sont
-// pas sauvegardées : ce sont des copies de travail des dépôts, une par
-// révision et sans limite, qu'une synchronisation refait. Les éléments
-// retenus des sources (sources/<id>/, et leurs lignes en base) et les
-// copies faites dans la bibliothèque, eux, le sont.
+// The extractions of the sources (sources/extraits, sources/travail) are
+// not backed up: they are working copies of the repositories, one per
+// revision and without limit, that a synchronisation redoes. The retained
+// elements of the sources (sources/<id>/, and their rows in the database)
+// and the copies made in the library are.
 package sauvegardes
 
 import (
@@ -55,19 +56,19 @@ var catalogues embed.FS
 
 func init() { i18n.Enregistrer(catalogues, "i18n") }
 
-// Marqueur distingue une archive Relais d'un ZIP quelconque.
+// Marqueur distinguishes a Relais archive from any ZIP.
 const Marqueur = "relais-hub-backup"
 
-// FormatVersion est la version de la disposition de l'archive, distincte
-// de la version du hub et du schéma.
+// FormatVersion is the version of the archive's layout, distinct from the
+// version of the hub and of the schema.
 const FormatVersion = 1
 
-// Valeur par défaut de la rétention : sept archives gardées (la
-// planification par défaut est PlanifDefaut).
-const GarderDefaut = 7 // archives ; 0 = tout garder
+// Default value of the retention: seven archives kept (the default
+// schedule is PlanifDefaut).
+const GarderDefaut = 7 // archives; 0 = keep everything
 
-// Clés de la table reglages. sauvegarde_intervalle_h (0.6, en heures) est
-// gardé : lu seulement si sauvegarde_planif manque (migration 750).
+// Keys of the reglages table. sauvegarde_intervalle_h (0.6, in hours) is
+// kept: read only if sauvegarde_planif is missing (migration 750).
 const (
 	cleIntervalle = "sauvegarde_intervalle_h"
 	clePlanif     = "sauvegarde_planif"
@@ -79,20 +80,20 @@ const (
 	extension      = ".zip"
 	suffixeEchec   = ".incomplet"
 	formatDate     = "2006.01.02_15.04.05"
-	// fichierVerrou, dans le dossier de sauvegarde, garantit une seule
-	// sauvegarde à la fois (planificateur, bouton, ligne de commande).
+	// fichierVerrou, in the backup folder, guarantees a single backup at a
+	// time (scheduler, button, command line).
 	fichierVerrou = ".verrou"
-	// prefixeAvant nomme, dans le dossier de données, l'état mis de côté
-	// par une restauration.
+	// prefixeAvant names, in the data folder, the state set aside by a
+	// restore.
 	prefixeAvant = "avant-restauration-"
 )
 
 var (
-	// ErrEnCours : une sauvegarde est déjà en cours.
+	// ErrEnCours: a backup is already in progress.
 	ErrEnCours = errors.New("une sauvegarde est déjà en cours")
 )
 
-// Archive est une archive du dossier de sauvegarde.
+// Archive is an archive of the backup folder.
 type Archive struct {
 	Nom        string
 	Taille     int64
@@ -100,20 +101,20 @@ type Archive struct {
 	VersionHub string
 }
 
-// Acteur est l'auteur d'une sauvegarde, inscrit au journal.
+// Acteur is the author of a backup, recorded in the log.
 type Acteur struct {
 	ID  *int64
 	Nom string
 }
 
 var (
-	// Systeme signe les sauvegardes planifiées.
+	// Systeme signs the scheduled backups.
 	Systeme = Acteur{Nom: "système"}
-	// LigneDeCommande signe les sauvegardes et restaurations de la CLI.
+	// LigneDeCommande signs the CLI's backups and restores.
 	LigneDeCommande = Acteur{Nom: "ligne de commande"}
 )
 
-// ActeurDe rend l'acteur d'un utilisateur connecté.
+// ActeurDe returns the actor of a logged-in user.
 func ActeurDe(u *app.Utilisateur) Acteur {
 	if u == nil {
 		return Systeme
@@ -127,8 +128,8 @@ func (a Acteur) ecrire(ctx context.Context, d *app.Deps, action, detail string) 
 	}
 }
 
-// nomArchive rend relais_backup_v<version>_<AAAA.MM.JJ_HH.MM.SS>.zip, en
-// UTC. La version ne garde ni « _ » ni séparateur de chemin.
+// nomArchive returns relais_backup_v<version>_<AAAA.MM.JJ_HH.MM.SS>.zip,
+// in UTC. The version keeps neither "_" nor a path separator.
 func nomArchive(version string, quand time.Time) string {
 	v := strings.Map(func(r rune) rune {
 		if r == '_' || r == '/' || r == '\\' || r < ' ' {
@@ -142,8 +143,8 @@ func nomArchive(version string, quand time.Time) string {
 	return prefixeArchive + v + "_" + quand.UTC().Format(formatDate) + extension
 }
 
-// lireNom rend la version et la date lues dans un nom d'archive ; faux
-// pour tout autre nom.
+// lireNom returns the version and the date read in an archive name; false
+// for any other name.
 func lireNom(nom string) (version string, quand time.Time, ok bool) {
 	reste, ok := strings.CutPrefix(nom, prefixeArchive)
 	if !ok {
@@ -167,8 +168,8 @@ func lireNom(nom string) (version string, quand time.Time, ok bool) {
 	return reste[:j], quand, true
 }
 
-// Lister rend les archives du dossier, la plus récente d'abord, reconnues
-// par leur nom seul ; un dossier absent ne contient rien.
+// Lister returns the folder's archives, the most recent first, recognised
+// by their name alone; an absent folder contains nothing.
 func Lister(dossier string) ([]Archive, error) {
 	entrees, err := os.ReadDir(dossier)
 	if errors.Is(err, os.ErrNotExist) {
@@ -198,8 +199,8 @@ func Lister(dossier string) ([]Archive, error) {
 	return l, nil
 }
 
-// Chemin rend le chemin de l'archive nommée nom, seulement si nom est
-// celui d'une archive listée par Lister : jamais un chemin reçu tel quel.
+// Chemin returns the path of the archive named nom, only if nom is that of
+// an archive listed by Lister: never a path received as is.
 func Chemin(dossier, nom string) (Archive, string, bool) {
 	l, err := Lister(dossier)
 	if err != nil {
@@ -213,10 +214,10 @@ func Chemin(dossier, nom string) (Archive, string, bool) {
 	return Archive{}, "", false
 }
 
-// retenir ne garde que les garder archives les plus récentes du dossier et
-// rend les noms retirés. Seuls des fichiers au nom d'archive sont touchés,
-// jamais un .zip.incomplet ni un fichier au nom inconnu ; garder <= 0 ne
-// retire rien.
+// retenir keeps only the garder most recent archives of the folder and
+// returns the removed names. Only files with an archive name are touched,
+// never a .zip.incomplet nor a file with an unknown name; garder <= 0
+// removes nothing.
 func retenir(dossier string, garder int) ([]string, error) {
 	if garder <= 0 {
 		return nil, nil
@@ -227,7 +228,7 @@ func retenir(dossier string, garder int) ([]string, error) {
 	}
 	var retires []string
 	for _, a := range l[min(garder, len(l)):] {
-		// Seule suppression du hub, voulue : la rotation des archives.
+		// The hub's only deletion, intended: the archive rotation.
 		if err := os.Remove(filepath.Join(dossier, a.Nom)); err != nil {
 			log.Printf("sauvegardes: archive %s non retirée : %v", a.Nom, err)
 			continue
@@ -237,14 +238,14 @@ func retenir(dossier string, garder int) ([]string, error) {
 	return retires, nil
 }
 
-// Reglages sont les réglages des sauvegardes.
+// Reglages are the backup settings.
 type Reglages struct {
 	Planif Planif
-	Garder int // 0 = tout garder
+	Garder int // 0 = keep everything
 }
 
-// LireReglages rend les réglages, valeurs par défaut pour ceux qui manquent
-// ou sont illisibles ; sans planification, l'intervalle de la 0.6 traduit.
+// LireReglages returns the settings, default values for those missing or
+// unreadable; without a schedule, the 0.6 interval translated.
 func LireReglages(ctx context.Context, d *app.Deps) (Reglages, error) {
 	r := Reglages{Planif: PlanifDefaut, Garder: GarderDefaut}
 	rows, err := d.DB.QueryContext(ctx, `SELECT cle, valeur FROM reglages WHERE cle IN (?, ?, ?)`, cleIntervalle, clePlanif, cleGarder)
@@ -278,15 +279,15 @@ func LireReglages(ctx context.Context, d *app.Deps) (Reglages, error) {
 	return r, nil
 }
 
-// Bornes des réglages.
+// Bounds of the settings.
 const maxGarder = 1000
 
-// ErrReglages : réglages hors bornes.
+// ErrReglages: settings out of bounds.
 var ErrReglages = errors.New("réglages de sauvegarde invalides")
 
-// EcrireReglages enregistre les réglages, hors de la version des réglages
-// des boîtiers, et l'inscrit au journal. L'intervalle de la 0.6 n'est plus
-// écrit.
+// EcrireReglages records the settings, outside the boxes' settings
+// version, and writes it to the log. The 0.6 interval is no longer
+// written.
 func EcrireReglages(ctx context.Context, d *app.Deps, u *app.Utilisateur, r Reglages) error {
 	r.Planif = r.Planif.nettoyer()
 	if r.Garder < 0 || r.Garder > maxGarder || r.Planif.Valider() != nil {
@@ -316,8 +317,8 @@ func EcrireReglages(ctx context.Context, d *app.Deps, u *app.Utilisateur, r Regl
 	return nil
 }
 
-// texte décrit la planification pour le journal : « jour 03:00 »,
-// « semaine 1 22:15 », « cron 30 2 * * 1-5 ».
+// texte describes the schedule for the log: "jour 03:00",
+// "semaine 1 22:15", "cron 30 2 * * 1-5".
 func (p Planif) texte() string {
 	l := []string{p.Rythme}
 	if p.Rythme == RythmeSemaine {
@@ -331,16 +332,16 @@ func (p Planif) texte() string {
 	return strings.Join(l, " ")
 }
 
-// EmpreinteCle identifie la clé maîtresse sans rien en révéler :
-// HMAC-SHA256(clé dérivée « sauvegarde-id », "relais"), 16 octets en hex.
+// EmpreinteCle identifies the master key without revealing anything of
+// it: HMAC-SHA256(derived key "sauvegarde-id", "relais"), 16 bytes in hex.
 func EmpreinteCle(cles *chiffrement.Trousseau) string {
 	m := hmac.New(sha256.New, cles.Deriver("sauvegarde-id"))
 	m.Write([]byte("relais"))
 	return hex.EncodeToString(m.Sum(nil)[:16])
 }
 
-// verrouiller prend un verrou exclusif (flock) sur chemin, sans attendre ;
-// ErrEnCours s'il est déjà pris.
+// verrouiller takes an exclusive lock (flock) on chemin, without waiting;
+// ErrEnCours if it is already taken.
 func verrouiller(chemin string) (liberer func(), err error) {
 	f, err := os.OpenFile(chemin, os.O_RDWR|os.O_CREATE, 0o600)
 	if err != nil {

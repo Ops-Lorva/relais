@@ -15,8 +15,8 @@ func paris(t *testing.T) *time.Location {
 	return loc
 }
 
-// TestCronInvalide : l'analyseur refuse tout ce qui n'est pas une
-// expression à 5 champs bornés (*, n, a-b, a,b, */p, a-b/p).
+// TestCronInvalide: the parser refuses anything that is not an expression
+// of 5 bounded fields (*, n, a-b, a,b, */p, a-b/p).
 func TestCronInvalide(t *testing.T) {
 	for _, expr := range []string{
 		"0 25 * * *", "0 3 * *", "*/0 * * * *", "0 3 * * * *", "", "   ",
@@ -39,9 +39,9 @@ func TestCronInvalide(t *testing.T) {
 	}
 }
 
-// TestCronProchaine : `30 2 * * 1-5` le samedi 05/12 à 02:40 donne le
-// lundi 07/12 à 02:30 (comme le prototype) ; jour du mois et jour de la
-// semaine tous deux restreints : l'un OU l'autre ; 7 = dimanche.
+// TestCronProchaine: `30 2 * * 1-5` on Saturday 05/12 at 02:40 gives
+// Monday 07/12 at 02:30 (like the prototype); day of month and day of week
+// both restricted: either one; 7 = Sunday.
 func TestCronProchaine(t *testing.T) {
 	loc := paris(t)
 	depart := time.Date(2026, 12, 5, 2, 40, 0, 0, loc)
@@ -49,10 +49,10 @@ func TestCronProchaine(t *testing.T) {
 		"30 2 * * 1-5":   time.Date(2026, 12, 7, 2, 30, 0, 0, loc),
 		"0 3 * * 7":      time.Date(2026, 12, 6, 3, 0, 0, 0, loc),
 		"0 3 * * 0":      time.Date(2026, 12, 6, 3, 0, 0, 0, loc),
-		"0 3 10 * 1":     time.Date(2026, 12, 7, 3, 0, 0, 0, loc),  // lundi 07 avant le 10
-		"0 3 6 * 3":      time.Date(2026, 12, 6, 3, 0, 0, 0, loc),  // le 6 avant mercredi
-		"0 3 */2 * *":    time.Date(2026, 12, 5, 3, 0, 0, 0, loc),  // jours impairs
-		"*/15 * * * *":   time.Date(2026, 12, 5, 2, 45, 0, 0, loc), // strictement après
+		"0 3 10 * 1":     time.Date(2026, 12, 7, 3, 0, 0, 0, loc),  // Monday 07 before the 10th
+		"0 3 6 * 3":      time.Date(2026, 12, 6, 3, 0, 0, 0, loc),  // the 6th before Wednesday
+		"0 3 */2 * *":    time.Date(2026, 12, 5, 3, 0, 0, 0, loc),  // odd days
+		"*/15 * * * *":   time.Date(2026, 12, 5, 2, 45, 0, 0, loc), // strictly after
 		"40 2 * * *":     time.Date(2026, 12, 6, 2, 40, 0, 0, loc),
 		"0 0 29 2 *":     time.Date(2028, 2, 29, 0, 0, 0, 0, loc),
 		"0 0 1 1 *":      time.Date(2027, 1, 1, 0, 0, 0, 0, loc),
@@ -67,15 +67,15 @@ func TestCronProchaine(t *testing.T) {
 			t.Errorf("%q : %v (%v), %v attendu", expr, got, ok, attendu)
 		}
 	}
-	// Jamais : le 31 février n'existe pas.
+	// Never: 31 February does not exist.
 	c, _ := AnalyserCron("0 0 31 2 *")
 	if got, ok := c.prochaine(depart, loc); ok {
 		t.Errorf("31 février : %v", got)
 	}
 }
 
-// TestRythmes : rythmes prédéfinis ; « 6 h » et « 12 h » partent de
-// l'heure donnée ; l'échéance est toujours strictement après.
+// TestRythmes: predefined rhythms; "6 h" and "12 h" start from the given
+// time; the deadline is always strictly after.
 func TestRythmes(t *testing.T) {
 	loc := paris(t)
 	le := func(j, h, m int) time.Time { return time.Date(2026, 12, j, h, m, 0, 0, loc) }
@@ -118,13 +118,13 @@ func TestRythmes(t *testing.T) {
 	}
 }
 
-// TestChangementDHeure (Europe/Paris) : une heure qui n'existe pas (nuit
-// du printemps) devient la première minute valide après ; une heure
-// doublée (nuit d'automne) ne vaut qu'à sa première occurrence.
+// TestChangementDHeure (Europe/Paris): a time that does not exist (spring
+// night) becomes the first valid minute after; a doubled time (autumn
+// night) only counts at its first occurrence.
 func TestChangementDHeure(t *testing.T) {
 	loc := paris(t)
 	jour := Planif{Rythme: RythmeJour, Heure: "02:30"}
-	// 28/03/2027 : 02:00 → 03:00.
+	// 28/03/2027: 02:00 → 03:00.
 	got, ok := jour.Prochaine(time.Date(2027, 3, 27, 12, 0, 0, 0, loc), loc)
 	if attendu := time.Date(2027, 3, 28, 1, 0, 0, 0, time.UTC); !ok || !got.Equal(attendu) {
 		t.Errorf("printemps : %v, %v (03:00 CEST) attendu", got, attendu)
@@ -132,7 +132,7 @@ func TestChangementDHeure(t *testing.T) {
 	if suite, _ := jour.Prochaine(got, loc); !suite.Equal(time.Date(2027, 3, 29, 2, 30, 0, 0, loc)) {
 		t.Errorf("après le printemps : %v", suite)
 	}
-	// 25/10/2026 : 03:00 → 02:00, 02:30 a lieu deux fois.
+	// 25/10/2026: 03:00 → 02:00, 02:30 happens twice.
 	got, ok = jour.Prochaine(time.Date(2026, 10, 24, 12, 0, 0, 0, loc), loc)
 	if attendu := time.Date(2026, 10, 25, 0, 30, 0, 0, time.UTC); !ok || !got.Equal(attendu) {
 		t.Errorf("automne : %v, %v (02:30 CEST) attendu", got, attendu)
@@ -140,8 +140,8 @@ func TestChangementDHeure(t *testing.T) {
 	if suite, _ := jour.Prochaine(got, loc); !suite.Equal(time.Date(2026, 10, 26, 2, 30, 0, 0, loc)) {
 		t.Errorf("seconde occurrence prise : %v", suite)
 	}
-	// Toutes les heures au printemps : 01:00, puis 03:00 (02:00 n'existe
-	// pas), puis 04:00, sans doublon.
+	// Every hour in spring: 01:00, then 03:00 (02:00 does not exist), then
+	// 04:00, without a duplicate.
 	heure := Planif{Rythme: RythmeHeure}
 	t0 := time.Date(2027, 3, 28, 0, 30, 0, 0, loc)
 	var suite []string
@@ -152,18 +152,18 @@ func TestChangementDHeure(t *testing.T) {
 	if strings.Join(suite, " ") != "01:00 +0100 03:00 +0200 04:00 +0200 05:00 +0200" {
 		t.Errorf("toutes les heures au printemps : %v", suite)
 	}
-	// Une expression cron suit la même règle.
+	// A cron expression follows the same rule.
 	c, _ := AnalyserCron("30 2 * * *")
 	if got, _ := c.prochaine(time.Date(2027, 3, 27, 12, 0, 0, 0, loc), loc); !got.Equal(time.Date(2027, 3, 28, 1, 0, 0, 0, time.UTC)) {
 		t.Errorf("cron au printemps : %v", got)
 	}
 }
 
-// TestPlanifDepuisIntervalle : sans réglage de planification (hub d'avant
-// la 0.7 dont la migration n'a rien écrit), l'intervalle se lit comme la
-// migration 750 le traduit : rythme exact pour un diviseur de 24 ou un
-// multiple de 24, sinon le rythme le plus proche qui n'espace jamais
-// davantage que l'intervalle d'origine.
+// TestPlanifDepuisIntervalle: without a schedule setting (hub from before
+// 0.7 whose migration wrote nothing), the interval is read as migration
+// 750 translates it: exact rhythm for a divisor of 24 or a multiple of 24,
+// otherwise the closest rhythm that never spaces further apart than the
+// original interval.
 func TestPlanifDepuisIntervalle(t *testing.T) {
 	for h, attendu := range map[int]Planif{
 		0:   {Rythme: RythmeJamais},
@@ -186,8 +186,8 @@ func TestPlanifDepuisIntervalle(t *testing.T) {
 			t.Errorf("%d h : %v", h, err)
 		}
 	}
-	// Jamais plus espacé que l'intervalle d'origine, quel qu'il soit (sur
-	// une année, en UTC pour ne pas compter les changements d'heure).
+	// Never more spaced than the original interval, whatever it is (over a
+	// year, in UTC so as not to count the clock changes).
 	debut := time.Date(2027, 1, 1, 0, 0, 0, 0, time.UTC)
 	for h := 1; h <= 24*40; h++ {
 		p := planifDepuisIntervalle(h)
@@ -208,12 +208,12 @@ func TestPlanifDepuisIntervalle(t *testing.T) {
 	}
 }
 
-// TestCronNomsEtAlias : noms de jours et de mois (trois lettres, casse
-// libre) et alias @hourly, @daily (@midnight), @weekly, @monthly, @yearly
-// (@annually), comme cron ; l'aperçu les calcule.
+// TestCronNomsEtAlias: names of days and months (three letters, any case)
+// and aliases @hourly, @daily (@midnight), @weekly, @monthly, @yearly
+// (@annually), as in cron; the preview computes them.
 func TestCronNomsEtAlias(t *testing.T) {
 	loc := paris(t)
-	depart := time.Date(2026, 12, 5, 2, 40, 0, 0, loc) // samedi
+	depart := time.Date(2026, 12, 5, 2, 40, 0, 0, loc) // Saturday
 	for expr, attendu := range map[string]time.Time{
 		"30 2 * * mon-fri":  time.Date(2026, 12, 7, 2, 30, 0, 0, loc),
 		"0 3 * * SUN":       time.Date(2026, 12, 6, 3, 0, 0, 0, loc),
@@ -243,7 +243,7 @@ func TestCronNomsEtAlias(t *testing.T) {
 			t.Errorf("%q accepté", expr)
 		}
 	}
-	// Aperçu de la page (même calcul que le planificateur).
+	// Page preview (same computation as the scheduler).
 	if s, ok := apercuValide("fr", Planif{Rythme: RythmeCron, Cron: "30 2 * * mon-fri"}, depart, loc); !ok || !strings.Contains(s, "07/12") {
 		t.Errorf("aperçu : %q %v", s, ok)
 	}

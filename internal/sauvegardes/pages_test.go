@@ -25,14 +25,14 @@ var (
 	technicien = &app.Utilisateur{ID: 99, Nom: "Tom", Role: "technicien", Droits: droits.Technicien(), TousSites: true}
 )
 
-// page monte le paquet derrière auth.Middleware et rend une fonction qui
-// envoie une requête au nom de u, par une session complète qui présente
-// un jeton d'élévation valable (formulaire si form n'est pas nil).
+// page mounts the package behind auth.Middleware and returns a function
+// that sends a request on behalf of u, through a complete session that
+// presents a valid elevation token (form if form is not nil).
 func page(t *testing.T, d *app.Deps) func(u *app.Utilisateur, methode, chemin string, form url.Values) *httptest.ResponseRecorder {
 	return pageElevation(t, d, true)
 }
 
-// pageElevation est page, avec ou sans jeton d'élévation.
+// pageElevation is page, with or without an elevation token.
 func pageElevation(t *testing.T, d *app.Deps, eleve bool) func(u *app.Utilisateur, methode, chemin string, form url.Values) *httptest.ResponseRecorder {
 	t.Helper()
 	mux := http.NewServeMux()
@@ -75,8 +75,8 @@ func pageElevation(t *testing.T, d *app.Deps, eleve bool) func(u *app.Utilisateu
 	}
 }
 
-// TestTelechargementExigeElevation : sans revalidation récente, aucune
-// archive ne part, scellée ou non.
+// TestTelechargementExigeElevation: without recent revalidation, no
+// archive goes out, sealed or not.
 func TestTelechargementExigeElevation(t *testing.T) {
 	d, archive := sauvegarder(t)
 	envoyer := pageElevation(t, d, false)
@@ -162,8 +162,8 @@ func TestPageStockage(t *testing.T) {
 			t.Fatalf("%v : code %d", f, w.Code)
 		}
 	}
-	// La planification enregistrée s'affiche, avec sa prochaine échéance
-	// et le fuseau (sans réglage : celui que montre /settings).
+	// The recorded schedule is displayed, with its next deadline and the time
+	// zone (without a setting: the one /settings shows).
 	envoyer(lea, "POST", "/settings/storage", url.Values{"rythme": {"cron"}, "cron": {"30 2 * * 1-5"}, "garder": {"7"}})
 	corps = envoyer(lea, "GET", "/settings/data", nil).Body.String()
 	for _, veut := range []string{`value="30 2 * * 1-5"`, "Prochaine : ", "Europe/Paris", `<option value="cron" selected>`} {
@@ -186,8 +186,8 @@ func TestPageStockage(t *testing.T) {
 	}
 }
 
-// TestTelechargement : l'archive part en pièce jointe, sans cache, à
-// l'identique.
+// TestTelechargement: the archive goes out as an attachment, without
+// cache, identical.
 func TestTelechargement(t *testing.T) {
 	d, archive := sauvegarder(t)
 	w := page(t, d)(lea, "GET", "/settings/storage/archives/"+filepath.Base(archive), nil)
@@ -209,8 +209,8 @@ func TestTelechargement(t *testing.T) {
 	}
 }
 
-// TestTelechargementNomHostile : seul un nom d'archive listé se
-// télécharge, jamais un chemin reçu tel quel.
+// TestTelechargementNomHostile: only a listed archive name downloads,
+// never a path received as is.
 func TestTelechargementNomHostile(t *testing.T) {
 	d, archive := sauvegarder(t)
 	envoyer := page(t, d)
@@ -232,8 +232,8 @@ func TestTelechargementNomHostile(t *testing.T) {
 	}
 }
 
-// TestTelechargementScelle : l'archive scellée se relit avec son mot de
-// passe ; deux saisies différentes sont refusées.
+// TestTelechargementScelle: the sealed archive reads back with its
+// password; two different entries are refused.
 func TestTelechargementScelle(t *testing.T) {
 	d, archive := sauvegarder(t)
 	envoyer := page(t, d)
@@ -244,7 +244,7 @@ func TestTelechargementScelle(t *testing.T) {
 	if w := envoyer(lea, "POST", chemin, url.Values{"mot_de_passe": {""}, "confirmation": {""}}); w.Code != http.StatusBadRequest {
 		t.Fatalf("mot de passe vide : code %d", w.Code)
 	}
-	// Moins de 12 caractères : refus traduit (I3 de l'audit v1).
+	// Fewer than 12 characters: translated refusal (I3 of the v1 audit).
 	if w := envoyer(lea, "POST", chemin, url.Values{"mot_de_passe": {"abcdefghijk"}, "confirmation": {"abcdefghijk"}}); w.Code != http.StatusBadRequest ||
 		!strings.Contains(w.Body.String(), "12 caractères") {
 		t.Fatalf("11 caractères : code %d", w.Code)
@@ -263,8 +263,8 @@ func TestTelechargementScelle(t *testing.T) {
 	}
 }
 
-// TestMotDePasseJamaisJournalise : le mot de passe de scellement n'est ni
-// au journal ni dans les logs, même quand il est refusé.
+// TestMotDePasseJamaisJournalise: the sealing password is neither in the
+// journal nor in the logs, even when it is refused.
 func TestMotDePasseJamaisJournalise(t *testing.T) {
 	var logs bytes.Buffer
 	log.SetOutput(&logs)
@@ -296,9 +296,9 @@ func TestMotDePasseJamaisJournalise(t *testing.T) {
 	}
 }
 
-// TestApercuEchappe : l'aperçu de la prochaine exécution est un texte
-// calculé par le serveur ; une expression hostile ou invalide rend
-// « Expression invalide » sans jamais renvoyer ce qui a été saisi.
+// TestApercuEchappe: the preview of the next run is a text computed by the
+// server; a hostile or invalid expression returns "Expression invalide"
+// without ever sending back what was entered.
 func TestApercuEchappe(t *testing.T) {
 	d, _ := sauvegarder(t)
 	envoyer := page(t, d)
@@ -326,8 +326,8 @@ func TestApercuEchappe(t *testing.T) {
 	}
 }
 
-// TestApercuFormat : « Prochaine : lun. 07/12 à 02:30 », dans la langue
-// de l'utilisateur et le fuseau donné.
+// TestApercuFormat: "Prochaine : lun. 07/12 à 02:30", in the user's
+// language and the given time zone.
 func TestApercuFormat(t *testing.T) {
 	loc := paris(t)
 	depart := time.Date(2026, 12, 5, 2, 40, 0, 0, loc)
@@ -343,7 +343,7 @@ func TestApercuFormat(t *testing.T) {
 	}
 }
 
-// TestRedirectionsReglages : l'ancienne page Stockage mène à Données.
+// TestRedirectionsReglages: the old Stockage page leads to Données.
 func TestRedirectionsReglages(t *testing.T) {
 	d, _ := sauvegarder(t)
 	w := page(t, d)(lea, "GET", "/settings/storage", nil)
@@ -352,9 +352,9 @@ func TestRedirectionsReglages(t *testing.T) {
 	}
 }
 
-// TestDonneesPlanif : la page Données porte Chiffrement, Sauvegardes et
-// Archives ; le rythme choisi montre ses seuls champs, l'expression cron
-// a sa prochaine exécution juste dessous ; 7 archives gardées par défaut.
+// TestDonneesPlanif: the Données page carries Chiffrement, Sauvegardes and
+// Archives; the chosen rhythm shows only its fields, the cron expression
+// has its next run just below; 7 archives kept by default.
 func TestDonneesPlanif(t *testing.T) {
 	d, archive := sauvegarder(t)
 	envoyer := page(t, d)
@@ -368,7 +368,7 @@ func TestDonneesPlanif(t *testing.T) {
 			t.Errorf("page sans %q", veut)
 		}
 	}
-	// ?r= montre un autre rythme sans rien enregistrer.
+	// ?r= shows another rhythm without recording anything.
 	corps = envoyer(lea, "GET", "/settings/data?r=cron", nil).Body.String()
 	for _, veut := range []string{`<option value="cron" selected>`, `<div class="pl" data-r="cron">`, `<div class="pl" data-r="6h 12h jour semaine" hidden>`} {
 		if !strings.Contains(corps, veut) {
@@ -378,7 +378,7 @@ func TestDonneesPlanif(t *testing.T) {
 	if r, _ := LireReglages(context.Background(), d); r.Planif.Rythme != RythmeJour {
 		t.Errorf("rythme enregistré : %+v", r.Planif)
 	}
-	// Un ?r= inconnu ou hostile est ignoré.
+	// An unknown or hostile ?r= is ignored.
 	corps = envoyer(lea, "GET", "/settings/data?r="+url.QueryEscape(`"><img src=x>`), nil).Body.String()
 	if strings.Contains(corps, "<img src=x>") || !strings.Contains(corps, `<option value="jour" selected>`) {
 		t.Error("?r= hostile")
@@ -389,8 +389,8 @@ func TestDonneesPlanif(t *testing.T) {
 	}
 }
 
-// TestApercuCronServeur : l'aperçu dit aussi, par un en-tête, si
-// l'expression est valide (planif.js colore la ligne).
+// TestApercuCronServeur: the preview also says, through a header, whether
+// the expression is valid (planif.js colours the line).
 func TestApercuCronServeur(t *testing.T) {
 	d, _ := sauvegarder(t)
 	envoyer := page(t, d)
@@ -404,8 +404,8 @@ func TestApercuCronServeur(t *testing.T) {
 	}
 }
 
-// TestPlanifJSTextContent : planif.js n'écrit que du texte et encode ce
-// qu'il met dans l'adresse.
+// TestPlanifJSTextContent: planif.js only writes text and encodes what it
+// puts in the address.
 func TestPlanifJSTextContent(t *testing.T) {
 	b, err := os.ReadFile("../statique/static/js/planif.js")
 	if err != nil {
@@ -424,9 +424,9 @@ func TestPlanifJSTextContent(t *testing.T) {
 	}
 }
 
-// TestPlanifInvalideGardeLaSaisie : une expression refusée réaffiche le
-// formulaire avec la saisie (rythme, expression, archives gardées), l'erreur
-// et le champ marqué ; rien n'est enregistré.
+// TestPlanifInvalideGardeLaSaisie: a refused expression redisplays the
+// form with the input (rhythm, expression, kept archives), the error and
+// the marked field; nothing is recorded.
 func TestPlanifInvalideGardeLaSaisie(t *testing.T) {
 	d, _ := sauvegarder(t)
 	envoyer := page(t, d)

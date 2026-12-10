@@ -24,27 +24,27 @@ import (
 	"github.com/Ops-Lorva/relais/internal/evenements"
 )
 
-// Dossiers du dossier de données qui ne partent pas dans l'archive : les
-// extractions des sources se refont par une synchronisation (voir la
-// documentation du paquet).
+// Folders of the data folder that do not go into the archive: the
+// extractions of the sources are redone by a synchronisation (see the
+// package documentation).
 var dossiersExclus = []string{"sources/extraits", "sources/travail", "oui"}
 
-// horloge donne l'heure des archives ; remplacée par les tests.
+// horloge gives the archives' time; replaced by the tests.
 var horloge = time.Now
 
-// avantEcriture est appelée entre la prise des sommes et l'écriture de
-// l'archive ; remplacée par les tests.
+// avantEcriture is called between taking the sums and writing the
+// archive; replaced by the tests.
 var avantEcriture = func() {}
 
-// fichier est un fichier à archiver.
+// fichier is a file to archive.
 type fichier struct {
-	source string // chemin sur le disque
+	source string // path on disk
 	Entree
 }
 
-// Creer produit une archive complète dans le dossier de sauvegarde, puis
-// applique la rétention. Une seule sauvegarde à la fois (ErrEnCours). Un
-// échec est journalisé et publié (hub.sauvegarde_echec).
+// Creer produces a complete archive in the backup folder, then applies
+// the retention. A single backup at a time (ErrEnCours). A failure is
+// logged and published (hub.sauvegarde_echec).
 func Creer(ctx context.Context, d *app.Deps, acteur Acteur) (Archive, error) {
 	dossier := d.Cfg.Sauvegardes
 	if err := os.MkdirAll(dossier, 0o700); err != nil {
@@ -79,7 +79,7 @@ func Creer(ctx context.Context, d *app.Deps, acteur Acteur) (Archive, error) {
 	return a, nil
 }
 
-// echec journalise et publie l'échec d'une sauvegarde, et rend err.
+// echec logs and publishes a backup's failure, and returns err.
 func echec(ctx context.Context, d *app.Deps, acteur Acteur, err error) error {
 	log.Printf("sauvegardes: échec : %v", err)
 	acteur.ecrire(ctx, d, "journal.backup_failed", err.Error())
@@ -94,8 +94,8 @@ func creer(ctx context.Context, d *app.Deps) (Archive, error) {
 	nom := nomArchive(app.Version, quand)
 	final := filepath.Join(dossier, nom)
 	if _, err := os.Lstat(final); err == nil {
-		// Deux sauvegardes dans la même seconde (le verrou est tenu) :
-		// la seconde prend la seconde suivante.
+		// Two backups in the same second (the lock is held): the second one
+		// takes the next second.
 		time.Sleep(time.Until(quand.Add(time.Second)))
 		quand = quand.Add(time.Second)
 		nom = nomArchive(app.Version, quand)
@@ -105,9 +105,9 @@ func creer(ctx context.Context, d *app.Deps) (Archive, error) {
 		}
 	}
 
-	// 1. La base, par VACUUM INTO : jamais une copie du fichier.
+	// 1. The database, by VACUUM INTO: never a copy of the file.
 	copie := filepath.Join(dossier, ".relais-"+quand.Format("20060102-150405")+".db")
-	defer os.Remove(copie) // copie temporaire de ce seul appel
+	defer os.Remove(copie) // temporary copy for this call only
 	if err := copierBase(ctx, d.DB, copie); err != nil {
 		return Archive{}, err
 	}
@@ -116,8 +116,8 @@ func creer(ctx context.Context, d *app.Deps) (Archive, error) {
 		return Archive{}, err
 	}
 
-	// 2. Les fichiers, et leurs sommes avant écriture : le manifeste vient
-	// en tête de l'archive.
+	// 2. The files, and their sums before writing: the manifest comes first
+	// in the archive.
 	fichiers := []fichier{{source: copie, Entree: Entree{Chemin: entreeBase}}}
 	donnees, err := collecter(d)
 	if err != nil {
@@ -137,8 +137,8 @@ func creer(ctx context.Context, d *app.Deps) (Archive, error) {
 	}
 	avantEcriture()
 
-	// 3. L'archive, écrite sous un nom .incomplet renommé à la fin : une
-	// archive à moitié écrite ne porte jamais un nom valide.
+	// 3. The archive, written under a .incomplet name renamed at the end: a
+	// half-written archive never carries a valid name.
 	enCours := final + suffixeEchec
 	if err := ecrireArchive(ctx, enCours, m, fichiers); err != nil {
 		return Archive{}, err
@@ -154,8 +154,8 @@ func creer(ctx context.Context, d *app.Deps) (Archive, error) {
 	return Archive{Nom: nom, Taille: info.Size(), CreeLe: quand, VersionHub: app.Version}, nil
 }
 
-// copierBase copie la base dans dest par VACUUM INTO, la passe en journal
-// classique (un seul fichier) et vérifie son intégrité.
+// copierBase copies the database into dest by VACUUM INTO, switches it to
+// classic journal mode (a single file) and checks its integrity.
 func copierBase(ctx context.Context, db *sql.DB, dest string) error {
 	if _, err := db.ExecContext(ctx, `VACUUM INTO ?`, dest); err != nil {
 		return fmt.Errorf("copie de la base : %w", err)
@@ -172,7 +172,7 @@ func copierBase(ctx context.Context, db *sql.DB, dest string) error {
 	return verifierIntegrite(ctx, c)
 }
 
-// verifierIntegrite lance PRAGMA integrity_check.
+// verifierIntegrite runs PRAGMA integrity_check.
 func verifierIntegrite(ctx context.Context, db *sql.DB) error {
 	var r string
 	if err := db.QueryRowContext(ctx, `PRAGMA integrity_check`).Scan(&r); err != nil {
@@ -184,7 +184,7 @@ func verifierIntegrite(ctx context.Context, db *sql.DB) error {
 	return nil
 }
 
-// listerMigrations rend les migrations appliquées à la base.
+// listerMigrations returns the migrations applied to the database.
 func listerMigrations(ctx context.Context, db *sql.DB) ([]string, error) {
 	rows, err := db.QueryContext(ctx, `SELECT version FROM schema_migrations ORDER BY version`)
 	if err != nil {
@@ -202,11 +202,10 @@ func listerMigrations(ctx context.Context, db *sql.DB) ([]string, error) {
 	return l, rows.Err()
 }
 
-// collecter rend les fichiers ordinaires du dossier de données à
-// archiver, sous data/ : ni la base, ni les fichiers cachés, ni les
-// dossiers exclus, ni les états mis de côté, ni le fichier de la clé
-// maîtresse, ni le dossier de sauvegarde s'il s'y trouve. Les liens
-// symboliques ne sont pas suivis.
+// collecter returns the regular files of the data folder to archive,
+// under data/: neither the database, nor hidden files, nor excluded
+// folders, nor states set aside, nor the master key file, nor the backup
+// folder if it is inside. Symbolic links are not followed.
 func collecter(d *app.Deps) ([]fichier, error) {
 	racine := d.Cfg.Donnees
 	cle, _ := filepath.Abs(d.Cfg.FichierCle)
@@ -248,7 +247,7 @@ func collecter(d *app.Deps) ([]fichier, error) {
 	return l, err
 }
 
-// sommer prend la taille et la somme SHA-256 de f.
+// sommer takes the size and the SHA-256 sum of f.
 func sommer(f *fichier) error {
 	src, err := os.Open(f.source)
 	if err != nil {
@@ -264,8 +263,8 @@ func sommer(f *fichier) error {
 	return nil
 }
 
-// ecrireArchive écrit l'archive : le manifeste, puis chaque fichier, dont
-// la taille et la somme doivent rester celles du manifeste.
+// ecrireArchive writes the archive: the manifest, then each file, whose
+// size and sum must remain those of the manifest.
 func ecrireArchive(ctx context.Context, chemin string, m Manifeste, fichiers []fichier) error {
 	sortie, err := os.OpenFile(chemin, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
 	if err != nil {
@@ -302,9 +301,9 @@ func ecrireArchive(ctx context.Context, chemin string, m Manifeste, fichiers []f
 	return sortie.Close()
 }
 
-// ajouter copie f dans l'archive en vérifiant qu'il n'a pas changé depuis
-// la prise de sa somme (un enregistrement en cours ne fait que grandir :
-// seuls ses premiers octets, sommés, sont copiés).
+// ajouter copies f into the archive while checking it has not changed
+// since its sum was taken (a recording in progress only grows: only its
+// first bytes, summed, are copied).
 func ajouter(z *zip.Writer, f fichier, modifie time.Time) error {
 	src, err := os.Open(f.source)
 	if err != nil {
@@ -326,7 +325,7 @@ func ajouter(z *zip.Writer, f fichier, modifie time.Time) error {
 	return nil
 }
 
-// synchroniserDossier rend durable un renommage dans dossier.
+// synchroniserDossier makes a rename in dossier durable.
 func synchroniserDossier(dossier string) {
 	if f, err := os.Open(dossier); err == nil {
 		f.Sync()
@@ -334,7 +333,7 @@ func synchroniserDossier(dossier string) {
 	}
 }
 
-// dsn rend le DSN SQLite d'un fichier.
+// dsn returns the SQLite DSN of a file.
 func dsn(chemin string) string {
 	return (&url.URL{Scheme: "file", OmitHost: true, Path: chemin}).String()
 }

@@ -21,7 +21,7 @@ import (
 	"github.com/Ops-Lorva/relais/internal/store"
 )
 
-// Refus d'une restauration. Aucun ne touche au dossier de données.
+// Refusals of a restore. None touches the data folder.
 var (
 	ErrHubEnMarche      = errors.New("le hub tourne sur ce dossier de données : l'arrêter avant de restaurer")
 	ErrAutreCle         = errors.New("archive faite avec une autre clé maîtresse")
@@ -29,12 +29,12 @@ var (
 	ErrDonneesPresentes = errors.New("le dossier de données contient déjà des données : relancer avec --force pour les mettre de côté")
 )
 
-// fichierVerrouHub, dans le dossier de données, est tenu par le hub en
-// marche et par une restauration.
+// fichierVerrouHub, in the data folder, is held by the running hub and by
+// a restore.
 const fichierVerrouHub = ".hub.verrou"
 
-// VerrouillerHub prend le verrou du dossier de données ; ErrHubEnMarche si
-// un autre processus (hub, restauration) le tient.
+// VerrouillerHub takes the data folder's lock; ErrHubEnMarche if another
+// process (hub, restore) holds it.
 func VerrouillerHub(donnees string) (liberer func(), err error) {
 	if err := os.MkdirAll(donnees, 0o700); err != nil {
 		return nil, err
@@ -46,23 +46,23 @@ func VerrouillerHub(donnees string) (liberer func(), err error) {
 	return liberer, err
 }
 
-// Rapport résume une restauration.
+// Rapport summarises a restore.
 type Rapport struct {
 	Archive    string
 	VersionHub string
 	CreeLe     string
-	Fichiers   int    // entrées restaurées, base comprise
-	AncienEtat string // dossier où l'état précédent a été déplacé ; vide s'il n'y en avait pas
+	Fichiers   int    // restored entries, database included
+	AncienEtat string // folder the previous state was moved to; empty if there was none
 }
 
-// Restaurer restaure l'archive chemin dans cfg.Donnees, hub arrêté. Avant
-// de toucher à quoi que ce soit : marqueur et format, empreinte de la clé
-// maîtresse, migrations connues de ce binaire, puis extraction à côté
-// (.restauration-<date>) des seules entrées du manifeste, chemins, tailles
-// et sommes vérifiés, et intégrité de la base. Ensuite seulement, si des
-// données sont en place, il faut forcer : elles sont déplacées dans
-// avant-restauration-<date>, jamais supprimées, et l'extraction prend leur
-// place. La restauration est inscrite au journal de la base restaurée.
+// Restaurer restores archive chemin into cfg.Donnees, hub stopped. Before
+// touching anything: marker and format, master key fingerprint,
+// migrations known to this binary, then extraction alongside
+// (.restauration-<date>) of the manifest's entries only, paths, sizes and
+// sums checked, and database integrity. Only then, if data are in place,
+// forcing is needed: they are moved into avant-restauration-<date>, never
+// deleted, and the extraction takes their place. The restore is recorded
+// in the restored database's log.
 func Restaurer(ctx context.Context, cfg app.Config, chemin, motDePasse string, forcer bool, maintenant time.Time) (Rapport, error) {
 	liberer, err := VerrouillerHub(cfg.Donnees)
 	if err != nil {
@@ -108,7 +108,7 @@ func Restaurer(ctx context.Context, cfg app.Config, chemin, motDePasse string, f
 		return Rapport{}, err
 	}
 	if err := extraire(ctx, &z.Reader, m, extraction, motDePasse); err != nil {
-		os.RemoveAll(extraction) // l'extraction de cet appel seulement
+		os.RemoveAll(extraction) // this call's extraction only
 		return Rapport{}, err
 	}
 
@@ -147,8 +147,8 @@ func Restaurer(ctx context.Context, cfg app.Config, chemin, motDePasse string, f
 	return r, err
 }
 
-// migrationsConnues rend les migrations de ce binaire : celles qu'il
-// applique à une base neuve, en mémoire.
+// migrationsConnues returns this binary's migrations: those it applies to
+// a fresh database, in memory.
 func migrationsConnues(ctx context.Context) (map[string]bool, error) {
 	db, err := store.Ouvrir(ctx, ":memory:")
 	if err != nil {
@@ -166,8 +166,8 @@ func migrationsConnues(ctx context.Context) (map[string]bool, error) {
 	return m, nil
 }
 
-// verifierEntrees refuse un manifeste dont un chemin n'est pas sûr, en
-// double, ou sans la base.
+// verifierEntrees refuses a manifest one of whose paths is unsafe,
+// duplicated, or without the database.
 func verifierEntrees(m Manifeste) error {
 	vus := map[string]bool{}
 	for _, e := range m.Entrees {
@@ -185,8 +185,8 @@ func verifierEntrees(m Manifeste) error {
 	return nil
 }
 
-// extraire pose dans dest les entrées du manifeste, et elles seules, en
-// vérifiant taille et somme, puis contrôle l'intégrité de la base.
+// extraire puts into dest the manifest's entries, and those alone,
+// checking size and sum, then checks the database's integrity.
 func extraire(ctx context.Context, z *zip.Reader, m Manifeste, dest, motDePasse string) error {
 	for _, e := range m.Entrees {
 		if err := ctx.Err(); err != nil {
@@ -233,10 +233,9 @@ func extraireEntree(f *zip.File, e Entree, dest, motDePasse string) error {
 	return sortie.Close()
 }
 
-// enPlace rend les noms de premier niveau du dossier de données qu'une
-// restauration remplace : tout, sauf les fichiers cachés (verrous,
-// extractions), les états déjà mis de côté et le fichier de la clé
-// maîtresse s'il s'y trouve.
+// enPlace returns the top-level names of the data folder that a restore
+// replaces: everything, except hidden files (locks, extractions), states
+// already set aside and the master key file if it is there.
 func enPlace(cfg app.Config, extraction string) ([]string, error) {
 	entrees, err := os.ReadDir(cfg.Donnees)
 	if err != nil {
@@ -256,8 +255,8 @@ func enPlace(cfg app.Config, extraction string) ([]string, error) {
 	return l, nil
 }
 
-// installer déplace l'extraction à sa place : la base, puis chaque
-// élément de premier niveau de data/.
+// installer moves the extraction into place: the database, then each
+// top-level element of data/.
 func installer(donnees, extraction string) error {
 	if err := os.Rename(filepath.Join(extraction, entreeBase), filepath.Join(donnees, entreeBase)); err != nil {
 		return err
@@ -272,14 +271,14 @@ func installer(donnees, extraction string) error {
 			return err
 		}
 	}
-	// Dossiers désormais vides.
+	// Folders now empty.
 	os.Remove(racine)
 	return os.Remove(extraction)
 }
 
-// dossierLibre crée dans parent un dossier nommé base, ou base-1, base-2…
-// s'il existe déjà : deux restaurations dans la même seconde ne
-// partagent jamais leur dossier.
+// dossierLibre creates in parent a folder named base, or base-1, base-2…
+// if it already exists: two restores in the same second never share
+// their folder.
 func dossierLibre(parent, base string) (string, error) {
 	if err := os.MkdirAll(parent, 0o700); err != nil {
 		return "", err

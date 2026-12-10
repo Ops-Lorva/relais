@@ -9,17 +9,17 @@ import (
 	"strings"
 )
 
-// Noms des entrées d'une archive.
+// Names of an archive's entries.
 const (
 	entreeManifeste = "manifest.json"
 	entreeBase      = "relais.db"
 	prefixeDonnees  = "data/"
 )
 
-// tailleMaxManifeste borne la lecture du manifeste.
+// tailleMaxManifeste bounds the read of the manifest.
 const tailleMaxManifeste = 64 << 20
 
-// Manifeste décrit une archive ; il est sa première entrée.
+// Manifeste describes an archive; it is its first entry.
 type Manifeste struct {
 	Marqueur     string   `json:"marqueur"`
 	Format       int      `json:"format"`
@@ -30,14 +30,14 @@ type Manifeste struct {
 	Entrees      []Entree `json:"entrees"`
 }
 
-// Entree est un fichier de l'archive, vérifié à la restauration.
+// Entree is a file of the archive, checked at restore.
 type Entree struct {
 	Chemin string `json:"chemin"`
 	Taille int64  `json:"taille"`
 	SHA256 string `json:"sha256"`
 }
 
-// Refus de lecture d'une archive.
+// Refusals to read an archive.
 var (
 	ErrPasUneArchive      = errors.New("ce fichier n'est pas une archive de sauvegarde Relais")
 	ErrMotDePasseRequis   = errors.New("archive scellée : mot de passe requis")
@@ -45,7 +45,7 @@ var (
 	ErrChiffrementInconnu = errors.New("chiffrement ZIP non pris en charge (seul AES est lu)")
 )
 
-// lireManifeste lit et contrôle le manifeste d'une archive ouverte.
+// lireManifeste reads and checks the manifest of an open archive.
 func lireManifeste(z *zip.Reader, motDePasse string) (Manifeste, error) {
 	var m Manifeste
 	f := fichierDe(z, entreeManifeste)
@@ -73,7 +73,7 @@ func lireManifeste(z *zip.Reader, motDePasse string) (Manifeste, error) {
 	return m, nil
 }
 
-// fichierDe rend l'entrée nommée nom, nil si absente.
+// fichierDe returns the entry named nom, nil if absent.
 func fichierDe(z *zip.Reader, nom string) *zip.File {
 	for _, f := range z.File {
 		if f.Name == nom {
@@ -83,10 +83,10 @@ func fichierDe(z *zip.Reader, nom string) *zip.File {
 	return nil
 }
 
-// cheminSur dit si une entrée du manifeste peut être extraite : la base,
-// ou un fichier sous data/ dont le chemin est relatif, sans « . » ni
-// « .. », sans séparateur Windows ni octet nul, et dont le premier
-// élément n'est pas réservé (base, états mis de côté, fichiers cachés).
+// cheminSur says whether a manifest entry can be extracted: the database,
+// or a file under data/ whose path is relative, without "." or "..",
+// without a Windows separator or a null byte, and whose first element is
+// not reserved (database, states set aside, hidden files).
 func cheminSur(chemin string) bool {
 	if chemin == entreeBase {
 		return true
@@ -104,10 +104,10 @@ func cheminSur(chemin string) bool {
 	return !exclu(parties[0], true)
 }
 
-// exclu dit si un nom du dossier de données reste hors des archives (et
-// en place à la restauration) : la base et ses fichiers annexes, les
-// fichiers cachés (temporaires, verrous), les états mis de côté par une
-// restauration. racine : nom de premier niveau.
+// exclu says whether a name of the data folder stays out of the archives
+// (and in place at restore): the database and its side files, hidden
+// files (temporary, locks), states set aside by a restore. racine:
+// top-level name.
 func exclu(nom string, racine bool) bool {
 	if strings.HasPrefix(nom, ".") {
 		return true

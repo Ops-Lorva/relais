@@ -25,8 +25,8 @@ import (
 	"github.com/Ops-Lorva/relais/internal/store"
 )
 
-// nouveauHub rend un hub de test disposé comme en production : base
-// relais.db dans le dossier de données, dossier de sauvegarde à part.
+// nouveauHub returns a test hub laid out as in production: relais.db
+// database in the data folder, backup folder apart.
 func nouveauHub(t *testing.T) *app.Deps {
 	t.Helper()
 	donnees := t.TempDir()
@@ -52,7 +52,7 @@ func nouveauHub(t *testing.T) *app.Deps {
 	}
 }
 
-// ecrire pose un fichier chiffré dans le dossier de données.
+// ecrire puts an encrypted file into the data folder.
 func ecrire(t *testing.T, d *app.Deps, chemin, clair string) {
 	t.Helper()
 	complet := filepath.Join(d.Cfg.Donnees, filepath.FromSlash(chemin))
@@ -68,9 +68,8 @@ func ecrire(t *testing.T, d *app.Deps, chemin, clair string) {
 	}
 }
 
-// peupler remplit le hub : un admin, des lignes, des fichiers de
-// bibliothèque, d'enregistrement et de sources, et des fichiers
-// temporaires qui ne doivent pas partir dans l'archive.
+// peupler fills the hub: an admin, rows, library, recording and sources
+// files, and temporary files that must not go into the archive.
 func peupler(t *testing.T, d *app.Deps) {
 	t.Helper()
 	if _, err := d.DB.Exec(`INSERT INTO utilisateurs (id, email, nom, role, mdp_hash, cree_le) VALUES (1, 'lea@example.test', 'Léa', 'admin', 'x', 1)`); err != nil {
@@ -89,7 +88,7 @@ func peupler(t *testing.T, d *app.Deps) {
 	ecrire(t, d, "avant-restauration-2026.12.01_10.00.00/relais.db", "ancien état")
 }
 
-// lireArchive rend les entrées d'une archive en clair, dans l'ordre.
+// lireArchive returns the entries of an archive in clear, in order.
 func lireArchive(t *testing.T, chemin string) ([]string, map[string][]byte) {
 	t.Helper()
 	z, err := zip.OpenReader(chemin)
@@ -124,9 +123,9 @@ func manifesteDe(t *testing.T, contenus map[string][]byte) Manifeste {
 	return m
 }
 
-// TestArchiveComplete : base et fichiers de données sont dans l'archive,
-// au manifeste, sommes justes ; les fichiers temporaires, les extractions
-// des sources et les anciens états n'y sont pas.
+// TestArchiveComplete: database and data files are in the archive, in
+// the manifest, sums right; the temporary files, the extractions of the
+// sources and the old states are not there.
 func TestArchiveComplete(t *testing.T) {
 	d := nouveauHub(t)
 	peupler(t, d)
@@ -191,7 +190,7 @@ func TestArchiveComplete(t *testing.T) {
 	}
 }
 
-// ouvrirCopie ouvre une copie de la base sauvegardée.
+// ouvrirCopie opens a copy of the backed-up database.
 func ouvrirCopie(t *testing.T, b []byte) *sql.DB {
 	t.Helper()
 	chemin := filepath.Join(t.TempDir(), "copie.db")
@@ -215,8 +214,8 @@ func derniereAction(t *testing.T, d *app.Deps) string {
 	return action
 }
 
-// TestArchiveSansCle : ni la clé maîtresse, ni son fichier posé dans le
-// dossier de données, ni aucun de ses octets en clair dans l'archive.
+// TestArchiveSansCle: neither the master key, nor its file put into the
+// data folder, nor any of its bytes in clear in the archive.
 func TestArchiveSansCle(t *testing.T) {
 	d := nouveauHub(t)
 	peupler(t, d)
@@ -247,8 +246,8 @@ func TestArchiveSansCle(t *testing.T) {
 	}
 }
 
-// TestEcritureConcurrente : des écritures pendant la sauvegarde ne
-// rendent pas la copie incohérente.
+// TestEcritureConcurrente: writes during the backup do not make the copy
+// inconsistent.
 func TestEcritureConcurrente(t *testing.T) {
 	d := nouveauHub(t)
 	peupler(t, d)
@@ -284,9 +283,9 @@ func TestEcritureConcurrente(t *testing.T) {
 	}
 }
 
-// TestArchiveIncomplete : une archive dont l'écriture échoue est laissée
-// sous le nom .zip.incomplet, jamais sous un nom d'archive valide, et
-// l'échec est journalisé et publié.
+// TestArchiveIncomplete: an archive whose writing fails is left under the
+// .zip.incomplet name, never under a valid archive name, and the failure
+// is logged and published.
 func TestArchiveIncomplete(t *testing.T) {
 	d := nouveauHub(t)
 	peupler(t, d)
@@ -295,7 +294,7 @@ func TestArchiveIncomplete(t *testing.T) {
 	avant := avantEcriture
 	t.Cleanup(func() { avantEcriture = avant })
 	avantEcriture = func() {
-		// Le fichier change entre la prise des sommes et l'écriture.
+		// The file changes between taking the sums and writing.
 		os.WriteFile(filepath.Join(d.Cfg.Donnees, "sessions", "1.cast.rlv"), []byte("court"), 0o600)
 	}
 	if _, err := Creer(context.Background(), d, Systeme); err == nil {
@@ -322,8 +321,8 @@ func TestArchiveIncomplete(t *testing.T) {
 	}
 }
 
-// TestSauvegardeEnCours : une seconde sauvegarde pendant la première est
-// refusée, sans échec journalisé.
+// TestSauvegardeEnCours: a second backup during the first one is refused,
+// without a logged failure.
 func TestSauvegardeEnCours(t *testing.T) {
 	d := nouveauHub(t)
 	liberer, err := verrouiller(filepath.Join(d.Cfg.Sauvegardes, fichierVerrou))

@@ -1,19 +1,19 @@
 package sauvegardes
 
-// Scellement d'une archive par mot de passe : ZIP chiffré WinZip AES
-// (AE-2), AES-256, jamais ZipCrypto. ZipCrypto se lit partout et se casse
-// en quelques secondes : le proposer ferait croire l'archive protégée.
-// Le prix d'AES est qu'il ne s'ouvre ni avec l'explorateur de Windows ni
-// avec le Finder (7-Zip, Keka, bsdtar) : l'interface le dit, et l'archive
-// en clair reste celle du volume.
+// Sealing of an archive by password: WinZip AES encrypted ZIP (AE-2),
+// AES-256, never ZipCrypto. ZipCrypto reads everywhere and breaks in a
+// few seconds: offering it would make the archive look protected. The
+// price of AES is that it opens neither with the Windows explorer nor
+// with the Finder (7-Zip, Keka, bsdtar): the interface says so, and the
+// archive in clear stays the volume's.
 //
-// Format d'une entrée (spécification WinZip « AES Encryption Information ») :
-// méthode 99, bit 0 des drapeaux, CRC à zéro (AE-2), champ extra 0x9901
-// (version 2, « AE », force 3 = AES-256, méthode réelle), puis sel de
-// 16 octets, vérificateur de 2 octets, données compressées chiffrées en
-// AES-CTR (compteur petit-boutiste qui part de 1) et 10 premiers octets
-// d'un HMAC-SHA1 des données chiffrées. Clés : PBKDF2-HMAC-SHA1, 1000
-// tours, 66 octets (chiffrement, authentification, vérificateur).
+// Format of an entry (WinZip "AES Encryption Information" specification):
+// method 99, bit 0 of the flags, CRC at zero (AE-2), extra field 0x9901
+// (version 2, "AE", strength 3 = AES-256, real method), then 16-byte salt,
+// 2-byte verifier, compressed data encrypted in AES-CTR (little-endian
+// counter starting at 1) and the first 10 bytes of an HMAC-SHA1 of the
+// encrypted data. Keys: PBKDF2-HMAC-SHA1, 1000 rounds, 66 bytes
+// (encryption, authentication, verifier).
 
 import (
 	"archive/zip"
@@ -46,7 +46,7 @@ const (
 	drapeauUTF8   = 0x800
 )
 
-// tailles rend la taille de clé et de sel d'une force AES (1, 2, 3).
+// tailles returns the key and salt size of an AES strength (1, 2, 3).
 func tailles(force byte) (cle, sel int, ok bool) {
 	switch force {
 	case 1:
@@ -59,8 +59,8 @@ func tailles(force byte) (cle, sel int, ok bool) {
 	return 0, 0, false
 }
 
-// deriverAES rend la clé de chiffrement, la clé d'authentification et le
-// vérificateur d'un mot de passe.
+// deriverAES returns the encryption key, the authentication key and the
+// verifier of a password.
 func deriverAES(motDePasse string, sel []byte, tailleCle int) (chiffr, auth, verif []byte, err error) {
 	k, err := pbkdf2.Key(sha1.New, motDePasse, sel, toursPBKDF2, 2*tailleCle+tailleVerif)
 	if err != nil {
@@ -69,8 +69,8 @@ func deriverAES(motDePasse string, sel []byte, tailleCle int) (chiffr, auth, ver
 	return k[:tailleCle], k[tailleCle : 2*tailleCle], k[2*tailleCle:], nil
 }
 
-// ctrWinZip est l'AES-CTR de WinZip : compteur de 16 octets
-// petit-boutiste, incrémenté avant chaque bloc (le premier vaut 1).
+// ctrWinZip is WinZip's AES-CTR: 16-byte little-endian counter,
+// incremented before each block (the first is 1).
 type ctrWinZip struct {
 	bloc     cipher.Block
 	compteur [aes.BlockSize]byte
@@ -103,7 +103,7 @@ func (c *ctrWinZip) XORKeyStream(dst, src []byte) {
 	}
 }
 
-// extraAES rend le champ extra 0x9901 d'une entrée AES-256 AE-2.
+// extraAES returns the 0x9901 extra field of an AES-256 AE-2 entry.
 func extraAES(methodeReelle uint16) []byte {
 	b := make([]byte, 11)
 	binary.LittleEndian.PutUint16(b[0:], idExtraAES)
@@ -115,7 +115,7 @@ func extraAES(methodeReelle uint16) []byte {
 	return b
 }
 
-// lireExtraAES rend la force et la méthode réelle d'une entrée AES.
+// lireExtraAES returns the strength and the real method of an AES entry.
 func lireExtraAES(extra []byte) (force byte, methode uint16, ok bool) {
 	for len(extra) >= 4 {
 		id := binary.LittleEndian.Uint16(extra)
@@ -131,22 +131,22 @@ func lireExtraAES(extra []byte) (force byte, methode uint16, ok bool) {
 	return 0, 0, false
 }
 
-// LongueurMinPhrase est la longueur minimale, en caractères, d'une phrase
-// de passe de scellement (I3 de l'audit v1). Le format WinZip AES fixe la
-// dérivation (PBKDF2-HMAC-SHA1, 1000 tours) : la renforcer rendrait
-// l'archive illisible par 7-Zip, Keka ou bsdtar ; seule la longueur de la
-// phrase protège. Une archive scellée avant, d'une phrase plus courte, se
-// relit toujours.
+// LongueurMinPhrase is the minimum length, in characters, of a sealing
+// passphrase (I3 of the v1 audit). The WinZip AES format fixes the
+// derivation (PBKDF2-HMAC-SHA1, 1000 rounds): strengthening it would make
+// the archive unreadable by 7-Zip, Keka or bsdtar; only the passphrase's
+// length protects. An archive sealed before, with a shorter passphrase,
+// still reads back.
 const LongueurMinPhrase = 12
 
-// ErrPhraseCourte : phrase de passe de moins de LongueurMinPhrase caractères.
+// ErrPhraseCourte: passphrase shorter than LongueurMinPhrase characters.
 var ErrPhraseCourte = errors.New("phrase de passe trop courte")
 
-// Sceller réécrit l'archive source dans dest en chiffrant toutes ses
-// entrées, manifeste compris, en AES-256 avec motDePasse, d'au moins
-// LongueurMinPhrase caractères. L'archive source n'est pas modifiée ; les
-// données déjà compressées sont reprises telles quelles, chiffrées en
-// flux. Le mot de passe n'est gardé nulle part.
+// Sceller rewrites the source archive into dest encrypting all its
+// entries, manifest included, in AES-256 with motDePasse, of at least
+// LongueurMinPhrase characters. The source archive is not modified; the
+// already compressed data are taken as they are, encrypted as a stream.
+// The password is kept nowhere.
 func Sceller(source string, dest io.Writer, motDePasse string) error {
 	if utf8.RuneCountInString(motDePasse) < LongueurMinPhrase {
 		return ErrPhraseCourte
@@ -154,7 +154,7 @@ func Sceller(source string, dest io.Writer, motDePasse string) error {
 	return ecrireScellee(source, dest, motDePasse)
 }
 
-// ecrireScellee scelle sans contrôler la longueur de la phrase.
+// ecrireScellee seals without checking the passphrase's length.
 func ecrireScellee(source string, dest io.Writer, motDePasse string) error {
 	if motDePasse == "" {
 		return errors.New("mot de passe vide")
@@ -200,7 +200,7 @@ func scellerEntree(w *zip.Writer, f *zip.File, motDePasse string) error {
 		Method:             methodeAES,
 		ModifiedTime:       f.ModifiedTime,
 		ModifiedDate:       f.ModifiedDate,
-		CRC32:              0, // AE-2 : seul le HMAC authentifie
+		CRC32:              0, // AE-2: only the HMAC authenticates
 		CompressedSize64:   f.CompressedSize64 + uint64(tailleSel+tailleVerif+tailleMAC),
 		UncompressedSize64: f.UncompressedSize64,
 		Extra:              extraAES(f.Method),
@@ -235,10 +235,10 @@ func scellerEntree(w *zip.Writer, f *zip.File, motDePasse string) error {
 	return err
 }
 
-// ouvrirEntree ouvre une entrée en clair ou scellée en AES ; une entrée
-// scellée sans mot de passe rend ErrMotDePasseRequis, avec un mauvais
-// ErrMauvaisMotDePasse. Une entrée AES altérée rend une erreur à la fin
-// de sa lecture, jamais une fin silencieuse.
+// ouvrirEntree opens an entry in clear or sealed in AES; a sealed entry
+// without a password returns ErrMotDePasseRequis, with a wrong one
+// ErrMauvaisMotDePasse. An altered AES entry returns an error at the end
+// of its read, never a silent end.
 func ouvrirEntree(f *zip.File, motDePasse string) (io.ReadCloser, error) {
 	if f.Method != methodeAES {
 		if f.Flags&drapeauChiffr != 0 {
@@ -286,8 +286,8 @@ func ouvrirEntree(f *zip.File, motDePasse string) (io.ReadCloser, error) {
 	return &lecteurAES{Reader: d, fermer: func() error { return nil }, d: d}, nil
 }
 
-// dechiffreur déchiffre les données d'une entrée AES et vérifie leur HMAC
-// à la fin.
+// dechiffreur decrypts an AES entry's data and verifies their HMAC at the
+// end.
 type dechiffreur struct {
 	src, fin io.Reader
 	ctr      *ctrWinZip
@@ -325,8 +325,8 @@ func (d *dechiffreur) verifier() error {
 	return nil
 }
 
-// lecteurAES décompresse, et vérifie le HMAC même si le décompresseur
-// s'arrête avant d'avoir lu toutes les données.
+// lecteurAES decompresses, and verifies the HMAC even if the decompressor
+// stops before having read all the data.
 type lecteurAES struct {
 	io.Reader
 	fermer func() error
@@ -348,8 +348,8 @@ func (l *lecteurAES) Read(p []byte) (int, error) {
 
 func (l *lecteurAES) Close() error { return l.fermer() }
 
-// Inspecter lit le manifeste d'une archive, en clair ou scellée, sans rien
-// extraire.
+// Inspecter reads an archive's manifest, in clear or sealed, without
+// extracting anything.
 func Inspecter(chemin, motDePasse string) (Manifeste, error) {
 	z, err := zip.OpenReader(chemin)
 	if err != nil {

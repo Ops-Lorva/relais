@@ -30,12 +30,12 @@ var gabaritsFS embed.FS
 
 var gabarits = ui.Analyser(gabaritsFS, "gabarits/*.html")
 
-// joursSemaine sont les jours proposés pour le rythme « semaine », lundi
-// d'abord (0 = dimanche, comme cron).
+// joursSemaine are the days offered for the "semaine" rhythm, Monday
+// first (0 = Sunday, as in cron).
 var joursSemaine = []int{1, 2, 3, 4, 5, 6, 0}
 
-// Register monte la page Données des réglages (/settings/data), réservée
-// aux admins ; ses actions gardent leur chemin /settings/storage/….
+// Register mounts the settings' Données page (/settings/data), reserved
+// for admins; its actions keep their /settings/storage/… path.
 func Register(mux *http.ServeMux, d *app.Deps) {
 	mux.HandleFunc("GET /settings/storage", gerer(func(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/settings/data", http.StatusMovedPermanently)
@@ -46,19 +46,20 @@ func Register(mux *http.ServeMux, d *app.Deps) {
 	mux.HandleFunc("POST /settings/storage", gerer(func(w http.ResponseWriter, r *http.Request) { modifier(w, r, d) }))
 	mux.HandleFunc("POST /settings/storage/backup", gerer(func(w http.ResponseWriter, r *http.Request) { sauvegarderPage(w, r, d) }))
 	mux.HandleFunc("GET /settings/data/next", gerer(func(w http.ResponseWriter, r *http.Request) { prochainePage(w, r, d) }))
-	// Une archive porte toute la base : la télécharger exige la revalidation.
+	// An archive carries the whole database: downloading it requires
+	// revalidation.
 	mux.HandleFunc("GET /settings/storage/archives/{nom}", gerer(auth.ExigerElevation(d, func(w http.ResponseWriter, r *http.Request) { telecharger(w, r, d) })))
-	mux.HandleFunc("POST /settings/storage/archives/{nom}", gerer(auth.ExigerElevation(d, func(w http.ResponseWriter, r *http.Request) { telecharger(w, r, d) }))) // jeton dans le corps
+	mux.HandleFunc("POST /settings/storage/archives/{nom}", gerer(auth.ExigerElevation(d, func(w http.ResponseWriter, r *http.Request) { telecharger(w, r, d) }))) // token in the body
 	mux.HandleFunc("POST /settings/storage/archives/{nom}/sealed", gerer(auth.ExigerElevation(d, func(w http.ResponseWriter, r *http.Request) { telechargerScellee(w, r, d) })))
 }
 
-// choix est une option d'une liste du formulaire.
+// choix is an option of a form list.
 type choix struct {
 	Valeur, Libelle string
 	Choisi          bool
 }
 
-// resultat est la dernière sauvegarde inscrite au journal.
+// resultat is the last backup recorded in the log.
 type resultat struct {
 	Quand  int64
 	Ok     bool
@@ -67,28 +68,28 @@ type resultat struct {
 
 type vuePage struct {
 	Reglages
-	Rythme         string // rythme affiché : ?r= sinon celui enregistré
+	Rythme         string // displayed rhythm: ?r= otherwise the recorded one
 	SourceCle      string // env | fichier
 	Rythmes, Jours []choix
-	Prochaine      string // « Prochaine : … », « Jamais »
-	ProchaineKo    bool   // planification invalide
-	AvecHeure      bool   // le rythme affiché se règle à l'heure
+	Prochaine      string // "Prochaine : …", "Jamais"
+	ProchaineKo    bool   // invalid schedule
+	AvecHeure      bool   // the displayed rhythm is set by the hour
 	Fuseau         string
 	Dossier        string
-	Libre          int64 // octets, -1 si inconnu
+	Libre          int64 // bytes, -1 if unknown
 	Derniere       *resultat
 	Archives       []Archive
 	Ko             bool
-	Saisie         bool   // saisie refusée réaffichée
-	GarderSaisi    string // archives gardées, telles que saisies
+	Saisie         bool   // refused input redisplayed
+	GarderSaisi    string // kept archives, as entered
 }
 
 func afficher(w http.ResponseWriter, r *http.Request, d *app.Deps, code int, message string, ko bool) {
 	afficherSaisie(w, r, d, code, message, ko, nil)
 }
 
-// afficherSaisie affiche la page ; saisie, si elle est donnée, remplace les
-// réglages enregistrés dans le formulaire (saisie refusée, champ marqué).
+// afficherSaisie displays the page; saisie, if given, replaces the
+// recorded settings in the form (refused input, field marked).
 func afficherSaisie(w http.ResponseWriter, r *http.Request, d *app.Deps, code int, message string, ko bool, saisie *Reglages) {
 	ctx := r.Context()
 	reg, err := LireReglages(ctx, d)
@@ -105,7 +106,7 @@ func afficherSaisie(w http.ResponseWriter, r *http.Request, d *app.Deps, code in
 	}
 	v := vuePage{Reglages: reg, Rythme: reg.Planif.Rythme, SourceCle: d.Cfg.SourceCle, Dossier: d.Cfg.Sauvegardes,
 		Libre: placeLibre(d.Cfg.Sauvegardes), Archives: archives, Ko: ko}
-	// ?r= montre les champs d'un autre rythme, sans rien enregistrer.
+	// ?r= shows the fields of another rhythm, without recording anything.
 	if q := r.URL.Query().Get("r"); slices.Contains(Rythmes, q) {
 		v.Rythme = q
 	}
@@ -138,7 +139,7 @@ func afficherSaisie(w http.ResponseWriter, r *http.Request, d *app.Deps, code in
 	ui.Afficher(w, r, gabarits, "stockage", ui.Page{Code: code, Titre: i18n.TC(ctx, "ui.settings.data"), Nav: "reglages", Donnees: v, Message: message})
 }
 
-// placeLibre rend la place disponible dans dossier, -1 si inconnue.
+// placeLibre returns the space available in dossier, -1 if unknown.
 func placeLibre(dossier string) int64 {
 	var s unix.Statfs_t
 	if err := unix.Statfs(dossier, &s); err != nil {
@@ -147,7 +148,7 @@ func placeLibre(dossier string) int64 {
 	return int64(s.Bavail) * int64(s.Bsize)
 }
 
-// derniere lit au journal le résultat de la dernière sauvegarde.
+// derniere reads in the log the result of the last backup.
 func derniere(ctx context.Context, d *app.Deps) (*resultat, error) {
 	var res resultat
 	var action string
@@ -189,22 +190,22 @@ func modifier(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	http.Redirect(w, r, "/settings/data", http.StatusSeeOther)
 }
 
-// planifPostee lit rythme, heure, jour et cron (formulaire ou adresse).
+// planifPostee reads rythme, heure, jour and cron (form or address).
 func planifPostee(f url.Values) Planif {
 	p := Planif{Rythme: f.Get("rythme"), Heure: f.Get("heure"), Cron: f.Get("cron")}
 	p.Jour, _ = strconv.Atoi(f.Get("jour"))
 	return p.nettoyer()
 }
 
-// apercu rend « Prochaine : lun. 07/12 à 02:30 » (échéance qui suit
-// maintenant, dans loc), « Jamais », ou « Expression invalide ». Il ne
-// reprend jamais la saisie.
+// apercu returns "Prochaine : lun. 07/12 à 02:30" (deadline following
+// now, in loc), "Jamais", or "Expression invalide". It never echoes the
+// input.
 func apercu(langue string, p Planif, maintenant time.Time, loc *time.Location) string {
 	s, _ := apercuValide(langue, p, maintenant, loc)
 	return s
 }
 
-// apercuValide est apercu, et dit si la planification est valide.
+// apercuValide is apercu, and says whether the schedule is valid.
 func apercuValide(langue string, p Planif, maintenant time.Time, loc *time.Location) (string, bool) {
 	p = p.nettoyer()
 	if p.Rythme == RythmeJamais {
@@ -221,10 +222,9 @@ func apercuValide(langue string, p Planif, maintenant time.Time, loc *time.Locat
 	return i18n.T(langue, "backup.next", i18n.T(langue, "backup.day.short."+strconv.Itoa(int(t.Weekday()))), t.Format("02/01"), t.Format("15:04")), true
 }
 
-// prochainePage : GET /settings/data/next?rythme=&heure=&jour=&cron=,
-// texte de l'aperçu (même calcul que le planificateur), en text/plain ;
-// l'en-tête X-Relais-Planif vaut « invalide » pour une planification
-// refusée.
+// prochainePage: GET /settings/data/next?rythme=&heure=&jour=&cron=, text
+// of the preview (same computation as the scheduler), in text/plain; the
+// X-Relais-Planif header is "invalide" for a refused schedule.
 func prochainePage(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	ctx := r.Context()
 	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
@@ -243,15 +243,15 @@ func sauvegarderPage(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	case errors.Is(err, ErrEnCours):
 		afficher(w, r, d, http.StatusConflict, i18n.TC(ctx, "backup.error.busy"), true)
 	case err != nil:
-		// Journalisé et notifié par Creer ; la page affiche le résultat.
+		// Logged and notified by Creer; the page displays the result.
 		afficher(w, r, d, http.StatusInternalServerError, i18n.TC(ctx, "backup.error.failed"), true)
 	default:
 		http.Redirect(w, r, "/settings/data", http.StatusSeeOther)
 	}
 }
 
-// archiveDemandee rend l'archive {nom} si c'est une archive listée ;
-// sinon 404 rendu.
+// archiveDemandee returns archive {nom} if it is a listed archive;
+// otherwise 404 rendered.
 func archiveDemandee(w http.ResponseWriter, r *http.Request, d *app.Deps) (Archive, string, bool) {
 	a, chemin, ok := Chemin(d.Cfg.Sauvegardes, r.PathValue("nom"))
 	if !ok {
@@ -260,7 +260,7 @@ func archiveDemandee(w http.ResponseWriter, r *http.Request, d *app.Deps) (Archi
 	return a, chemin, ok
 }
 
-// entetesTelechargement pose les en-têtes d'une archive à télécharger.
+// entetesTelechargement sets the headers of an archive to download.
 func entetesTelechargement(w http.ResponseWriter, nom string) {
 	w.Header().Set("Content-Type", "application/zip")
 	w.Header().Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": nom}))
@@ -287,8 +287,8 @@ func telecharger(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	}
 }
 
-// telechargerScellee scelle l'archive en flux vers la réponse : l'archive
-// du volume n'est pas modifiée, le mot de passe n'est gardé nulle part.
+// telechargerScellee seals the archive as a stream into the response: the
+// volume's archive is not modified, the password is kept nowhere.
 func telechargerScellee(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	ctx := r.Context()
 	a, chemin, ok := archiveDemandee(w, r, d)
@@ -308,8 +308,8 @@ func telechargerScellee(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	ActeurDe(app.UtilisateurDe(ctx)).ecrire(ctx, d, "journal.backup_downloaded", a.Nom+" · AES-256")
 	entetesTelechargement(w, nom)
 	if err := Sceller(chemin, w, mdp); err != nil {
-		// Les en-têtes sont partis : couper la connexion plutôt que de
-		// laisser croire à une archive complète.
+		// The headers are gone: cut the connection rather than letting it look
+		// like a complete archive.
 		log.Printf("sauvegardes: scellement de %s : %v", a.Nom, err)
 		panic(http.ErrAbortHandler)
 	}

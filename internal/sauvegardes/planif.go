@@ -9,24 +9,24 @@ import (
 	"time"
 )
 
-// Rythmes de la planification des sauvegardes.
+// Rhythms of the backup schedule.
 const (
 	RythmeJamais  = "jamais"
-	RythmeHeure   = "heure"   // toutes les heures, à la minute 00
-	Rythme6h      = "6h"      // toutes les 6 h à partir de Heure
-	Rythme12h     = "12h"     // toutes les 12 h à partir de Heure
-	RythmeJour    = "jour"    // chaque jour à Heure
-	RythmeSemaine = "semaine" // chaque semaine, Jour à Heure
-	RythmeCron    = "cron"    // expression Cron
+	RythmeHeure   = "heure"   // every hour, at minute 00
+	Rythme6h      = "6h"      // every 6 h starting from Heure
+	Rythme12h     = "12h"     // every 12 h starting from Heure
+	RythmeJour    = "jour"    // every day at Heure
+	RythmeSemaine = "semaine" // every week, Jour at Heure
+	RythmeCron    = "cron"    // Cron expression
 )
 
-// Rythmes est la liste des rythmes, dans l'ordre du formulaire.
+// Rythmes is the list of rhythms, in the form's order.
 var Rythmes = []string{RythmeJamais, RythmeHeure, Rythme6h, Rythme12h, RythmeJour, RythmeSemaine, RythmeCron}
 
-// Planif est la planification des sauvegardes du hub (réglage
-// sauvegarde_planif, JSON), calculée dans le fuseau du hub (reglages.Fuseau). Seuls les
-// champs du rythme comptent : Heure « HH:MM » (6h, 12h, jour, semaine),
-// Jour 0 (dimanche) à 6 (semaine), Cron (cron).
+// Planif is the hub's backup schedule (sauvegarde_planif setting, JSON),
+// computed in the hub's time zone (reglages.Fuseau). Only the rhythm's
+// fields count: Heure "HH:MM" (6h, 12h, jour, semaine), Jour 0 (Sunday)
+// to 6 (semaine), Cron (cron).
 type Planif struct {
 	Rythme string `json:"rythme"`
 	Heure  string `json:"heure,omitempty"`
@@ -34,13 +34,13 @@ type Planif struct {
 	Cron   string `json:"cron,omitempty"`
 }
 
-// PlanifDefaut : chaque jour à 03:00 (l'ancien défaut était 24 h).
+// PlanifDefaut: every day at 03:00 (the old default was 24 h).
 var PlanifDefaut = Planif{Rythme: RythmeJour, Heure: "03:00"}
 
-// ErrPlanif : planification invalide.
+// ErrPlanif: invalid schedule.
 var ErrPlanif = errors.New("sauvegardes: planification invalide")
 
-// nettoyer ne garde que les champs du rythme (Cron sans espaces de bord).
+// nettoyer keeps only the rhythm's fields (Cron without edge spaces).
 func (p Planif) nettoyer() Planif {
 	switch p.Rythme {
 	case RythmeJamais, RythmeHeure:
@@ -55,7 +55,7 @@ func (p Planif) nettoyer() Planif {
 	return p
 }
 
-// lireHeure lit « HH:MM ».
+// lireHeure reads "HH:MM".
 func lireHeure(s string) (h, m int, err error) {
 	if len(s) != 5 || s[2] != ':' {
 		return 0, 0, ErrPlanif
@@ -68,7 +68,8 @@ func lireHeure(s string) (h, m int, err error) {
 	return h, m, nil
 }
 
-// cron rend l'expression équivalente au rythme (RythmeJamais : ok faux).
+// cron returns the expression equivalent to the rhythm (RythmeJamais: ok
+// false).
 func (p Planif) cron() (c cron, ok bool, err error) {
 	var h, m int
 	switch p.Rythme {
@@ -102,17 +103,17 @@ func (p Planif) cron() (c cron, ok bool, err error) {
 	return c, err == nil, err
 }
 
-// Valider contrôle la planification.
+// Valider checks the schedule.
 func (p Planif) Valider() error {
 	_, _, err := p.nettoyer().cron()
 	return err
 }
 
-// Prochaine rend la première échéance strictement après apres, dans le
-// fuseau loc ; faux pour « Jamais », une planification invalide, ou sans
-// échéance dans les cinq ans (31 février…). Heure inexistante (passage à
-// l'heure d'été) : première minute valide après ; heure doublée (retour à
-// l'heure d'hiver) : sa première occurrence seulement.
+// Prochaine returns the first deadline strictly after apres, in time zone
+// loc; false for "Jamais", an invalid schedule, or without a deadline
+// within five years (31 February…). Nonexistent time (switch to summer
+// time): first valid minute after; doubled time (back to winter time):
+// its first occurrence only.
 func (p Planif) Prochaine(apres time.Time, loc *time.Location) (time.Time, bool) {
 	c, ok, err := p.nettoyer().cron()
 	if !ok || err != nil {
@@ -121,11 +122,11 @@ func (p Planif) Prochaine(apres time.Time, loc *time.Location) (time.Time, bool)
 	return c.prochaine(apres, loc)
 }
 
-// planifDepuisIntervalle traduit l'intervalle en heures de la 0.6 comme
-// la migration 750 (hub dont la base n'a pas de sauvegarde_planif) : un
-// diviseur de 24 garde son rythme exact, un multiple de 24 devient « tous
-// les k jours » à 03:00, toute autre valeur le rythme pris en charge le
-// plus proche qui n'espace jamais davantage (table dans la migration).
+// planifDepuisIntervalle translates the 0.6 interval in hours as
+// migration 750 does (hub whose database has no sauvegarde_planif): a
+// divisor of 24 keeps its exact rhythm, a multiple of 24 becomes "every k
+// days" at 03:00, any other value the closest supported rhythm that never
+// spaces further apart (table in the migration).
 func planifDepuisIntervalle(h int) Planif {
 	switch {
 	case h <= 0:
@@ -141,34 +142,33 @@ func planifDepuisIntervalle(h int) Planif {
 	case h >= 6:
 		return Planif{Rythme: Rythme6h, Heure: "03:00"}
 	case h >= 2:
-		// 2, 3 et 4 divisent 24 ; 5 prend 4.
+		// 2, 3 and 4 divide 24; 5 takes 4.
 		return Planif{Rythme: RythmeCron, Cron: fmt.Sprintf("0 */%d * * *", min(h, 4))}
 	}
 	return Planif{Rythme: RythmeHeure}
 }
 
-// Expression cron à 5 champs : minute (0–59), heure (0–23), jour du mois
-// (1–31), mois (1–12), jour de la semaine (0–7, 0 et 7 = dimanche).
-// Chaque champ est une liste « , » d'éléments « * », « n », « a-b »,
-// « */p », « a-b/p » ou « n/p » (de n à la fin). Jour du mois et jour de la
-// semaine tous deux restreints (ne commençant pas par « * ») : l'un OU
-// l'autre suffit ; sinon les deux. Mois et jours de la semaine s'écrivent
-// aussi par leur nom anglais à trois lettres (jan, mon…), casse libre ;
-// l'expression peut être un alias (aliasCron).
+// 5-field cron expression: minute (0–59), hour (0–23), day of month
+// (1–31), month (1–12), day of week (0–7, 0 and 7 = Sunday). Each field is
+// a "," list of "*", "n", "a-b", "*/p", "a-b/p" or "n/p" elements (from n
+// to the end). Day of month and day of week both restricted (not starting
+// with "*"): either one suffices; otherwise both. Months and days of the
+// week can also be written by their three-letter English name (jan,
+// mon…), any case; the expression can be an alias (aliasCron).
 
-// longueurCronMax borne l'expression analysée.
+// longueurCronMax bounds the parsed expression.
 const longueurCronMax = 100
 
-// cron est une expression analysée : un bit par valeur permise.
+// cron is a parsed expression: one bit per allowed value.
 type cron struct {
 	minutes, heures, jours, mois, joursSemaine uint64
-	joursLibres, semaineLibre                  bool // champ commençant par « * »
+	joursLibres, semaineLibre                  bool // field starting with "*"
 }
 
-// ErrCron : expression cron invalide.
+// ErrCron: invalid cron expression.
 var ErrCron = errors.New("sauvegardes: expression cron invalide")
 
-// aliasCron sont les alias de cron et leur expression.
+// aliasCron are the cron aliases and their expression.
 var aliasCron = map[string]string{
 	"@hourly":   "0 * * * *",
 	"@daily":    "0 0 * * *",
@@ -179,13 +179,13 @@ var aliasCron = map[string]string{
 	"@annually": "0 0 1 1 *",
 }
 
-// Noms des mois (1 à 12) et des jours de la semaine (0 = dimanche).
+// Names of the months (1 to 12) and of the days of the week (0 = Sunday).
 var (
 	nomsMois    = []string{"jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"}
 	nomsSemaine = []string{"sun", "mon", "tue", "wed", "thu", "fri", "sat"}
 )
 
-// AnalyserCron analyse une expression cron à 5 champs, ou un alias.
+// AnalyserCron parses a 5-field cron expression, or an alias.
 func AnalyserCron(expr string) (cron, error) {
 	var c cron
 	if len(expr) > longueurCronMax {
@@ -200,7 +200,7 @@ func AnalyserCron(expr string) (cron, error) {
 	}
 	bornes := [5][2]int{{0, 59}, {0, 23}, {1, 31}, {1, 12}, {0, 7}}
 	dest := [5]*uint64{&c.minutes, &c.heures, &c.jours, &c.mois, &c.joursSemaine}
-	// noms[i] : premier nom vaut premiere.
+	// noms[i]: the first name is worth premiere.
 	noms := [5][]string{3: nomsMois, 4: nomsSemaine}
 	premiere := [5]int{3: 1, 4: 0}
 	for i, champ := range f {
@@ -217,9 +217,9 @@ func AnalyserCron(expr string) (cron, error) {
 	return c, nil
 }
 
-// analyserChamp rend les valeurs permises d'un champ, entre min et max ;
-// noms (le premier valant premiere) s'écrivent à la place des nombres,
-// pas dans le pas.
+// analyserChamp returns the allowed values of a field, between min and
+// max; noms (the first worth premiere) are written in place of the
+// numbers, not in the step.
 func analyserChamp(champ string, min, max int, noms []string, premiere int) (uint64, error) {
 	valeur := func(s string) (int, error) {
 		if i := slices.Index(noms, s); i >= 0 {
@@ -268,7 +268,7 @@ func analyserChamp(champ string, min, max int, noms []string, premiere int) (uin
 	return v, nil
 }
 
-// nombre lit un entier décimal de 1 à 4 chiffres, sans signe.
+// nombre reads an unsigned decimal integer of 1 to 4 digits.
 func nombre(s string) (int, error) {
 	if s == "" || len(s) > 4 || strings.TrimLeft(s, "0123456789") != "" {
 		return 0, ErrCron
@@ -278,8 +278,8 @@ func nombre(s string) (int, error) {
 
 func (c cron) a(v uint64, i int) bool { return v&(1<<i) != 0 }
 
-// jourPermis dit si la date convient (mois, puis jour du mois et jour de
-// la semaine).
+// jourPermis says whether the date fits (month, then day of month and day
+// of week).
 func (c cron) jourPermis(d time.Time) bool {
 	if !c.a(c.mois, int(d.Month())) {
 		return false
@@ -291,16 +291,16 @@ func (c cron) jourPermis(d time.Time) bool {
 	return jm && js
 }
 
-// joursCherches borne la recherche : cinq ans couvrent un 29 février.
+// joursCherches bounds the search: five years cover a 29 February.
 const joursCherches = 5*366 + 1
 
-// prochaine rend la première échéance strictement après apres, dans le
-// fuseau loc (voir Planif.Prochaine).
+// prochaine returns the first deadline strictly after apres, in time zone
+// loc (see Planif.Prochaine).
 func (c cron) prochaine(apres time.Time, loc *time.Location) (time.Time, bool) {
 	local := apres.In(loc)
 	y, m, d := local.Date()
 	for i := range joursCherches {
-		jour := time.Date(y, m, d+i, 12, 0, 0, 0, time.UTC) // date civile seule
+		jour := time.Date(y, m, d+i, 12, 0, 0, 0, time.UTC) // civil date only
 		if !c.jourPermis(jour) {
 			continue
 		}
@@ -321,14 +321,13 @@ func (c cron) prochaine(apres time.Time, loc *time.Location) (time.Time, bool) {
 	return time.Time{}, false
 }
 
-// instant rend l'instant de l'heure civile donnée dans loc : heure
-// inexistante, la première minute valide après ; heure doublée, sa
-// première occurrence.
+// instant returns the instant of the given civil time in loc: nonexistent
+// time, the first valid minute after; doubled time, its first occurrence.
 func instant(y int, mo time.Month, d, h, mn int, loc *time.Location) time.Time {
 	t := time.Date(y, mo, d, h, mn, 0, 0, loc)
 	if civil(t) == [5]int{y, int(mo), d, h, mn} {
-		// Heure doublée : une occurrence plus tôt (écart d'une heure, ou
-		// d'une demi-heure dans quelques fuseaux) est la première.
+		// Doubled time: an earlier occurrence (one-hour gap, or half an hour in a
+		// few time zones) is the first one.
 		for _, ecart := range []time.Duration{time.Hour, 30 * time.Minute} {
 			if p := t.Add(-ecart); civil(p) == civil(t) {
 				return p
@@ -336,8 +335,8 @@ func instant(y int, mo time.Month, d, h, mn int, loc *time.Location) time.Time {
 		}
 		return t
 	}
-	// Heure inexistante : la première minute dont l'heure civile vient
-	// après celle demandée (le saut dure au plus quelques heures).
+	// Nonexistent time: the first minute whose civil time comes after the
+	// one requested (the jump lasts a few hours at most).
 	voulu := [5]int{y, int(mo), d, h, mn}
 	for p := t.Add(-3 * time.Hour).Truncate(time.Minute); p.Before(t.Add(3 * time.Hour)); p = p.Add(time.Minute) {
 		if plusTard(civil(p), voulu) {
@@ -347,13 +346,13 @@ func instant(y int, mo time.Month, d, h, mn int, loc *time.Location) time.Time {
 	return t
 }
 
-// civil rend année, mois, jour, heure, minute de t dans son fuseau.
+// civil returns year, month, day, hour, minute of t in its time zone.
 func civil(t time.Time) [5]int {
 	y, m, d := t.Date()
 	return [5]int{y, int(m), d, t.Hour(), t.Minute()}
 }
 
-// plusTard dit si a vient strictement après b.
+// plusTard says whether a comes strictly after b.
 func plusTard(a, b [5]int) bool {
 	for i := range a {
 		if a[i] != b[i] {

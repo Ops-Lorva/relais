@@ -18,8 +18,8 @@ import (
 
 var instantRestauration = time.Date(2026, 12, 3, 15, 4, 5, 0, time.UTC)
 
-// sauvegarder rend le chemin d'une archive du hub peuplé, base fermée
-// ensuite (hub arrêté).
+// sauvegarder returns the path of an archive of the populated hub,
+// database closed afterwards (hub stopped).
 func sauvegarder(t *testing.T) (*app.Deps, string) {
 	t.Helper()
 	d := nouveauHub(t)
@@ -31,8 +31,8 @@ func sauvegarder(t *testing.T) (*app.Deps, string) {
 	return d, filepath.Join(d.Cfg.Sauvegardes, a.Nom)
 }
 
-// etat rend la liste des fichiers du dossier de données (chemins
-// relatifs), hors le verrou du hub.
+// etat returns the list of files of the data folder (relative paths),
+// except the hub's lock.
 func etat(t *testing.T, dossier string) []string {
 	t.Helper()
 	var l []string
@@ -47,8 +47,8 @@ func etat(t *testing.T, dossier string) []string {
 	return l
 }
 
-// reecrire copie l'archive src dans dst en laissant modifier son
-// manifeste et ses entrées (nom → contenu, dans l'ordre de noms).
+// reecrire copies archive src into dst while letting its manifest and
+// entries be modified (name → content, in the order of noms).
 func reecrire(t *testing.T, src string, modifier func(m *Manifeste, noms *[]string, contenus map[string][]byte)) string {
 	t.Helper()
 	noms, contenus := lireArchive(t, src)
@@ -79,7 +79,7 @@ func reecrire(t *testing.T, src string, modifier func(m *Manifeste, noms *[]stri
 	return dst
 }
 
-// rienTouche vérifie qu'un refus n'a rien changé au dossier de données.
+// rienTouche checks that a refusal changed nothing in the data folder.
 func rienTouche(t *testing.T, dossier string, avant []string) {
 	t.Helper()
 	if apres := etat(t, dossier); !slices.Equal(apres, avant) {
@@ -90,8 +90,8 @@ func rienTouche(t *testing.T, dossier string, avant []string) {
 	}
 }
 
-// TestAllerRetour : sauvegarder, modifier, restaurer rend l'état
-// d'origine ; l'état modifié est déplacé dans avant-restauration-*.
+// TestAllerRetour: back up, modify, restore returns the original state;
+// the modified state is moved into avant-restauration-*.
 func TestAllerRetour(t *testing.T) {
 	d, archive := sauvegarder(t)
 	if _, err := d.DB.Exec(`INSERT INTO sites (nom, cree_le) VALUES ('Clinique Sud', 2)`); err != nil {
@@ -123,7 +123,7 @@ func TestAllerRetour(t *testing.T) {
 	if clair, err := d.Cles.Ouvrir(b); err != nil || string(clair) != "image IOS" {
 		t.Fatalf("fichier restauré : %q, %v", clair, err)
 	}
-	// L'ancien « avant-restauration » reste à sa place, hors de l'archive.
+	// The old "avant-restauration" stays in its place, outside the archive.
 	if _, err := os.Stat(filepath.Join(d.Cfg.Donnees, "avant-restauration-2026.12.01_10.00.00", "relais.db")); err != nil {
 		t.Fatalf("ancien état précédent déplacé : %v", err)
 	}
@@ -156,8 +156,8 @@ func TestAllerRetour(t *testing.T) {
 	}
 }
 
-// TestRestaurationVolumeVide : sur un dossier vide, --force n'est pas
-// nécessaire et rien n'est mis de côté.
+// TestRestaurationVolumeVide: on an empty folder, --force is not needed
+// and nothing is set aside.
 func TestRestaurationVolumeVide(t *testing.T) {
 	d, archive := sauvegarder(t)
 	cfg := d.Cfg
@@ -174,8 +174,8 @@ func TestRestaurationVolumeVide(t *testing.T) {
 	}
 }
 
-// TestRestaurationSansForce : des données en place et pas de --force :
-// refus, rien de touché.
+// TestRestaurationSansForce: data in place and no --force: refusal,
+// nothing touched.
 func TestRestaurationSansForce(t *testing.T) {
 	d, archive := sauvegarder(t)
 	d.DB.Close()
@@ -186,7 +186,7 @@ func TestRestaurationSansForce(t *testing.T) {
 	rienTouche(t, d.Cfg.Donnees, avant)
 }
 
-// TestAutreCle : une archive faite avec une autre clé maîtresse est refusée.
+// TestAutreCle: an archive made with another master key is refused.
 func TestAutreCle(t *testing.T) {
 	d, archive := sauvegarder(t)
 	d.DB.Close()
@@ -200,8 +200,8 @@ func TestAutreCle(t *testing.T) {
 	rienTouche(t, d.Cfg.Donnees, avant)
 }
 
-// TestSchemaPlusRecent : une migration inconnue du binaire fait refuser
-// l'archive, en disant quelle version installer.
+// TestSchemaPlusRecent: a migration unknown to the binary makes the
+// archive refused, saying which version to install.
 func TestSchemaPlusRecent(t *testing.T) {
 	d, archive := sauvegarder(t)
 	d.DB.Close()
@@ -217,8 +217,7 @@ func TestSchemaPlusRecent(t *testing.T) {
 	rienTouche(t, d.Cfg.Donnees, avant)
 }
 
-// TestSommeFausse : une entrée altérée est découverte avant que rien ne
-// bouge.
+// TestSommeFausse: an altered entry is discovered before anything moves.
 func TestSommeFausse(t *testing.T) {
 	d, archive := sauvegarder(t)
 	d.DB.Close()
@@ -240,8 +239,8 @@ func TestSommeFausse(t *testing.T) {
 	rienTouche(t, d.Cfg.Donnees, avant)
 }
 
-// TestEntreeHorsManifeste : une entrée de l'archive absente du manifeste
-// n'est jamais extraite.
+// TestEntreeHorsManifeste: an archive entry absent from the manifest is
+// never extracted.
 func TestEntreeHorsManifeste(t *testing.T) {
 	_, archive := sauvegarder(t)
 	intruse := reecrire(t, archive, func(_ *Manifeste, noms *[]string, c map[string][]byte) {
@@ -261,9 +260,9 @@ func TestEntreeHorsManifeste(t *testing.T) {
 	}
 }
 
-// TestCheminHostile : un chemin du manifeste qui sortirait du dossier de
-// données, ou viserait la base ou un fichier réservé, fait refuser
-// l'archive.
+// TestCheminHostile: a manifest path that would leave the data folder, or
+// would target the database or a reserved file, makes the archive
+// refused.
 func TestCheminHostile(t *testing.T) {
 	d, archive := sauvegarder(t)
 	d.DB.Close()
@@ -285,8 +284,8 @@ func TestCheminHostile(t *testing.T) {
 	}
 }
 
-// TestRestaurationHubEnMarche : le hub tient son verrou, la restauration
-// est refusée.
+// TestRestaurationHubEnMarche: the hub holds its lock, the restore is
+// refused.
 func TestRestaurationHubEnMarche(t *testing.T) {
 	d, archive := sauvegarder(t)
 	liberer, err := VerrouillerHub(d.Cfg.Donnees)
@@ -301,8 +300,8 @@ func TestRestaurationHubEnMarche(t *testing.T) {
 	rienTouche(t, d.Cfg.Donnees, avant)
 }
 
-// TestDeuxRestaurations : deux restaurations dans la même seconde gardent
-// chacune leur état mis de côté.
+// TestDeuxRestaurations: two restores in the same second each keep their
+// state set aside.
 func TestDeuxRestaurations(t *testing.T) {
 	d, archive := sauvegarder(t)
 	d.DB.Close()
