@@ -159,37 +159,57 @@ func utilisateurSession(r *http.Request, d *app.Deps) (*app.Utilisateur, *sessio
 		return nil, nil, "", nil
 	}
 	ctx := r.Context()
-	u := &app.Utilisateur{}
 	s := &session{hash: store.HashJeton(c.Value)}
-	var langue string
+	var id int64
 	var facteur sql.NullString
-	err = d.DB.QueryRowContext(ctx, `SELECT u.id, u.nom, u.email, u.role, (SELECT droits FROM utilisateur_droits WHERE utilisateur_id = u.id), u.tous_sites, u.langue, s.etat, s.facteur
-		FROM sessions_web s JOIN utilisateurs u ON u.id = s.utilisateur_id
-		WHERE s.jeton_hash = ? AND s.expire_le > ? AND u.actif = 1`,
-		s.hash, time.Now().Unix()).Scan(&u.ID, &u.Nom, &u.Email, &u.Role, &u.Droits, &u.TousSites, &langue, &s.etat, &facteur)
+	err = d.DB.QueryRowContext(ctx, `SELECT utilisateur_id, etat, facteur FROM sessions_web WHERE jeton_hash = ? AND expire_le > ?`,
+		s.hash, time.Now().Unix()).Scan(&id, &s.etat, &facteur)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil, "", nil
+	}
 	if err != nil {
-		if errors.Is(err, sql.ErrNoRows) {
-			return nil, nil, "", nil
-		}
 		return nil, nil, "", err
 	}
 	s.facteur = facteur.String
+	u, langue, err := UtilisateurActif(ctx, d, id)
+	if u == nil || err != nil {
+		return nil, nil, "", err
+	}
+	return u, s, langue, nil
+}
+
+// UtilisateurActif charge le compte id tel que le voit le middleware :
+// droits de son groupe et, s'il n'est ni admin ni « tous sites », ses
+// sites visibles ; rend aussi sa langue. Compte inconnu ou désactivé :
+// nil, sans erreur. La session web et les clés d'API s'en servent, pour
+// qu'un compte ait partout les mêmes droits et les mêmes sites.
+func UtilisateurActif(ctx context.Context, d *app.Deps, id int64) (*app.Utilisateur, string, error) {
+	u := &app.Utilisateur{}
+	var langue string
+	err := d.DB.QueryRowContext(ctx, `SELECT u.id, u.nom, u.email, u.role, (SELECT droits FROM utilisateur_droits WHERE utilisateur_id = u.id), u.tous_sites, u.langue
+		FROM utilisateurs u WHERE u.id = ? AND u.actif = 1`, id).Scan(&u.ID, &u.Nom, &u.Email, &u.Role, &u.Droits, &u.TousSites, &langue)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, "", nil
+	}
+	if err != nil {
+		return nil, "", err
+	}
 	if u.TousSites || u.EstAdmin() {
-		return u, s, langue, nil
+		return u, langue, nil
 	}
 	rows, err := d.DB.QueryContext(ctx, `SELECT DISTINCT site_id FROM sites_visibles WHERE utilisateur_id = ? ORDER BY site_id`, u.ID)
 	if err != nil {
-		return nil, nil, "", err
+		return nil, "", err
 	}
 	defer rows.Close()
 	for rows.Next() {
 		var site int64
 		if err := rows.Scan(&site); err != nil {
-			return nil, nil, "", err
+			return nil, "", err
 		}
 		u.Sites = append(u.Sites, site)
 	}
-	return u, s, langue, rows.Err()
+	return u, langue, rows.Err()
 }
 
 // ouvrirSession crée une session web après le mot de passe : elle attend

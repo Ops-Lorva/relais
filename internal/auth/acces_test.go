@@ -215,3 +215,28 @@ func TestSessionSiteParDefaut(t *testing.T) {
 		t.Error("site par défaut : voir et agir")
 	}
 }
+
+// TestUtilisateurActif : chargé par son id, un compte porte ses droits et
+// les mêmes sites que sa session ; un compte désactivé ou inconnu : nil.
+func TestUtilisateurActif(t *testing.T) {
+	d, _ := preparerGroupes(t)
+	apptest.SiteParDefaut(t, d.DB, 9, "Bureau")
+	u, langue, err := UtilisateurActif(t.Context(), d, 3)
+	if err != nil || u == nil {
+		t.Fatalf("%v %v", u, err)
+	}
+	if session, _ := sitesDeSession(t, d, 3); u.Nom != "C" || langue == "" || !slices.Equal(u.Sites, session) || !u.Peut(droits.ConsoleOuvrir) {
+		t.Errorf("compte 3 : %+v %q, session %v", u, langue, session)
+	}
+	if u, _, err := UtilisateurActif(t.Context(), d, 2); err != nil || u == nil || !u.TousSites || u.Sites != nil {
+		t.Errorf("tous sites : %+v %v", u, err)
+	}
+	if _, err := d.DB.Exec(`UPDATE utilisateurs SET actif = 0 WHERE id = 3`); err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range []int64{3, 42} {
+		if u, _, err := UtilisateurActif(t.Context(), d, id); err != nil || u != nil {
+			t.Errorf("compte %d : %+v %v", id, u, err)
+		}
+	}
+}
