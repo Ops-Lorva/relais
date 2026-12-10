@@ -22,7 +22,7 @@ func TestCDPv2(t *testing.T) {
 }
 
 func TestCDPAdresseSansGestion(t *testing.T) {
-	// Sans TLV d'adresse de gestion, l'adresse de l'interface sert.
+	// Without a management address TLV, the interface's address is used.
 	b := trame(t, "cdp-v2.bin")
 	i := len(b) - (4 + 13)
 	if b[i] != 0x00 || b[i+1] != 0x16 {

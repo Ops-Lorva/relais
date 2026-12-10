@@ -1,7 +1,8 @@
-// Package fido parle à une clé de sécurité FIDO2 branchée sur le boîtier
-// (CTAP2 sur USB HID, par /dev/hidraw) : il trouve, sans la toucher, celle
-// des clés connues qu'elle porte, lui demande une signature au toucher,
-// et vérifie cette signature contre la clé publique reçue du hub.
+// Package fido talks to a FIDO2 security key plugged into the box (CTAP2
+// over USB HID, through /dev/hidraw): it finds, without touching it,
+// which of the known keys it carries, asks it for a signature on touch,
+// and verifies that signature against the public key received from the
+// hub.
 package fido
 
 import (
@@ -21,30 +22,30 @@ import (
 	"github.com/go-webauthn/webauthn/protocol/webauthncose"
 )
 
-// Cle est une clé de sécurité connue : l'identifiant de sa clé d'accès et
-// sa clé publique (COSE), tels que le hub les a enregistrés.
+// Cle is a known security key: the identifier of its credential and its
+// public key (COSE), as the hub registered them.
 type Cle struct {
 	ID, Publique []byte
 }
 
 var (
-	// ErrAbsente : aucune clé de sécurité n'est branchée.
+	// ErrAbsente: no security key is plugged in.
 	ErrAbsente = errors.New("fido: aucune clé de sécurité branchée")
-	// ErrInconnue : la clé branchée ne porte aucune des clés connues.
+	// ErrInconnue: the plugged key carries none of the known keys.
 	ErrInconnue = errors.New("fido: clé de sécurité inconnue")
-	// ErrSignature : la clé a répondu, sa signature ne se vérifie pas.
+	// ErrSignature: the key answered, its signature does not verify.
 	ErrSignature = errors.New("fido: signature refusée")
 )
 
-// Appareil est une clé branchée : des paquets HID de 64 octets.
+// Appareil is a plugged key: HID packets of 64 bytes.
 type Appareil interface {
 	io.ReadWriteCloser
 }
 
-// tailleRapport : taille d'un paquet HID d'une clé FIDO sur USB.
+// tailleRapport: size of an HID packet of a FIDO key over USB.
 const tailleRapport = 64
 
-// Commandes CTAPHID et codes CTAP2 utiles.
+// Useful CTAPHID commands and CTAP2 codes.
 const (
 	cmdCBOR      = 0x90
 	cmdInit      = 0x86
@@ -59,14 +60,14 @@ const (
 	ctapSansIdentifiants = 0x2E
 )
 
-// usageFIDO : la page d'usage 0xF1D0 dans un descripteur de rapport HID.
+// usageFIDO: usage page 0xF1D0 in an HID report descriptor.
 var usageFIDO = []byte{0x06, 0xD0, 0xF1}
 
-// racineSys est /sys, remplaçable par les tests.
+// racineSys is /sys, replaceable by the tests.
 var racineSys = "/sys"
 
-// Chemins rend les périphériques des clés de sécurité branchées
-// (/dev/hidrawN dont le descripteur annonce l'usage FIDO).
+// Chemins returns the devices of the plugged security keys (/dev/hidrawN
+// whose descriptor announces the FIDO usage).
 func Chemins() []string {
 	var l []string
 	d, _ := filepath.Glob(filepath.Join(racineSys, "class/hidraw/hidraw*/device/report_descriptor"))
@@ -80,11 +81,11 @@ func Chemins() []string {
 	return l
 }
 
-// Branchee dit si une clé de sécurité est branchée.
+// Branchee says whether a security key is plugged in.
 func Branchee() bool { return len(Chemins()) > 0 }
 
-// hidraw est une clé ouverte par /dev/hidrawN : l'écriture y porte le
-// numéro de rapport (0) en tête.
+// hidraw is a key opened through /dev/hidrawN: a write to it carries the
+// report number (0) at its head.
 type hidraw struct{ f *os.File }
 
 func (h hidraw) Read(p []byte) (int, error) { return h.f.Read(p) }
@@ -94,7 +95,7 @@ func (h hidraw) Write(p []byte) (int, error) {
 }
 func (h hidraw) Close() error { return h.f.Close() }
 
-// Ouvrir ouvre la clé du périphérique chemin.
+// Ouvrir opens the key of device chemin.
 func Ouvrir(chemin string) (Appareil, error) {
 	f, err := os.OpenFile(chemin, os.O_RDWR, 0)
 	if err != nil {
@@ -103,13 +104,13 @@ func Ouvrir(chemin string) (Appareil, error) {
 	return hidraw{f}, nil
 }
 
-// canal est un canal CTAPHID ouvert sur une clé.
+// canal is a CTAPHID channel opened on a key.
 type canal struct {
 	a  Appareil
 	id uint32
 }
 
-// envoyer découpe une commande en paquets.
+// envoyer splits a command into packets.
 func (c *canal) envoyer(cmd byte, donnees []byte) error {
 	p := make([]byte, tailleRapport)
 	binary.BigEndian.PutUint32(p, c.id)
@@ -131,9 +132,9 @@ func (c *canal) envoyer(cmd byte, donnees []byte) error {
 	return nil
 }
 
-// recevoir lit la réponse à la commande cmd sur ce canal : les paquets
-// des autres canaux et les « patientez » (la clé attend qu'on la touche)
-// sont passés.
+// recevoir reads the response to command cmd on this channel: packets of
+// other channels and "keep-alives" (the key waits to be touched) are
+// skipped.
 func (c *canal) recevoir(cmd byte) ([]byte, error) {
 	p := make([]byte, tailleRapport)
 	for {
@@ -171,7 +172,7 @@ func (c *canal) recevoir(cmd byte) ([]byte, error) {
 	}
 }
 
-// ouvrirCanal demande à la clé un canal propre.
+// ouvrirCanal asks the key for a channel of its own.
 func ouvrirCanal(a Appareil) (*canal, error) {
 	alea := make([]byte, 8)
 	if _, err := rand.Read(alea); err != nil {
@@ -186,7 +187,7 @@ func ouvrirCanal(a Appareil) (*canal, error) {
 		if err != nil {
 			return nil, err
 		}
-		// La réponse à un autre programme porte un autre aléa.
+		// The response to another program carries another nonce.
 		if len(r) >= 12 && bytes.Equal(r[:8], alea) {
 			return &canal{a: a, id: binary.BigEndian.Uint32(r[8:12])}, nil
 		}
@@ -201,15 +202,15 @@ var encodage = func() cbor.EncMode {
 	return m
 }()
 
-// affirmation est la réponse de la clé à une demande de signature.
+// affirmation is the key's response to a signature request.
 type affirmation struct {
 	Donnees   []byte `cbor:"2,keyasint"`
 	Signature []byte `cbor:"3,keyasint"`
 }
 
-// demander demande à la clé de signer defi avec la clé d'identifiant id ;
-// sans toucher, la clé répond sans attendre qu'on la touche. trouve est
-// faux si elle ne porte pas cette clé.
+// demander asks the key to sign defi with the credential of identifier
+// id; without toucher, the key answers without waiting to be touched.
+// trouve is false if it does not carry that credential.
 func (c *canal) demander(rp string, defi []byte, id []byte, toucher bool) (a affirmation, trouve bool, err error) {
 	q := map[int]any{1: rp, 2: defi, 3: []map[string]any{{"type": "public-key", "id": id}}}
 	if !toucher {
@@ -242,8 +243,8 @@ func (c *canal) demander(rp string, defi []byte, id []byte, toucher bool) (a aff
 	return a, true, nil
 }
 
-// verifier contrôle l'affirmation : elle vaut pour rp, la clé a été
-// touchée, et la signature est celle de la clé publique.
+// verifier checks the assertion: it is valid for rp, the key was
+// touched, and the signature is that of the public key.
 func verifier(a affirmation, rp string, defi, publique []byte) error {
 	if len(a.Donnees) < 37 {
 		return ErrSignature
@@ -261,9 +262,9 @@ func verifier(a affirmation, rp string, defi, publique []byte) error {
 	return nil
 }
 
-// Affirmer cherche sur la clé a celle des clés connues qu'elle porte,
-// lui demande une signature au toucher et la vérifie ; rend son rang dans
-// cles. La fin de ctx annule l'attente du toucher et ferme a.
+// Affirmer looks on key a for which of the known keys it carries, asks
+// it for a signature on touch and verifies it; returns its rank in cles.
+// The end of ctx cancels the wait for the touch and closes a.
 func Affirmer(ctx context.Context, a Appareil, rp string, cles []Cle) (int, error) {
 	var une sync.Once
 	fermer := func() { une.Do(func() { a.Close() }) }

@@ -15,8 +15,7 @@ const rp = "relais.example.test"
 func TestAffirmer(t *testing.T) {
 	ctx := context.Background()
 	f, a := NouvelleFausse(rp, true)
-	// Un identifiant long : la demande et la réponse tiennent sur
-	// plusieurs paquets.
+	// A long identifier: the request and the response span several packets.
 	lea := f.Ajouter(string(bytes.Repeat([]byte("L"), 96)))
 	autre := Cle{ID: []byte("pas-sur-cette-cle"), Publique: lea.Publique}
 	k, err := Affirmer(ctx, a, rp, []Cle{autre, lea})
@@ -24,13 +23,13 @@ func TestAffirmer(t *testing.T) {
 		t.Fatalf("clé connue : %d %v", k, err)
 	}
 
-	// Une clé qui ne porte aucune des clés connues.
+	// A key that carries none of the known keys.
 	_, a = NouvelleFausse(rp, true)
 	if _, err := Affirmer(ctx, a, rp, []Cle{autre, lea}); !errors.Is(err, ErrInconnue) {
 		t.Errorf("clé inconnue : %v", err)
 	}
 
-	// La bonne clé d'accès, mais une autre clé publique côté hub.
+	// The right credential, but another public key on the hub side.
 	f, a = NouvelleFausse(rp, true)
 	vraie := f.Ajouter("lea")
 	f2, _ := NouvelleFausse(rp, true)
@@ -39,7 +38,7 @@ func TestAffirmer(t *testing.T) {
 		t.Errorf("mauvaise clé publique : %v", err)
 	}
 
-	// Un autre nom de hub : la clé ne répond pas pour lui.
+	// Another hub name: the key does not answer for it.
 	f, a = NouvelleFausse(rp, true)
 	vraie = f.Ajouter("lea")
 	if _, err := Affirmer(ctx, a, "autre.example.test", []Cle{vraie}); !errors.Is(err, ErrInconnue) {
@@ -47,8 +46,8 @@ func TestAffirmer(t *testing.T) {
 	}
 }
 
-// TestAffirmerSansToucher : personne ne touche la clé ; la fin du délai
-// annule la demande.
+// TestAffirmerSansToucher: nobody touches the key; the end of the delay
+// cancels the request.
 func TestAffirmerSansToucher(t *testing.T) {
 	f, a := NouvelleFausse(rp, false)
 	lea := f.Ajouter("lea")
@@ -63,8 +62,8 @@ func TestChemins(t *testing.T) {
 	racineSys = t.TempDir()
 	t.Cleanup(func() { racineSys = "/sys" })
 	for nom, descripteur := range map[string][]byte{
-		"hidraw0": {0x05, 0x01, 0x09, 0x06, 0xA1, 0x01},       // clavier
-		"hidraw3": {0x06, 0xD0, 0xF1, 0x09, 0x01, 0xA1, 0x01}, // clé de sécurité
+		"hidraw0": {0x05, 0x01, 0x09, 0x06, 0xA1, 0x01},       // keyboard
+		"hidraw3": {0x06, 0xD0, 0xF1, 0x09, 0x01, 0xA1, 0x01}, // security key
 	} {
 		d := filepath.Join(racineSys, "class/hidraw", nom, "device")
 		if err := os.MkdirAll(d, 0o755); err != nil {

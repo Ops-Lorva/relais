@@ -1,13 +1,13 @@
-// Package fenetres tient les fenêtres de dépôt TFTP du boîtier (M2 de
-// l'audit v1) : le serveur TFTP n'accepte une écriture que pendant une
-// exécution en cours (lancée du hub, d'une opération ou de la page
-// locale), et seulement de l'équipement visé quand son adresse est
-// connue : celle de la connexion (ssh:, telnet:), ou celle que le script
-// passe à relais_ip_vers. Sans adresse connue (console), la fenêtre est
-// courte et n'admet qu'un dépôt, retenu jusqu'à la fin de l'exécution
-// (recette v1) : il n'est gardé que si l'exécution réussit et que sa
-// source est parmi les adresses que le script annonce ensuite ; venu
-// d'une autre, c'est un intrus, et l'exécution échoue.
+// Package fenetres holds the box's TFTP drop windows (M2 of the v1
+// audit): the TFTP server only accepts a write during an execution in
+// progress (started from the hub, from an operation or from the local
+// page), and only from the targeted device when its address is known:
+// that of the connection (ssh:, telnet:), or the one the script passes to
+// relais_ip_vers. Without a known address (console), the window is short
+// and admits only one drop, held until the end of the execution (v1
+// acceptance test): it is only kept if the execution succeeds and its
+// source is among the addresses the script announces afterwards; coming
+// from another one, it is an intruder, and the execution fails.
 package fenetres
 
 import (
@@ -18,26 +18,26 @@ import (
 	"time"
 )
 
-// DureeSansAdresse borne la fenêtre d'une exécution dont l'adresse de
-// l'équipement est inconnue.
+// DureeSansAdresse bounds the window of an execution whose device
+// address is unknown.
 const DureeSansAdresse = 5 * time.Minute
 
-// sourcesMax borne les adresses gardées par exécution.
+// sourcesMax bounds the addresses kept per execution.
 const sourcesMax = 16
 
-// fermeesMax borne les fenêtres fermées en attente de Conclure ; au-delà,
-// la plus ancienne est conclue en échec (rien de retenu n'est gardé).
+// fermeesMax bounds the closed windows waiting for Conclure; beyond it,
+// the oldest is concluded as a failure (nothing held is kept).
 const fermeesMax = 64
 
-// Fenetres est le registre des fenêtres ouvertes, par exécution.
+// Fenetres is the registry of open windows, per execution.
 type Fenetres struct {
 	mu       sync.Mutex
 	ouvertes map[string]*fenetre
-	// fermees : fermées (Fermer), pas encore conclues (Conclure), dans
-	// l'ordre de fermeture.
+	// fermees: closed (Fermer), not yet concluded (Conclure), in order of
+	// closing.
 	fermees []fermee
-	// conclues : conclues (Conclure) pendant le transfert d'un dépôt
-	// admis sans adresse connue, jusqu'à la fin de ce transfert.
+	// conclues: concluded (Conclure) during the transfer of a drop admitted
+	// without a known address, until the end of that transfer.
 	conclues  map[string]*fenetre
 	surRetenu func(Retenu, bool)
 }
@@ -50,37 +50,37 @@ type fermee struct {
 type fenetre struct {
 	ouverte time.Time
 	sources map[netip.Addr]bool
-	depots  int        // admis sans adresse connue
-	anonyme netip.Addr // source du dépôt admis sans adresse connue
+	depots  int        // admitted without a known address
+	anonyme netip.Addr // source of the drop admitted without a known address
 	retenus []Retenu
-	// enCours : dépôts admis sans adresse connue dont le transfert n'est
-	// pas fini (ni Retenir, ni Abandonner, ni Rendre).
+	// enCours: drops admitted without a known address whose transfer is not
+	// finished (neither Retenir, nor Abandonner, nor Rendre).
 	enCours int
-	// garder : verdict de Conclure, pour un transfert qui finit après.
+	// garder: verdict of Conclure, for a transfer that ends afterwards.
 	garder bool
 }
 
-// Retenu est un dépôt admis sans adresse connue, gardé hors du dossier des
-// dépôts jusqu'à la fin de son exécution.
+// Retenu is a drop admitted without a known address, kept outside the
+// drops folder until the end of its execution.
 type Retenu struct {
 	Execution, Nom string
 	Source         netip.Addr
 }
 
-// Admission dit quelle exécution attend un dépôt, et s'il est admis sans
-// adresse connue (à retenir : Retenir).
+// Admission says which execution expects a drop, and whether it is
+// admitted without a known address (to hold: Retenir).
 type Admission struct {
 	ID          string
 	SansAdresse bool
 }
 
-// Nouvelles rend un registre vide.
+// Nouvelles returns an empty registry.
 func Nouvelles() *Fenetres {
 	return &Fenetres{ouvertes: map[string]*fenetre{}, conclues: map[string]*fenetre{}}
 }
 
-// SurRetenus pose ce qui reçoit chaque dépôt retenu à la conclusion de son
-// exécution : garder vrai, il est à remonter ; faux, à écarter.
+// SurRetenus sets what receives each held drop at the conclusion of its
+// execution: garder true, it is to be uploaded; false, to be discarded.
 func (f *Fenetres) SurRetenus(fn func(r Retenu, garder bool)) {
 	if f == nil {
 		return
@@ -90,8 +90,8 @@ func (f *Fenetres) SurRetenus(fn func(r Retenu, garder bool)) {
 	f.mu.Unlock()
 }
 
-// Ouvrir ouvre la fenêtre de l'exécution id, de connexion donnée
-// (« ssh:<adresse> », « telnet:<adresse> », « console:<port> » ou "").
+// Ouvrir opens the window of execution id, with the given connection
+// ("ssh:<adresse>", "telnet:<adresse>", "console:<port>" or "").
 func (f *Fenetres) Ouvrir(id, connexion string, maintenant time.Time) {
 	if f == nil {
 		return
@@ -105,8 +105,8 @@ func (f *Fenetres) Ouvrir(id, connexion string, maintenant time.Time) {
 	f.mu.Unlock()
 }
 
-// adresseDe rend l'adresse IP d'une connexion réseau ; un nom d'hôte
-// n'en donne pas (le script la donne par relais_ip_vers).
+// adresseDe returns the IP address of a network connection; a host name
+// gives none (the script gives it through relais_ip_vers).
 func adresseDe(connexion string) (netip.Addr, bool) {
 	genre, hote, ok := strings.Cut(connexion, ":")
 	if !ok || (genre != "ssh" && genre != "telnet") {
@@ -122,8 +122,8 @@ func adresseDe(connexion string) (netip.Addr, bool) {
 	return a.Unmap(), true
 }
 
-// Ajouter admet aussi l'adresse a dans la fenêtre de l'exécution id
-// (relais_ip_vers) ; rien pour une exécution inconnue.
+// Ajouter also admits address a into the window of execution id
+// (relais_ip_vers); nothing for an unknown execution.
 func (f *Fenetres) Ajouter(id string, a netip.Addr) {
 	if f == nil || !a.IsValid() {
 		return
@@ -135,8 +135,8 @@ func (f *Fenetres) Ajouter(id string, a netip.Addr) {
 	}
 }
 
-// Fermer ferme la fenêtre de l'exécution id : plus aucun dépôt admis ;
-// ses dépôts retenus attendent Conclure.
+// Fermer closes the window of execution id: no more drops admitted; its
+// held drops wait for Conclure.
 func (f *Fenetres) Fermer(id string) {
 	if f == nil {
 		return
@@ -159,8 +159,8 @@ func (f *Fenetres) Fermer(id string) {
 	}
 }
 
-// trouver rend la fenêtre de l'exécution id, ouverte, fermée ou conclue
-// pendant un transfert ; f.mu tenu.
+// trouver returns the window of execution id, open, closed or concluded
+// during a transfer; f.mu held.
 func (f *Fenetres) trouver(id string) *fenetre {
 	if w := f.ouvertes[id]; w != nil {
 		return w
@@ -173,9 +173,9 @@ func (f *Fenetres) trouver(id string) *fenetre {
 	return f.conclues[id]
 }
 
-// finTransfert note la fin d'un transfert admis sans adresse connue pour
-// id ; rend vrai si l'exécution était déjà conclue, et son verdict.
-// f.mu tenu.
+// finTransfert records the end of a transfer admitted without a known
+// address for id; returns true if the execution was already concluded,
+// and its verdict. f.mu held.
 func (f *Fenetres) finTransfert(id string, w *fenetre) (conclue, garder bool) {
 	if w.enCours > 0 {
 		w.enCours--
@@ -189,10 +189,10 @@ func (f *Fenetres) finTransfert(id string, w *fenetre) (conclue, garder bool) {
 	return true, w.garder
 }
 
-// Retenir note le dépôt nom, reçu de source sans adresse connue, pour
-// l'exécution id ; il attend Conclure. L'exécution déjà conclue (le
-// script a rendu la main avant la fin du transfert), il est gardé ou
-// écarté tout de suite selon son verdict.
+// Retenir records drop nom, received from source without a known
+// address, for execution id; it waits for Conclure. If the execution is
+// already concluded (the script returned before the end of the
+// transfer), it is kept or discarded right away according to its verdict.
 func (f *Fenetres) Retenir(id, nom string, source netip.Addr) {
 	if f == nil {
 		return
@@ -213,8 +213,8 @@ func (f *Fenetres) Retenir(id, nom string, source netip.Addr) {
 	}
 }
 
-// Abandonner note l'échec du transfert d'un dépôt admis sans adresse
-// connue pour l'exécution id : rien à retenir.
+// Abandonner records the failure of the transfer of a drop admitted
+// without a known address for execution id: nothing to hold.
 func (f *Fenetres) Abandonner(id string) {
 	if f == nil {
 		return
@@ -226,11 +226,11 @@ func (f *Fenetres) Abandonner(id string) {
 	}
 }
 
-// Conclure clôt la fenêtre de l'exécution id (fermée ou non) à sa fin,
-// reussie si son code est 0. Rend l'adresse d'un intrus : celle du dépôt
-// admis sans adresse connue quand le script a ensuite annoncé d'autres
-// adresses ; invalide sinon. Les dépôts retenus sont gardés si
-// l'exécution a réussi sans intrus, écartés sinon.
+// Conclure closes the window of execution id (closed or not) at its end,
+// reussie if its code is 0. Returns the address of an intruder: that of
+// the drop admitted without a known address when the script then
+// announced other addresses; invalid otherwise. The held drops are kept
+// if the execution succeeded without an intruder, discarded otherwise.
 func (f *Fenetres) Conclure(id string, reussie bool) netip.Addr {
 	if f == nil {
 		return netip.Addr{}
@@ -252,8 +252,8 @@ func (f *Fenetres) Conclure(id string, reussie bool) netip.Addr {
 	intrus, garder := verdict(w, reussie)
 	retenus := w.retenus
 	w.retenus = nil
-	// Un transfert pas encore fini (le script a rendu la main dès la
-	// copie annoncée) suivra ce verdict à sa fin (Retenir).
+	// A transfer not yet finished (the script returned as soon as the copy
+	// was announced) will follow this verdict at its end (Retenir).
 	if w.enCours > 0 {
 		w.garder = garder
 		f.conclues[id] = w
@@ -268,7 +268,7 @@ func (f *Fenetres) Conclure(id string, reussie bool) netip.Addr {
 	return intrus
 }
 
-// verdict rend l'intrus de w et s'il faut garder ses dépôts retenus.
+// verdict returns w's intruder and whether to keep its held drops.
 func verdict(w *fenetre, reussie bool) (netip.Addr, bool) {
 	var intrus netip.Addr
 	if w.anonyme.IsValid() && len(w.sources) > 0 && !w.sources[w.anonyme] {
@@ -286,17 +286,18 @@ func conclure(w *fenetre, reussie bool, fn func(Retenu, bool)) {
 	}
 }
 
-// Admettre dit si un dépôt de source est attendu, et par quelle
-// exécution : une fenêtre qui connaît source, sinon une fenêtre sans
-// adresse connue, ouverte depuis moins de DureeSansAdresse et sans dépôt
-// encore (ce dépôt est alors son seul).
+// Admettre says whether a drop from source is expected, and by which
+// execution: a window that knows source, otherwise a window without a
+// known address, open for less than DureeSansAdresse and without a drop
+// yet (this drop is then its only one).
 func (f *Fenetres) Admettre(source netip.Addr, maintenant time.Time) (string, bool) {
 	a, ok := f.AdmettreDepot(source, maintenant)
 	return a.ID, ok
 }
 
-// AdmettreDepot est Admettre, qui dit aussi si le dépôt est admis sans
-// adresse connue : il est alors à retenir (Retenir) jusqu'à Conclure.
+// AdmettreDepot is Admettre, which also says whether the drop is
+// admitted without a known address: it is then to be held (Retenir)
+// until Conclure.
 func (f *Fenetres) AdmettreDepot(source netip.Addr, maintenant time.Time) (Admission, bool) {
 	if f == nil {
 		return Admission{}, false
@@ -320,9 +321,9 @@ func (f *Fenetres) AdmettreDepot(source netip.Addr, maintenant time.Time) (Admis
 	return Admission{}, false
 }
 
-// Rendre rend à la fenêtre de l'exécution id le dépôt sans adresse connue
-// qu'Admettre lui a compté, quand l'écriture est ensuite refusée (quota) :
-// la fenêtre garde son unique dépôt.
+// Rendre gives back to the window of execution id the drop without a
+// known address that Admettre counted for it, when the write is then
+// refused (quota): the window keeps its single drop.
 func (f *Fenetres) Rendre(id string) {
 	if f == nil {
 		return

@@ -49,10 +49,10 @@ func TestLLDPAutreMarque(t *testing.T) {
 }
 
 func TestLLDPPortMAC(t *testing.T) {
-	// Identifiant de port en adresse MAC : la description est plus parlante.
+	// Port identifier as a MAC address: the description is more telling.
 	b := []byte{0x01, 0x80, 0xc2, 0, 0, 0x0e, 2, 0, 0, 0, 0, 1, 0x88, 0xcc}
-	b = append(b, 0x02, 0x07, 4, 2, 0, 0, 0, 0, 9) // châssis MAC
-	b = append(b, 0x04, 0x07, 3, 2, 0, 0, 0, 0, 1) // port MAC
+	b = append(b, 0x02, 0x07, 4, 2, 0, 0, 0, 0, 9) // MAC chassis
+	b = append(b, 0x04, 0x07, 3, 2, 0, 0, 0, 0, 1) // MAC port
 	b = append(b, 0x06, 0x02, 0, 30)               // TTL
 	b = append(b, 0x08, 0x07)
 	b = append(b, "Port 12"...)
@@ -70,9 +70,9 @@ func TestTrameTronquee(t *testing.T) {
 	for _, nom := range []string{"lldp-cisco.bin", "lldp-aruba.bin", "cdp-v2.bin"} {
 		b := trame(t, nom)
 		for i := range b {
-			Lire(b[:i]) // ni panique ni lecture hors limites
+			Lire(b[:i]) // neither panic nor out-of-bounds read
 		}
-		// Longueurs de TLV gonflées.
+		// Inflated TLV lengths.
 		for i := 14; i < len(b); i++ {
 			c := append([]byte(nil), b...)
 			c[i] = 0xff
@@ -114,7 +114,7 @@ func TestExpiration(t *testing.T) {
 	if v := e.Voisins(); len(v) != 1 || v[0].Protocole != "cdp" {
 		t.Fatalf("LLDP non expiré : %+v", v)
 	}
-	// Une nouvelle annonce prolonge.
+	// A new announcement extends.
 	e.Recevoir(trame(t, "cdp-v2.bin"))
 	maintenant = t0.Add(300 * time.Second)
 	if v := e.Voisins(); len(v) != 1 || v[0].Vu != t0.Add(121*time.Second).Unix() {
@@ -124,10 +124,10 @@ func TestExpiration(t *testing.T) {
 	if v := e.Voisins(); len(v) != 0 {
 		t.Fatalf("CDP non expiré : %+v", v)
 	}
-	// TTL 0 : le voisin s'en va tout de suite.
+	// TTL 0: the neighbour leaves right away.
 	e.Recevoir(trame(t, "lldp-cisco.bin"))
 	b := trame(t, "lldp-cisco.bin")
-	ttl := 14 + 2 + 7 + 2 + 9 + 2 // en-tête, châssis, port, puis valeur du TTL
+	ttl := 14 + 2 + 7 + 2 + 9 + 2 // header, chassis, port, then TTL value
 	b[ttl], b[ttl+1] = 0, 0
 	e.Recevoir(b)
 	if v := e.Voisins(); len(v) != 0 {
@@ -136,7 +136,7 @@ func TestExpiration(t *testing.T) {
 }
 
 func TestFiltreBPF(t *testing.T) {
-	// Le filtre noyau ne laisse passer que LLDP et CDP.
+	// The kernel filter only lets LLDP and CDP through.
 	for nom, attendu := range map[string]bool{"lldp-cisco.bin": true, "cdp-v2.bin": true} {
 		if executerFiltre(trame(t, nom)) != attendu {
 			t.Fatalf("%s", nom)
@@ -152,8 +152,8 @@ func TestFiltreBPF(t *testing.T) {
 	}
 }
 
-// executerFiltre joue le filtre BPF de l'écoute sur une trame : seules
-// les instructions qu'il emploie sont connues.
+// executerFiltre runs the listener's BPF filter on a frame: only the
+// instructions it uses are known.
 func executerFiltre(b []byte) bool {
 	var a uint32
 	for pc := 0; pc < len(filtre); pc++ {

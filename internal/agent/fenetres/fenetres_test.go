@@ -13,7 +13,7 @@ var (
 	autre   = netip.MustParseAddr("192.168.1.66")
 )
 
-// TestHorsFenetre : sans action en cours, aucun dépôt.
+// TestHorsFenetre: without an action in progress, no drop.
 func TestHorsFenetre(t *testing.T) {
 	f := Nouvelles()
 	if _, ok := f.Admettre(switch1, t0); ok {
@@ -25,8 +25,8 @@ func TestHorsFenetre(t *testing.T) {
 	}
 }
 
-// TestAdresseConnue : une exécution SSH admet sa cible seulement, autant
-// de dépôts qu'il faut, jusqu'à sa fin.
+// TestAdresseConnue: an SSH execution admits its target only, as many
+// drops as needed, until its end.
 func TestAdresseConnue(t *testing.T) {
 	f := Nouvelles()
 	f.Ouvrir("h-1", "ssh:192.168.1.10", t0)
@@ -44,8 +44,8 @@ func TestAdresseConnue(t *testing.T) {
 	}
 }
 
-// TestAdresseDonneeParLeScript : sur une console, l'adresse lue sur
-// l'équipement et passée à relais_ip_vers ouvre la fenêtre pour elle.
+// TestAdresseDonneeParLeScript: on a console, the address read from the
+// device and passed to relais_ip_vers opens the window for it.
 func TestAdresseDonneeParLeScript(t *testing.T) {
 	f := Nouvelles()
 	f.Ouvrir("h-2", "console:console1", t0)
@@ -64,8 +64,7 @@ func TestAdresseDonneeParLeScript(t *testing.T) {
 	}
 }
 
-// TestConsoleSansAdresse : adresse inconnue, fenêtre courte, un seul
-// dépôt.
+// TestConsoleSansAdresse: unknown address, short window, a single drop.
 func TestConsoleSansAdresse(t *testing.T) {
 	f := Nouvelles()
 	f.Ouvrir("l-3", "console:console1", t0)
@@ -85,8 +84,8 @@ func TestConsoleSansAdresse(t *testing.T) {
 	}
 }
 
-// TestRendre : un dépôt sans adresse connue refusé ensuite (quota) est
-// rendu à sa fenêtre, qui en admet un autre, un seul.
+// TestRendre: a drop without a known address refused afterwards (quota)
+// is given back to its window, which admits another one, only one.
 func TestRendre(t *testing.T) {
 	f := Nouvelles()
 	f.Ouvrir("l-6", "console:console1", t0)
@@ -107,7 +106,7 @@ func TestRendre(t *testing.T) {
 	nul.Rendre("l-6")
 }
 
-// TestBorne : les adresses ajoutées par une exécution sont bornées.
+// TestBorne: the addresses added by an execution are bounded.
 func TestBorne(t *testing.T) {
 	f := Nouvelles()
 	f.Ouvrir("h-5", "", t0)
@@ -119,12 +118,12 @@ func TestBorne(t *testing.T) {
 	}
 }
 
-// TestDepotSansAdresseRetenu (recette v1) : sur une console, un dépôt
-// admis avant que le script n'annonce l'adresse de l'équipement est
-// retenu jusqu'à la fin de l'exécution. Venu d'une autre adresse que
-// celles annoncées ensuite, c'est un intrus : rien n'est gardé, la fin
-// le dit. Venu de l'équipement, ou sans annonce, il part si l'exécution
-// réussit, jamais si elle échoue.
+// TestDepotSansAdresseRetenu (v1 acceptance test): on a console, a drop
+// admitted before the script announces the device's address is held
+// until the end of the execution. Coming from an address other than
+// those announced afterwards, it is an intruder: nothing is kept, the
+// end says so. Coming from the device, or without an announcement, it
+// goes out if the execution succeeds, never if it fails.
 func TestDepotSansAdresseRetenu(t *testing.T) {
 	type verdict struct {
 		r      Retenu
@@ -170,13 +169,13 @@ func TestDepotSansAdresseRetenu(t *testing.T) {
 			t.Errorf("%s : conclue deux fois", c.nom)
 		}
 	}
-	// Sans dépôt ni fenêtre : rien.
+	// Without a drop or a window: nothing.
 	var nul *Fenetres
 	nul.Retenir("x", "y", autre)
 	if nul.Conclure("x", true).IsValid() {
 		t.Fatal("registre nul")
 	}
-	// Adresse connue dès l'ouverture (SSH) : jamais sans adresse.
+	// Address known from the opening (SSH): never without an address.
 	f := Nouvelles()
 	f.Ouvrir("h-8", "ssh:192.168.1.10", t0)
 	if a, ok := f.AdmettreDepot(switch1, t0); !ok || a.SansAdresse {
@@ -184,8 +183,8 @@ func TestDepotSansAdresseRetenu(t *testing.T) {
 	}
 }
 
-// TestConclureBorne : des fenêtres fermées jamais conclues ne
-// s'accumulent pas ; leurs dépôts retenus ne sont jamais gardés.
+// TestConclureBorne: closed windows never concluded do not pile up;
+// their held drops are never kept.
 func TestConclureBorne(t *testing.T) {
 	f := Nouvelles()
 	var gardes, ecartes int
@@ -208,17 +207,17 @@ func TestConclureBorne(t *testing.T) {
 	}
 }
 
-// TestTransfertFiniApresConclure : le script rend la main dès que
-// l'équipement affiche la fin de la copie, parfois avant que le serveur
-// TFTP ait noté le dépôt (Retenir) ; le dépôt suit alors l'issue de
-// l'exécution, jamais écarté d'office, et rien ne reste en attente.
+// TestTransfertFiniApresConclure: the script returns as soon as the
+// device displays the end of the copy, sometimes before the TFTP server
+// has recorded the drop (Retenir); the drop then follows the outcome of
+// the execution, never discarded by default, and nothing stays pending.
 func TestTransfertFiniApresConclure(t *testing.T) {
 	cas := []struct {
 		nom      string
 		annonce  []netip.Addr
 		reussie  bool
 		garder   bool
-		finAvant bool // Fermer avant Conclure (le lanceur oublie l'exécution)
+		finAvant bool // Fermer before Conclure (the launcher forgets the execution)
 	}{
 		{"réussie", nil, true, true, false},
 		{"réussie, fenêtre fermée", nil, true, true, true},
@@ -257,8 +256,8 @@ func TestTransfertFiniApresConclure(t *testing.T) {
 			t.Errorf("%s : exécution gardée après le transfert", c.nom)
 		}
 	}
-	// Transfert interrompu, ou refusé par un quota, après la conclusion :
-	// rien à remonter, rien qui reste.
+	// Transfer interrupted, or refused by a quota, after the conclusion:
+	// nothing to upload, nothing left behind.
 	for _, fin := range []func(*Fenetres){
 		func(f *Fenetres) { f.Abandonner("l-13") },
 		func(f *Fenetres) { f.Rendre("l-13") },
@@ -274,7 +273,7 @@ func TestTransfertFiniApresConclure(t *testing.T) {
 			t.Errorf("%d verdicts, %d exécutions gardées", appels, len(f.conclues))
 		}
 	}
-	// Transfert fini avant la conclusion : plus rien d'attendu ensuite.
+	// Transfer finished before the conclusion: nothing expected afterwards.
 	f := Nouvelles()
 	f.Ouvrir("l-14", "", t0)
 	f.AdmettreDepot(autre, t0)

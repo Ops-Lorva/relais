@@ -14,7 +14,8 @@ import (
 	"github.com/Ops-Lorva/relais/internal/agentproto"
 )
 
-// Ecoute garde les voisins annoncés, chacun le temps de son annonce.
+// Ecoute keeps the announced neighbours, each for the duration of its
+// announcement.
 type Ecoute struct {
 	mu         sync.Mutex
 	voisins    map[string]vu
@@ -26,12 +27,12 @@ type vu struct {
 	expire time.Time
 }
 
-// NouvelleEcoute rend une écoute sans voisin.
+// NouvelleEcoute returns a listener without neighbours.
 func NouvelleEcoute() *Ecoute {
 	return &Ecoute{voisins: map[string]vu{}, maintenant: time.Now}
 }
 
-// Recevoir tient compte d'une trame ; une trame illisible est ignorée.
+// Recevoir takes a frame into account; an unreadable frame is ignored.
 func (e *Ecoute) Recevoir(trame []byte) {
 	a, err := Lire(trame)
 	if err != nil {
@@ -40,7 +41,7 @@ func (e *Ecoute) Recevoir(trame []byte) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	if a.Duree <= 0 {
-		delete(e.voisins, a.Cle) // le voisin annonce son départ
+		delete(e.voisins, a.Cle) // the neighbour announces its departure
 		return
 	}
 	n := e.maintenant()
@@ -48,8 +49,8 @@ func (e *Ecoute) Recevoir(trame []byte) {
 	e.voisins[a.Cle] = vu{v: a.Voisin, expire: n.Add(a.Duree)}
 }
 
-// Voisins rend les voisins dont l'annonce court encore, CDP d'abord puis
-// par nom et port.
+// Voisins returns the neighbours whose announcement is still running,
+// CDP first then by name and port.
 func (e *Ecoute) Voisins() []agentproto.Voisin {
 	e.mu.Lock()
 	defer e.mu.Unlock()
@@ -75,24 +76,24 @@ func (e *Ecoute) Voisins() []agentproto.Voisin {
 	return l
 }
 
-// filtre est le filtre BPF posé sur la socket : ethertype LLDP, ou
+// filtre is the BPF filter set on the socket: LLDP ethertype, or
 // destination 01:00:0c:cc:cc:cc (CDP).
 var filtre = []unix.SockFilter{
 	{Code: 0x28, K: 12},                       // ldh [12]
-	{Code: 0x15, Jt: 4, Jf: 0, K: typeLLDP},   // jeq #0x88cc → accepter
+	{Code: 0x15, Jt: 4, Jf: 0, K: typeLLDP},   // jeq #0x88cc → accept
 	{Code: 0x20, K: 0},                        // ld [0]
-	{Code: 0x15, Jt: 0, Jf: 3, K: 0x01000ccc}, // jeq #0x01000ccc, sinon refuser
+	{Code: 0x15, Jt: 0, Jf: 3, K: 0x01000ccc}, // jeq #0x01000ccc, otherwise reject
 	{Code: 0x28, K: 4},                        // ldh [4]
-	{Code: 0x15, Jt: 0, Jf: 1, K: 0xcccc},     // jeq #0xcccc, sinon refuser
-	{Code: 0x06, K: 0x40000},                  // accepter
-	{Code: 0x06, K: 0},                        // refuser
+	{Code: 0x15, Jt: 0, Jf: 1, K: 0xcccc},     // jeq #0xcccc, otherwise reject
+	{Code: 0x06, K: 0x40000},                  // accept
+	{Code: 0x06, K: 0},                        // reject
 }
 
-// Adresses multicast à recevoir : LLDP (pont le plus proche) et CDP.
+// Multicast addresses to receive: LLDP (nearest bridge) and CDP.
 var multicasts = [][6]byte{{0x01, 0x80, 0xc2, 0x00, 0x00, 0x0e}, macCDP}
 
-// Ecouter lit les annonces reçues sur l'interface jusqu'à la fin de ctx.
-// Socket AF_PACKET en lecture seule (CAP_NET_RAW) : rien n'est émis.
+// Ecouter reads the announcements received on the interface until the
+// end of ctx. Read-only AF_PACKET socket (CAP_NET_RAW): nothing is sent.
 func (e *Ecoute) Ecouter(ctx context.Context, nom string) error {
 	iface, err := net.InterfaceByName(nom)
 	if err != nil {
@@ -117,7 +118,7 @@ func (e *Ecoute) Ecouter(ctx context.Context, nom string) error {
 	if err := unix.Bind(fd, &unix.SockaddrLinklayer{Protocol: htons(unix.ETH_P_ALL), Ifindex: iface.Index}); err != nil {
 		return fmt.Errorf("lldp : bind : %w", err)
 	}
-	// Réveil régulier pour voir la fin de ctx.
+	// Regular wake-up to notice the end of ctx.
 	tv := unix.Timeval{Sec: 1}
 	if err := unix.SetsockoptTimeval(fd, unix.SOL_SOCKET, unix.SO_RCVTIMEO, &tv); err != nil {
 		return err

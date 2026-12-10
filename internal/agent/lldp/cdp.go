@@ -8,13 +8,13 @@ import (
 	"github.com/Ops-Lorva/relais/internal/agentproto"
 )
 
-// macCDP est l'adresse multicast des annonces CDP.
+// macCDP is the multicast address of CDP announcements.
 var macCDP = [6]byte{0x01, 0x00, 0x0c, 0xcc, 0xcc, 0xcc}
 
-// En-tête LLC/SNAP d'une trame CDP : OUI Cisco, type 0x2000.
+// LLC/SNAP header of a CDP frame: Cisco OUI, type 0x2000.
 var snapCDP = []byte{0xaa, 0xaa, 0x03, 0x00, 0x00, 0x0c, 0x20, 0x00}
 
-// TLV CDP utiles.
+// Useful CDP TLVs.
 const (
 	cdpNom         = 0x0001
 	cdpAdresses    = 0x0002
@@ -24,20 +24,20 @@ const (
 	cdpAdresseGest = 0x0016
 )
 
-// Capacités CDP, dans l'ordre des bits.
+// CDP capabilities, in bit order.
 var capacitesCDP = []string{"router", "bridge", "bridge", "switch", "host", "igmp", "repeater", "telephone"}
 
-// lireCDP lit une trame 802.3 dont longueur octets suivent l'en-tête.
+// lireCDP reads an 802.3 frame of which longueur bytes follow the header.
 func lireCDP(b []byte, longueur int) (Annonce, error) {
 	if longueur < len(b) {
-		b = b[:longueur] // bourrage Ethernet
+		b = b[:longueur] // Ethernet padding
 	}
 	if !bytes.HasPrefix(b, snapCDP) {
 		return Annonce{}, ErrTrame
 	}
 	b = b[len(snapCDP):]
-	// Version, holdtime, somme de contrôle (non vérifiée : rien n'est
-	// décidé sur la foi d'une annonce).
+	// Version, holdtime, checksum (not verified: nothing is decided on the
+	// strength of an announcement).
 	if len(b) < 4 || (b[0] != 1 && b[0] != 2) {
 		return Annonce{}, ErrTrame
 	}
@@ -46,7 +46,7 @@ func lireCDP(b []byte, longueur int) (Annonce, error) {
 	for b = b[4:]; len(b) >= 4; {
 		t, n := binary.BigEndian.Uint16(b), int(binary.BigEndian.Uint16(b[2:]))
 		if n < 4 || n > len(b) {
-			break // tronquée : ce qui précède reste lu
+			break // truncated: what precedes is still read
 		}
 		v := b[4:n]
 		b = b[n:]
@@ -79,7 +79,7 @@ func lireCDP(b []byte, longueur int) (Annonce, error) {
 	return a, nil
 }
 
-// adresseCDP rend la première adresse IPv4 d'une liste d'adresses CDP.
+// adresseCDP returns the first IPv4 address of a list of CDP addresses.
 func adresseCDP(v []byte) string {
 	if len(v) < 4 {
 		return ""

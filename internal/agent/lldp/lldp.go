@@ -1,7 +1,7 @@
-// Package lldp écoute passivement les annonces LLDP et CDP reçues sur le
-// port réseau du boîtier, pour montrer le switch et le port voisins.
-// Aucune trame n'est jamais émise. Chaque annonce vit le temps qu'elle
-// annonce (TTL LLDP, holdtime CDP).
+// Package lldp passively listens to the LLDP and CDP announcements
+// received on the box's network port, to show the neighbouring switch
+// and port. No frame is ever sent. Each announcement lives for the time
+// it announces (LLDP TTL, CDP holdtime).
 package lldp
 
 import (
@@ -16,24 +16,24 @@ import (
 	"github.com/Ops-Lorva/relais/internal/agentproto"
 )
 
-// Annonce est un voisin lu dans une trame.
+// Annonce is a neighbour read from a frame.
 type Annonce struct {
 	Voisin agentproto.Voisin
-	Duree  time.Duration // 0 : le voisin s'en va (LLDP)
-	Cle    string        // identifie le voisin et son port entre deux annonces
+	Duree  time.Duration // 0: the neighbour is leaving (LLDP)
+	Cle    string        // identifies the neighbour and its port between two announcements
 }
 
-// ErrTrame : trame ni LLDP ni CDP, ou incomplète.
+// ErrTrame: frame neither LLDP nor CDP, or incomplete.
 var ErrTrame = errors.New("lldp : trame illisible")
 
 const (
 	enTeteEthernet = 14
 	typeLLDP       = 0x88cc
 	typeVLAN       = 0x8100
-	longueurTexte  = 200 // au-delà, les textes annoncés sont coupés
+	longueurTexte  = 200 // beyond this, the announced texts are cut
 )
 
-// Lire décode une trame Ethernet LLDP ou CDP.
+// Lire decodes an LLDP or CDP Ethernet frame.
 func Lire(b []byte) (Annonce, error) {
 	if len(b) < enTeteEthernet {
 		return Annonce{}, ErrTrame
@@ -53,7 +53,7 @@ func Lire(b []byte) (Annonce, error) {
 	return Annonce{}, ErrTrame
 }
 
-// TLV LLDP utiles (IEEE 802.1AB).
+// Useful LLDP TLVs (IEEE 802.1AB).
 const (
 	tlvFin          = 0
 	tlvChassis      = 1
@@ -64,12 +64,12 @@ const (
 	tlvDescSysteme  = 6
 	tlvCapacites    = 7
 	tlvAdresseGest  = 8
-	sousTypeMAC     = 4 // châssis
-	sousTypeAdresse = 5 // châssis
+	sousTypeMAC     = 4 // chassis
+	sousTypeAdresse = 5 // chassis
 	sousTypePortMAC = 3
 )
 
-// Capacités LLDP, dans l'ordre des bits.
+// LLDP capabilities, in bit order.
 var capacitesLLDP = []string{"other", "repeater", "bridge", "wlan-ap", "router", "telephone", "docsis", "station"}
 
 func lireLLDP(b []byte) (Annonce, error) {
@@ -122,7 +122,7 @@ func lireLLDP(b []byte) (Annonce, error) {
 			}
 		}
 	}
-	// Châssis, port et TTL sont obligatoires.
+	// Chassis, port and TTL are mandatory.
 	if chassis == "" || port == "" || !ttlVu {
 		return Annonce{}, ErrTrame
 	}
@@ -137,7 +137,7 @@ func lireLLDP(b []byte) (Annonce, error) {
 	return a, nil
 }
 
-// identifiant rend un identifiant de châssis ou de port lisible.
+// identifiant returns a readable chassis or port identifier.
 func identifiant(mac, adresse bool, v []byte) string {
 	switch {
 	case mac && len(v) == 6:
@@ -148,7 +148,7 @@ func identifiant(mac, adresse bool, v []byte) string {
 	return texte(v)
 }
 
-// adresseIANA rend une adresse IPv4 (1) ou IPv6 (2), "" sinon.
+// adresseIANA returns an IPv4 (1) or IPv6 (2) address, "" otherwise.
 func adresseIANA(famille byte, v []byte) string {
 	if (famille == 1 && len(v) == 4) || (famille == 2 && len(v) == 16) {
 		if a, ok := netip.AddrFromSlice(v); ok {
@@ -158,8 +158,8 @@ func adresseIANA(famille byte, v []byte) string {
 	return ""
 }
 
-// texte rend la première ligne d'un texte annoncé, sans caractère de
-// contrôle, coupée à longueurTexte.
+// texte returns the first line of an announced text, without control
+// characters, cut at longueurTexte.
 func texte(v []byte) string {
 	s := strings.ToValidUTF8(string(v), "?")
 	s, _, _ = strings.Cut(s, "\n")
@@ -176,7 +176,7 @@ func texte(v []byte) string {
 	return s
 }
 
-// capacites rend les noms des bits levés, séparés par des virgules.
+// capacites returns the names of the bits set, separated by commas.
 func capacites(bits uint32, noms []string) string {
 	var l []string
 	for i, n := range noms {

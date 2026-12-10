@@ -11,10 +11,10 @@ import (
 	"github.com/fxamacker/cbor/v2"
 )
 
-// Fausse est une clé de sécurité logicielle, pour les tests : elle parle
-// CTAPHID et signe pour les clés d'accès qu'elle porte. Touchee : elle
-// répond tout de suite à une demande au toucher ; sinon elle fait
-// patienter. RP : le nom de hub pour lequel elle répond.
+// Fausse is a software security key, for tests: it speaks CTAPHID and
+// signs for the credentials it carries. Touchee: it answers a
+// touch request right away; otherwise it keeps the caller waiting. RP:
+// the hub name for which it answers.
 type Fausse struct {
 	RP      string
 	Touchee bool
@@ -31,8 +31,8 @@ type tuyau struct {
 	io.Closer
 }
 
-// NouvelleFausse rend une fausse clé pour le hub rp et l'appareil par
-// lequel lui parler ; fermer l'appareil l'arrête.
+// NouvelleFausse returns a fake key for hub rp and the device through
+// which to talk to it; closing the device stops it.
 func NouvelleFausse(rp string, touchee bool) (*Fausse, Appareil) {
 	versCle, deHote := io.Pipe()
 	versHote, deCle := io.Pipe()
@@ -41,8 +41,8 @@ func NouvelleFausse(rp string, touchee bool) (*Fausse, Appareil) {
 	return f, tuyau{versHote, deHote, fermeture(func() error { deHote.Close(); return versHote.Close() })}
 }
 
-// Ajouter crée une clé d'accès sur la fausse clé ; rend ce que le hub en
-// garde.
+// Ajouter creates a credential on the fake key; returns what the hub
+// keeps of it.
 func (f *Fausse) Ajouter(id string) Cle {
 	k, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	if err != nil {
@@ -77,7 +77,7 @@ func (f *Fausse) servir(r io.Reader, w io.Writer) {
 		case cmdInit:
 			c.envoyer(cmdInit, append(append([]byte(nil), donnees...), 0, 0, 0, 7, 2, 5, 4, 3, 0))
 		case cmdAnnuler:
-			// Une vraie clé abandonne la demande en cours.
+			// A real key abandons the request in progress.
 			c.envoyer(cmdCBOR, []byte{0x2D})
 		case cmdCBOR:
 			var q struct {
@@ -103,7 +103,7 @@ func (f *Fausse) servir(r io.Reader, w io.Writer) {
 				toucher = v
 			}
 			if toucher && !f.Touchee {
-				// Fait patienter, comme une clé qui clignote.
+				// Keeps waiting, like a blinking key.
 				c.envoyer(cmdPatienter, []byte{2})
 				continue
 			}
