@@ -60,6 +60,7 @@
   "profiles.audit.local_refused": "Perfil modificado en el equipo rechazado",
   "profiles.audit.conflict": "Perfil modificado en ambos lados: gana la versión del equipo",
   "profiles.error.not_found": "No encontrado",
+  "profiles.error.lite": "Equipo lite: sin perfil de red",
   "profiles.error.offline": "Equipo desconectado",
   "profiles.error.name_taken": "Ya hay un perfil con ese nombre",
   "profiles.error.name": "Nombre no válido (48 caracteres como máximo)",

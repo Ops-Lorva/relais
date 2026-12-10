@@ -24,6 +24,9 @@ import (
 // intervalle separates two recomputations of all the lists.
 const intervalle = 60 * time.Second
 
+// ErrLite: a lite box (agentproto.ModeLite) takes no network profile.
+var ErrLite = errors.New("profils: lite box, no network profile")
+
 // service holds the boxes' acknowledgements and pushes their lists.
 type service struct {
 	d *app.Deps
@@ -134,6 +137,10 @@ func (s *service) tour(ctx context.Context) {
 // fingerprint has changed, and sends it unless this version is
 // acknowledged.
 func (s *service) envoyer(ctx context.Context, boitierID int64) error {
+	// A lite box takes no profile: skipped, without an error.
+	if s.d.Agents.Lite(boitierID) {
+		return nil
+	}
 	ls, prevu, err := Liste(ctx, s.d, boitierID)
 	if errors.Is(err, ErrIntrouvable) {
 		return nil
@@ -283,6 +290,9 @@ func profilLocal(ctx context.Context, d *app.Deps, boitierID int64, p agentproto
 // Activer asks the online box to try profile nom, confirmed by the link
 // to the hub coming back.
 func Activer(ctx context.Context, d *app.Deps, a Acteur, boitierID int64, nom string) error {
+	if d.Agents.Lite(boitierID) {
+		return ErrLite
+	}
 	ls, _, err := Liste(ctx, d, boitierID)
 	if err != nil {
 		return err
@@ -302,6 +312,9 @@ func Activer(ctx context.Context, d *app.Deps, a Acteur, boitierID int64, nom st
 
 // ChoisirPrevu sets the profile planned for the first boot ("": none).
 func ChoisirPrevu(ctx context.Context, d *app.Deps, a Acteur, boitierID int64, nom string) error {
+	if d.Agents.Lite(boitierID) {
+		return ErrLite
+	}
 	if nom != "" {
 		ls, _, err := Liste(ctx, d, boitierID)
 		if err != nil {

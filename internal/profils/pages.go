@@ -46,17 +46,21 @@ func Register(mux *http.ServeMux, d *app.Deps) {
 	avec := func(h func(http.ResponseWriter, *http.Request, *app.Deps)) http.HandlerFunc {
 		return func(w http.ResponseWriter, r *http.Request) { h(w, r, d) }
 	}
-	mux.HandleFunc("GET /devices/{id}/network", avec(pageListe))
-	mux.HandleFunc("GET /devices/{id}/network/profiles/new", avec(pageEditeurBoitier))
-	mux.HandleFunc("GET /devices/{id}/network/profiles/{pid}", avec(pageEditeurBoitier))
+	// A lite box has no Network tab: its routes answer 409 (notLite).
+	boitier := func(h func(http.ResponseWriter, *http.Request, *app.Deps)) http.HandlerFunc {
+		return avec(notLite(h))
+	}
+	mux.HandleFunc("GET /devices/{id}/network", boitier(pageListe))
+	mux.HandleFunc("GET /devices/{id}/network/profiles/new", boitier(pageEditeurBoitier))
+	mux.HandleFunc("GET /devices/{id}/network/profiles/{pid}", boitier(pageEditeurBoitier))
 	// Old pages (before the Network tab, 0.7 redesign).
 	mux.HandleFunc("GET /devices/{id}/profiles", avec(rediriger("")))
 	mux.HandleFunc("GET /devices/{id}/profiles/new", avec(rediriger("/profiles/new")))
 	mux.HandleFunc("GET /devices/{id}/profiles/{pid}/edit", avec(rediriger("/profiles/{pid}")))
-	mux.HandleFunc("POST /devices/{id}/profiles", auth.Droit(avec(enregistrerBoitier), droits.ReseauProfil))
-	mux.HandleFunc("POST /devices/{id}/profiles/{pid}/retire", auth.Droit(avec(retirerBoitier), droits.ReseauProfil))
-	mux.HandleFunc("POST /devices/{id}/profiles/activate", auth.Droit(avec(activer), droits.ReseauProfil))
-	mux.HandleFunc("POST /devices/{id}/profiles/planned", auth.Droit(avec(choisirPrevu), droits.ReseauProfil))
+	mux.HandleFunc("POST /devices/{id}/profiles", auth.Droit(boitier(enregistrerBoitier), droits.ReseauProfil))
+	mux.HandleFunc("POST /devices/{id}/profiles/{pid}/retire", auth.Droit(boitier(retirerBoitier), droits.ReseauProfil))
+	mux.HandleFunc("POST /devices/{id}/profiles/activate", auth.Droit(boitier(activer), droits.ReseauProfil))
+	mux.HandleFunc("POST /devices/{id}/profiles/planned", auth.Droit(boitier(choisirPrevu), droits.ReseauProfil))
 	mux.HandleFunc("GET /sites/{id}/profiles", avec(pageModelesSite))
 	mux.HandleFunc("GET /sites/{id}/profiles/new", gerer(avec(pageEditeurSite)))
 	mux.HandleFunc("GET /sites/{id}/profiles/{pid}/edit", gerer(avec(pageEditeurSite)))
@@ -84,6 +88,18 @@ func rediriger(suite string) func(http.ResponseWriter, *http.Request, *app.Deps)
 			suite = strings.Replace(suite, "{pid}", strconv.FormatInt(pid, 10), 1)
 		}
 		http.Redirect(w, r, reseauDe(b.ID)+suite, http.StatusMovedPermanently)
+	}
+}
+
+// notLite answers 409 for a visible lite box instead of calling h; an
+// invisible box goes on to h, which answers 404.
+func notLite(h func(http.ResponseWriter, *http.Request, *app.Deps)) func(http.ResponseWriter, *http.Request, *app.Deps) {
+	return func(w http.ResponseWriter, r *http.Request, d *app.Deps) {
+		if b, ok, err := boitierVisible(r, d); err == nil && ok && d.Agents.Lite(b.ID) {
+			ui.Erreur(w, r, http.StatusConflict, i18n.TC(r.Context(), "profiles.error.lite"))
+			return
+		}
+		h(w, r, d)
 	}
 }
 

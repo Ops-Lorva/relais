@@ -60,6 +60,7 @@
   "profiles.audit.local_refused": "Profil modifié sur le boîtier refusé",
   "profiles.audit.conflict": "Profil modifié des deux côtés : la version du boîtier l'emporte",
   "profiles.error.not_found": "Introuvable",
+  "profiles.error.lite": "Boîtier lite : pas de profil réseau",
   "profiles.error.offline": "Boîtier hors ligne",
   "profiles.error.name_taken": "Un profil porte déjà ce nom",
   "profiles.error.name": "Nom invalide (48 caractères au plus)",

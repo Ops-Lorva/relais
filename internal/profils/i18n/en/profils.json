@@ -60,6 +60,7 @@
   "profiles.audit.local_refused": "Profile changed on the device refused",
   "profiles.audit.conflict": "Profile changed on both sides: the device version wins",
   "profiles.error.not_found": "Not found",
+  "profiles.error.lite": "Lite device: no network profile",
   "profiles.error.offline": "Device offline",
   "profiles.error.name_taken": "A profile already has this name",
   "profiles.error.name": "Invalid name (48 characters at most)",
