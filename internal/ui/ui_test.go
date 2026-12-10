@@ -160,7 +160,7 @@ func TestNavAnciennesClesRangees(t *testing.T) {
 	admin := &app.Utilisateur{ID: 1, Nom: "Bruno", Role: "admin"}
 	for nav, url := range map[string]string{
 		"boitiers": "/devices", "sites": "/sites", "scripts": "/scripts", "operations": "/scripts", "executions": "/scripts",
-		"bibliotheque": "/library", "sessions": "/sessions", "journal": "/sessions",
+		"bibliotheque": "/library", "sessions": "/sessions", "journal": "/sessions", "requests": "/sessions",
 		"utilisateurs": "/settings/devices", "reglages": "/settings/devices", "profil": "/account/field",
 		"compte.securite": "/account/field", "compte.terrain": "/account/field", "compte.preferences": "/account/field",
 	} {
@@ -245,6 +245,23 @@ func TestOngletsCompteEtActivite(t *testing.T) {
 	tech := &app.Utilisateur{Nom: "Léa", Role: "technicien", Droits: droits.Technicien()}
 	if html = rendre(t, tech, "activite", Page{Nav: "sessions"}); strings.Contains(html, "/audit") {
 		t.Error("Journal pour un technicien")
+	}
+}
+
+// TestActivityRequestsTab: the command requests tab, between Sessions and
+// the journal, for whoever may approve them (ssh.declare).
+func TestActivityRequestsTab(t *testing.T) {
+	avecCompteur(t, nil)
+	admin := &app.Utilisateur{Nom: "Bruno", Role: "admin"}
+	html := rendreEn(t, "en", admin, "activite", Page{Nav: "requests"})
+	dansLOrdre(t, html, `href="/sessions">Sessions`, `class="on" href="/activity/requests" aria-current="page">Requests`, `href="/audit">`)
+	tech := &app.Utilisateur{Nom: "Léa", Role: "technicien", Droits: droits.Technicien()}
+	if html = rendre(t, tech, "activite", Page{Nav: "sessions"}); !strings.Contains(html, `href="/activity/requests"`) {
+		t.Error("no requests tab with ssh.declare")
+	}
+	delete(tech.Droits, droits.SSHDeclare)
+	if html = rendre(t, tech, "activite", Page{Nav: "sessions"}); strings.Contains(html, "/activity/requests") {
+		t.Error("requests tab without ssh.declare")
 	}
 }
 

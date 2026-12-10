@@ -107,6 +107,7 @@
   "ui.account.field": "Accès terrain",
   "ui.account.preferences": "Préférences",
   "ui.activity.sessions": "Sessions",
+  "ui.activity.requests": "Demandes",
   "ui.activity.journal": "Journal",
   "ui.role.admin": "admin",
   "ui.role.technician": "technicien",

@@ -1,0 +1,45 @@
+{{define "titre"}}{{t "clirequests.page.title"}}{{end}}
+{{define "statut"}}<span class="badge{{if eq . "done"}} ok{{else if or (eq . "failed") (eq . "refused") (eq . "expired")}} ko{{else if ne . "cancelled"}} up{{end}}">{{t (print "clirequests.status." .)}}</span>{{end}}
+{{define "contenu"}}{{$v := .Donnees}}{{with $v.R}}<div class="crumb"><a href="/activity/requests">{{t "ui.activity.requests"}}</a></div>
+<div class="ph"><h1>{{or $v.Equipment "—"}}</h1><span class="muted mono">{{.ID}}</span>{{template "statut" (print .Status)}} <span class="badge{{if eq (print .Class) "hard"}} ko{{end}}">{{t (print "clirequests.class." .Class)}}</span>
+{{- if $v.Pending}}<div class="r"><form class="inl" method="post" action="/activity/requests/{{.ID}}/refuse"><button class="btn" type="submit">{{t "clirequests.refuse"}}</button></form><form class="inl" method="post" action="/activity/requests/{{.ID}}/approve" data-elevation><button class="btn pri" type="submit">{{t "clirequests.approve"}}</button></form></div>{{end}}</div>
+<div class="grid2">
+<div class="card"><h2>{{t "clirequests.card.target"}}</h2><div class="rows">
+<div><span>{{t "clirequests.field.device"}}</span><span><a href="/sites/{{.SiteID}}/equipment/{{.EquipmentID}}">{{or $v.Equipment "—"}}</a>{{with $v.Kind}} <span class="muted">· {{.}}</span>{{end}}{{if or $v.Brand $v.Model}} <span class="muted">· {{$v.Brand}} {{$v.Model}}</span>{{end}}</span></div>
+<div><span>{{t "clirequests.field.address"}}</span><span class="mono">{{.Address}}</span></div>
+<div><span>{{t "clirequests.field.site"}}</span><span>{{or $v.Site "—"}}</span></div>
+<div><span>{{t "clirequests.field.box"}}</span><span><a href="/devices/{{.BoxID}}">{{or $v.Box "—"}}</a></span></div>
+<div><span>{{t "clirequests.field.connection"}}</span><span class="mono">{{.Connection}}</span></div>
+<div><span>{{t "clirequests.field.credential"}}</span><span>{{or $v.Credential "—"}}</span></div>
+<div><span>{{t "clirequests.field.platform"}}</span><span class="mono">{{.Platform}}</span></div>
+</div></div>
+<div class="card"><h2>{{t "clirequests.card.request"}}</h2><div class="rows">
+<div><span>{{t "clirequests.field.requested_by"}}</span><span>{{or $v.Owner "—"}} <span class="muted">· {{t "clirequests.field.key" $v.Key}}</span></span></div>
+<div><span>{{t "clirequests.field.mode"}}</span><span>{{t (print "clirequests.mode." .Mode)}}</span></div>
+<div><span>{{t "clirequests.field.created"}}</span><span>{{date .CreatedAt}}</span></div>
+{{- if $v.Pending}}<div><span>{{t "clirequests.field.expires"}}</span><span>{{date .ExpiresAt}}</span></div>{{end}}
+{{- if .DecidedBy}}<div><span>{{if eq (print .Status) "refused"}}{{t "clirequests.field.refused_by"}}{{else}}{{t "clirequests.field.approved_by"}}{{end}}</span><span>{{or $v.DecidedBy "—"}} <span class="muted">· {{date .DecidedAt}}</span></span></div>{{end}}
+{{- if .FinishedAt}}<div><span>{{t "clirequests.field.finished"}}</span><span>{{date .FinishedAt}}</span></div>{{end}}
+{{- with .Error}}<div><span>{{t "clirequests.field.error"}}</span><span><span class="badge ko">{{t (print "clirequests.failure." .)}}</span></span></div>{{end}}
+</div></div>
+</div>
+<div class="card" style="margin-top:14px"><h2>{{t "clirequests.card.commands"}}</h2>
+<div class="tw"><table class="t">
+<thead><tr><th class="num">#</th><th>{{t "clirequests.col.command"}}</th><th>{{t "clirequests.col.class"}}</th><th>{{t "clirequests.col.reason"}}</th></tr></thead>
+<tbody>
+{{- range $v.Lines}}
+<tr class="nolink"><td class="num">{{.N}}</td><td class="mono">{{.Command}}</td><td><span class="badge{{if eq (print .Class) "hard"}} ko{{else if eq (print .Class) "read_only"}} ok{{end}}">{{t (print "clirequests.class." .Class)}}</span></td><td>{{with .Reason}}{{t (print "clirequests.reason." .)}}{{else}}—{{end}}</td></tr>
+{{- end}}
+</tbody></table></div>
+{{- with .Purpose}}<div class="rows"><div><span>{{t "clirequests.field.purpose"}}</span><span>{{.}}</span></div></div>{{end}}
+</div>
+{{- if $v.Results}}
+<div class="card" style="margin-top:14px"><h2>{{t "clirequests.card.output"}}</h2>
+{{- range $v.Results}}
+<div class="rows"><div><span class="mono">{{.Command}}</span><span>{{if .Answer}}<span class="badge">{{t "clirequests.result.answer"}}</span> {{end}}{{if .Truncated}}<span class="badge">{{t "clirequests.result.truncated"}}</span> {{end}}{{with .Error}}<span class="badge ko">{{t (print "clirequests.failure." .)}}</span> {{end}}<span class="muted">{{.DurationMS}} ms</span></span></div></div>
+{{- if .Output}}<pre class="term">{{range .Output}}{{.}}
+{{end}}</pre>{{end}}
+{{- end}}
+</div>
+{{- end}}
+{{end}}{{end}}

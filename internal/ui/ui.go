@@ -78,7 +78,7 @@ var rangement = map[string]string{
 	"boitiers": "devices", "sites": "sites",
 	"scripts": "scripts", "operations": "scripts", "executions": "scripts",
 	"bibliotheque": "library",
-	"sessions":     "activity", "journal": "activity",
+	"sessions":     "activity", "journal": "activity", "requests": "activity",
 	"utilisateurs": "settings", "reglages": "settings",
 	"profil": "account", "compte.securite": "account", "compte.terrain": "account", "compte.preferences": "account",
 }

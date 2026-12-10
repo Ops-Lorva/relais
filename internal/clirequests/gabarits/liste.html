@@ -1,0 +1,15 @@
+{{define "titre"}}{{t "clirequests.list.title"}}{{end}}
+{{define "statut"}}<span class="badge{{if eq . "done"}} ok{{else if or (eq . "failed") (eq . "refused") (eq . "expired")}} ko{{else if ne . "cancelled"}} up{{end}}">{{t (print "clirequests.status." .)}}</span>{{end}}
+{{define "contenu"}}{{$v := .Donnees}}{{template "onglets-activite" $}}
+<form class="filters" method="get" action="/activity/requests">
+<select class="sel" name="status" aria-label="{{t "clirequests.col.status"}}" data-soumettre><option value="">{{t "clirequests.filter.all"}}</option><option value="pending"{{if $v.Pending}} selected{{end}}>{{t "clirequests.status.pending"}}</option></select>
+<noscript><button class="btn sm" type="submit">{{t "clirequests.filter.submit"}}</button></noscript>
+</form>
+<div class="tw">{{if $v.Rows}}<table class="t">
+<thead><tr><th>{{t "clirequests.col.created"}}</th><th>{{t "clirequests.col.site"}}</th><th>{{t "clirequests.col.device"}}</th><th>{{t "clirequests.col.requested_by"}}</th><th class="num">{{t "clirequests.col.lines"}}</th><th>{{t "clirequests.col.class"}}</th><th>{{t "clirequests.col.status"}}</th></tr></thead>
+<tbody>
+{{- range $v.Rows}}
+<tr data-href="/activity/requests/{{.ID}}" tabindex="0"><td><a class="rl" href="/activity/requests/{{.ID}}">{{date .CreatedAt}}</a></td><td>{{or .Site "—"}}</td><td>{{or .Equipment "—"}}</td><td>{{or .Owner "—"}} <span class="muted">· {{.Key}}</span>{{if eq .Mode "go"}} <span class="badge">{{t "clirequests.mode.go"}}</span>{{end}}</td><td class="num">{{.Lines}}</td><td>{{t (print "clirequests.class." .Class)}}</td><td>{{template "statut" (print .Status)}}</td></tr>
+{{- end}}
+</tbody></table>{{else}}<div class="empty" style="padding:14px">{{t "clirequests.none"}}</div>{{end}}</div>
+{{end}}

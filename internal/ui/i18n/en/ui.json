@@ -107,6 +107,7 @@
   "ui.account.field": "Field access",
   "ui.account.preferences": "Preferences",
   "ui.activity.sessions": "Sessions",
+  "ui.activity.requests": "Requests",
   "ui.activity.journal": "Audit log",
   "ui.role.admin": "admin",
   "ui.role.technician": "technician",

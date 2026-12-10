@@ -12,6 +12,7 @@ import (
 	"github.com/Ops-Lorva/relais/internal/bastion"
 	"github.com/Ops-Lorva/relais/internal/bibliotheque"
 	"github.com/Ops-Lorva/relais/internal/boitiers"
+	"github.com/Ops-Lorva/relais/internal/clirequests"
 	"github.com/Ops-Lorva/relais/internal/configs"
 	"github.com/Ops-Lorva/relais/internal/connexions"
 	"github.com/Ops-Lorva/relais/internal/console"
@@ -81,6 +82,7 @@ func Nouveau(d *app.Deps, p *passerelle.Passerelle) http.Handler {
 		anciennes.Register,
 		operations.Register,
 		mcp.Register,
+		clirequests.Register,
 	} {
 		register(mux, d)
 	}
