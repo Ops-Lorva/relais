@@ -18,17 +18,17 @@ import (
 	"github.com/Ops-Lorva/relais/internal/store"
 )
 
-// Dossiers sensibles (Configurations d'un site) : leurs fichiers ne se
-// téléchargent ni ne s'envoient sans élévation, et chaque accès est
-// journalisé. La bibliothèque ne montre plus l'arbre des sites ; un
-// technicien du site dépose dans les dossiers de son site.
+// Sensitive folders (a site's Configurations): their files are neither
+// downloaded nor sent without elevation, and each access is logged. The
+// library no longer shows the sites' tree; a technician of the site drops
+// into the folders of their site.
 
-// configEssai est le contenu d'une configuration sauvegardée de test.
+// configEssai is the content of a saved test configuration.
 const configEssai = "hostname sw-acces-01\nenable secret 5 $1$abcd$Essai\n"
 
-// sessionWeb ouvre une session web complète de u, ouverte par TOTP (une
-// action sensible exige alors un jeton d'élévation), et rend le routeur
-// derrière le middleware d'authentification avec le cookie.
+// sessionWeb opens a full web session of u, opened by TOTP (a sensitive
+// action then requires an elevation token), and returns the router behind
+// the authentication middleware with the cookie.
 func sessionWeb(t *testing.T, d *app.Deps, mux http.Handler, u *app.Utilisateur) (http.Handler, *http.Cookie) {
 	t.Helper()
 	jeton := "session-" + u.Nom + "-" + id(u.ID)
@@ -39,7 +39,7 @@ func sessionWeb(t *testing.T, d *app.Deps, mux http.Handler, u *app.Utilisateur)
 	return auth.Middleware(d, mux), &http.Cookie{Name: "relais_session", Value: jeton}
 }
 
-// eleve rend un jeton d'élévation valide pour la session du cookie.
+// eleve returns a valid elevation token for the cookie's session.
 func eleve(t *testing.T, d *app.Deps, c *http.Cookie) string {
 	t.Helper()
 	jeton := "elevation-" + c.Value
@@ -50,7 +50,7 @@ func eleve(t *testing.T, d *app.Deps, c *http.Cookie) string {
 	return jeton
 }
 
-// requete sert r par h, avec le cookie de session.
+// requete serves r through h, with the session cookie.
 func requete(h http.Handler, r *http.Request, c *http.Cookie) *httptest.ResponseRecorder {
 	r.Header.Set("Accept", "text/html")
 	r.Header.Set("Accept-Language", "fr")
@@ -60,8 +60,8 @@ func requete(h http.Handler, r *http.Request, c *http.Cookie) *httptest.Response
 	return w
 }
 
-// configSensible range une configuration dans le dossier Configurations
-// du site 1 et rend le dossier et le fichier.
+// configSensible files a configuration in site 1's Configurations folder
+// and returns the folder and the file.
 func configSensible(t *testing.T, d *app.Deps) (dossierID, fichierID int64) {
 	t.Helper()
 	ctx := context.Background()
@@ -91,7 +91,7 @@ func TestDossierSensibleIdempotent(t *testing.T) {
 		a, g.racine1); n != 1 {
 		t.Fatalf("dossier %d : pas sous la racine du site 1, ou pas sensible", a)
 	}
-	// Un site sans arbre : sa racine est créée avec le dossier.
+	// A site without a tree: its root is created with the folder.
 	if _, err := d.DB.Exec(`INSERT INTO sites (id, nom, cree_le) VALUES (3, 'Atelier Sud', 0)`); err != nil {
 		t.Fatal(err)
 	}
@@ -106,7 +106,8 @@ func TestDossierSensibleIdempotent(t *testing.T) {
 	if _, err := DossierSensibleDuSite(ctx, d, 99, "Configurations"); err == nil {
 		t.Error("site inconnu accepté")
 	}
-	// Un dossier du même nom créé à la main devient sensible, sans doublon.
+	// A folder of the same name created by hand becomes sensitive, without a
+	// duplicate.
 	manuel := dossier(t, d, &g.racine2, "Configurations")
 	if x, err := DossierSensibleDuSite(ctx, d, 2, "Configurations"); err != nil || x != manuel {
 		t.Fatalf("dossier existant : %d %v (attendu %d)", x, err, manuel)
@@ -115,7 +116,7 @@ func TestDossierSensibleIdempotent(t *testing.T) {
 		t.Error("dossier existant non marqué sensible")
 	}
 
-	// Configurations sans site : sous le dossier des résultats, sensible.
+	// Configurations without a site: under the results folder, sensitive.
 	r1, err := DossierResultatsSensible(ctx, d)
 	if err != nil {
 		t.Fatal(err)
@@ -155,7 +156,7 @@ func TestSensible(t *testing.T) {
 	}
 }
 
-// journalSensible rend les détails des lignes de journal de l'action.
+// journalSensible returns the details of the action's log lines.
 func journalSensible(t *testing.T, d *app.Deps, action string) []string {
 	t.Helper()
 	rows, err := d.DB.Query(`SELECT IFNULL(detail, '') FROM journal WHERE action = ? ORDER BY id`, action)
@@ -174,9 +175,9 @@ func journalSensible(t *testing.T, d *app.Deps, action string) []string {
 	return l
 }
 
-// TestDossierSensibleExigeElevation : le fichier d'un dossier sensible ne
-// se télécharge qu'avec un jeton d'élévation, et laisse une ligne de
-// journal ; un fichier ordinaire se télécharge comme avant.
+// TestDossierSensibleExigeElevation: the file of a sensitive folder is
+// only downloaded with an elevation token, and leaves a log line; an
+// ordinary file is downloaded as before.
 func TestDossierSensibleExigeElevation(t *testing.T) {
 	d, mux, g := preparerGarde(t)
 	_, f := configSensible(t, d)
@@ -190,7 +191,7 @@ func TestDossierSensibleExigeElevation(t *testing.T) {
 	if j := journalSensible(t, d, "library.audit.sensitive_download"); len(j) != 0 {
 		t.Fatalf("journal sans téléchargement : %q", j)
 	}
-	// Jeton dans l'adresse : refusé.
+	// Token in the address: refused.
 	if w := requete(h, httptest.NewRequest("GET", cible+"?elevation="+eleve(t, d, c), nil), c); w.Code != http.StatusForbidden {
 		t.Fatalf("jeton dans l'adresse : %d", w.Code)
 	}
@@ -202,12 +203,12 @@ func TestDossierSensibleExigeElevation(t *testing.T) {
 		t.Fatalf("journal : %q", j)
 	}
 
-	// Un fichier ordinaire du site n'exige rien de plus.
+	// An ordinary file of the site requires nothing more.
 	if w := requete(h, httptest.NewRequest("GET", "/library/files/"+id(g.fichier1)+"/download", nil), c); w.Code != http.StatusOK || w.Body.String() != "nord" {
 		t.Errorf("fichier ordinaire : %d", w.Code)
 	}
 
-	// La fiche montre le cadenas et passe par un formulaire d'élévation.
+	// The sheet shows the padlock and goes through an elevation form.
 	page := requete(h, httptest.NewRequest("GET", "/library/files/"+id(f), nil), c).Body.String()
 	for _, attendu := range []string{`data-sensible`, `action="` + cible + `" data-elevation`, `action="/library/files/` + id(f) + `/send"`} {
 		if !strings.Contains(page, attendu) {
@@ -224,8 +225,8 @@ func TestDossierSensibleExigeElevation(t *testing.T) {
 	}
 }
 
-// TestEnvoyerSensibleEleve : « Envoyer vers… » un fichier sensible exige
-// l'élévation et laisse une ligne de journal.
+// TestEnvoyerSensibleEleve: "Envoyer vers…" a sensitive file requires
+// elevation and leaves a log line.
 func TestEnvoyerSensibleEleve(t *testing.T) {
 	d, mux, _ := preparerGarde(t)
 	_, f := configSensible(t, d)
@@ -256,8 +257,8 @@ func TestEnvoyerSensibleEleve(t *testing.T) {
 	}
 }
 
-// TestArbreSansSites : la bibliothèque ne montre plus aucun dossier de
-// site, ni racine, ni sous-dossier, ni lien vers un site sans arbre.
+// TestArbreSansSites: the library no longer shows any site folder,
+// neither root, nor subfolder, nor link to a site without a tree.
 func TestArbreSansSites(t *testing.T) {
 	d, mux, g := preparerGarde(t)
 	if _, err := d.DB.Exec(`INSERT INTO sites (id, nom, cree_le) VALUES (3, 'Atelier Sud', 0)`); err != nil {
@@ -278,8 +279,8 @@ func TestArbreSansSites(t *testing.T) {
 	}
 }
 
-// TestLibrarySiteRedirige : l'ancienne entrée d'un site dans la
-// bibliothèque mène à l'onglet Fichiers du site, sans rien créer.
+// TestLibrarySiteRedirige: a site's old entry in the library leads to the
+// site's Files tab, without creating anything.
 func TestLibrarySiteRedirige(t *testing.T) {
 	d, mux, _ := preparerGarde(t)
 	if _, err := d.DB.Exec(`INSERT INTO sites (id, nom, cree_le) VALUES (3, 'Atelier Sud', 0)`); err != nil {
@@ -299,9 +300,9 @@ func TestLibrarySiteRedirige(t *testing.T) {
 	}
 }
 
-// TestDepotTechnicienDuSite : Léa, technicienne du site 1, dépose dans
-// la racine et dans les dossiers du site 1, y compris le dossier sensible
-// (sous élévation).
+// TestDepotTechnicienDuSite: Léa, technician of site 1, drops into the
+// root and into the folders of site 1, including the sensitive folder
+// (under elevation).
 func TestDepotTechnicienDuSite(t *testing.T) {
 	d, mux, g := preparerGarde(t)
 	configs, _ := configSensible(t, d)
@@ -324,8 +325,8 @@ func TestDepotTechnicienDuSite(t *testing.T) {
 	}
 }
 
-// TestDepotTechnicienAutreSiteRefuse : Léa ne dépose ni dans un site qui
-// n'est pas le sien, ni dans un dossier de la bibliothèque.
+// TestDepotTechnicienAutreSiteRefuse: Léa drops neither into a site that
+// is not hers, nor into a library folder.
 func TestDepotTechnicienAutreSiteRefuse(t *testing.T) {
 	d, mux, g := preparerGarde(t)
 	avant := compter(t, d, `SELECT COUNT(*) FROM fichiers`)
@@ -342,11 +343,10 @@ func TestDepotTechnicienAutreSiteRefuse(t *testing.T) {
 	}
 }
 
-// TestDeplacementSensible : la sensibilité ne se perd pas par un
-// déplacement. Un fichier ou un dossier ne sort pas d'un dossier sensible
-// vers un dossier qui ne l'est pas (ni vers un autre site), même sous
-// élévation ; tout déplacement ou renommage qui touche un dossier
-// sensible exige l'élévation ; tout déplacement est journalisé.
+// TestDeplacementSensible: sensitivity is not lost through a move. A file
+// or a folder does not leave a sensitive folder for one that is not (nor
+// for another site), even under elevation; every move or rename that
+// touches a sensitive folder requires elevation; every move is logged.
 func TestDeplacementSensible(t *testing.T) {
 	d, mux, g := preparerGarde(t)
 	dos, f := configSensible(t, d)
@@ -371,7 +371,7 @@ func TestDeplacementSensible(t *testing.T) {
 	}
 	fiMove := "/library/files/" + id(f) + "/move"
 
-	// Fichier sensible : sortie refusée, avec ou sans élévation, quelle que soit la route.
+	// Sensitive file: exit refused, with or without elevation, whatever the route.
 	for _, cas := range []struct {
 		nom     string
 		chemin  string
@@ -389,15 +389,15 @@ func TestDeplacementSensible(t *testing.T) {
 			t.Errorf("%s : %d (attendu %d), toujours rangé : %v", cas.nom, code, cas.attendu, dans(f, dos))
 		}
 	}
-	// Vers un dossier sensible du même site, sous élévation : permis.
+	// To a sensitive folder of the same site, under elevation: allowed.
 	if code := poste(fiMove, avec(url.Values{"dossier": {id(sous)}})); code != http.StatusSeeOther || !dans(f, sous) {
 		t.Fatalf("vers le sous-dossier sensible, élevé : %d", code)
 	}
-	// Un fichier ordinaire qui entre dans un dossier sensible : élévation.
+	// An ordinary file entering a sensitive folder: elevation.
 	if code := poste("/library/files/"+id(g.fichier1)+"/move", url.Values{"dossier": {id(dos)}}); code != http.StatusForbidden || !dans(g.fichier1, g.racine1) {
 		t.Errorf("entrée sans élévation : %d", code)
 	}
-	// Entre dossiers ordinaires : sans élévation, journalisé.
+	// Between ordinary folders: without elevation, logged.
 	if code := poste("/library/files/"+id(g.fichier1)+"/move", url.Values{"dossier": {id(divers)}}); code != http.StatusSeeOther || !dans(g.fichier1, divers) {
 		t.Errorf("entre dossiers ordinaires : %d", code)
 	}
@@ -406,7 +406,7 @@ func TestDeplacementSensible(t *testing.T) {
 		t.Errorf("journal des déplacements de fichiers : %q", j)
 	}
 
-	// Dossier sous un dossier sensible : il ne remonte pas hors de lui.
+	// Folder under a sensitive folder: it does not move up out of it.
 	for _, cas := range []struct {
 		nom     string
 		chemin  string
@@ -424,8 +424,8 @@ func TestDeplacementSensible(t *testing.T) {
 	if s, err := Sensible(context.Background(), d, f); err != nil || !s {
 		t.Fatalf("fichier plus sensible : %v %v", s, err)
 	}
-	// Un dossier ordinaire qui entre dans un dossier sensible : élévation ;
-	// son contenu devient sensible et n'en ressort plus.
+	// An ordinary folder entering a sensitive folder: elevation; its content
+	// becomes sensitive and no longer comes out.
 	if code := poste("/library/folders/"+id(divers)+"/move", url.Values{"parent": {id(dos)}}); code != http.StatusForbidden || !sous_(divers, g.racine1) {
 		t.Errorf("dossier ordinaire vers un sensible, sans élévation : %d", code)
 	}
@@ -435,8 +435,8 @@ func TestDeplacementSensible(t *testing.T) {
 	if code := poste("/library/folders/"+id(divers)+"/move", avec(url.Values{"parent": {id(g.racine1)}})); code != http.StatusConflict || !sous_(divers, dos) {
 		t.Errorf("le dossier ressort du dossier sensible : %d", code)
 	}
-	// Le dossier sensible lui-même se déplace dans son site, sous élévation,
-	// et reste sensible.
+	// The sensitive folder itself moves within its site, under elevation, and
+	// stays sensitive.
 	ailleurs := dossier(t, d, &g.racine1, "Archives")
 	if code := poste("/library/folders/"+id(dos)+"/move", url.Values{"parent": {id(ailleurs)}}); code != http.StatusForbidden {
 		t.Errorf("dossier sensible déplacé sans élévation : %d", code)
@@ -447,24 +447,24 @@ func TestDeplacementSensible(t *testing.T) {
 	if s, err := Sensible(context.Background(), d, f); err != nil || !s {
 		t.Fatalf("fichier plus sensible après le déplacement du dossier : %v %v", s, err)
 	}
-	// Renommer un dossier sensible : élévation.
+	// Renaming a sensitive folder: elevation.
 	if code := poste("/library/folders/"+id(sous)+"/rename", url.Values{"nom": {"Vieilles"}}); code != http.StatusForbidden {
 		t.Errorf("renommage sans élévation : %d", code)
 	}
 	if code := poste("/library/folders/"+id(sous)+"/rename", avec(url.Values{"nom": {"Vieilles"}})); code != http.StatusSeeOther {
 		t.Errorf("renommage élevé : %d", code)
 	}
-	// Un dossier ordinaire se déplace sans élévation.
+	// An ordinary folder moves without elevation.
 	if code := poste("/library/folders/"+id(outils)+"/move", url.Values{"parent": {id(g.cisco)}}); code != http.StatusSeeOther {
 		t.Errorf("dossier ordinaire : %d", code)
 	}
 }
 
-// TestConfigurationsSansSiteAdmin : les configurations des boîtiers sans
-// site (Résultats › Configurations) sont réservées aux admins : un
-// technicien, même de tous les sites, ne les voit ni dans l'arbre ni par
-// adresse directe (404) ; l'admin les télécharge sous élévation, avec une
-// ligne de journal.
+// TestConfigurationsSansSiteAdmin: the configurations of boxes without a
+// site (Résultats › Configurations) are reserved for admins: a
+// technician, even of all sites, sees them neither in the tree nor by
+// direct address (404); the admin downloads them under elevation, with a
+// log line.
 func TestConfigurationsSansSiteAdmin(t *testing.T) {
 	d, mux, _ := preparerGarde(t)
 	ctx := context.Background()
@@ -515,9 +515,9 @@ func TestConfigurationsSansSiteAdmin(t *testing.T) {
 	}
 }
 
-// TestDepotEtSuppressionSensibles : déposer un fichier dans un dossier
-// sensible et supprimer un dossier sensible vide exigent l'élévation et
-// sont journalisés.
+// TestDepotEtSuppressionSensibles: dropping a file into a sensitive
+// folder and deleting an empty sensitive folder require elevation and are
+// logged.
 func TestDepotEtSuppressionSensibles(t *testing.T) {
 	d, mux, _ := preparerGarde(t)
 	dos, _ := configSensible(t, d)
@@ -525,19 +525,19 @@ func TestDepotEtSuppressionSensibles(t *testing.T) {
 	h, c := sessionWeb(t, d, mux, admin)
 	compte := func() int { return compter(t, d, `SELECT COUNT(*) FROM fichiers WHERE dossier_id = ?`, dos) }
 
-	// Dépôt sans élévation : refusé, rien n'est rangé.
+	// Drop without elevation: refused, nothing is filed.
 	r := requeteEnvoi(t, dos, "rt-01.cfg", []byte("hostname rt-01\n"))
 	r.Header.Set("X-Requested-With", "XMLHttpRequest")
 	if w := requete(h, r, c); w.Code != http.StatusForbidden || compte() != 1 {
 		t.Fatalf("dépôt sans élévation : %d, %d fichier(s)", w.Code, compte())
 	}
-	// Avec le jeton en en-tête : rangé et journalisé.
+	// With the token in a header: filed and logged.
 	r = requeteEnvoi(t, dos, "rt-01.cfg", []byte("hostname rt-01\n"))
 	r.Header.Set("X-Relais-Elevation", eleve(t, d, c))
 	if w := requete(h, r, c); w.Code != http.StatusSeeOther || compte() != 2 {
 		t.Fatalf("dépôt élevé : %d, %d fichier(s)", w.Code, compte())
 	}
-	// Jeton dans l'adresse : refusé ; en premier champ du formulaire : accepté.
+	// Token in the address: refused; as the form's first field: accepted.
 	r = requeteEnvoi(t, dos, "rt-02.cfg", []byte("hostname rt-02\n"))
 	r.URL.RawQuery = "elevation=" + eleve(t, d, c)
 	if w := requete(h, r, c); w.Code != http.StatusForbidden || compte() != 2 {
@@ -559,7 +559,7 @@ func TestDepotEtSuppressionSensibles(t *testing.T) {
 		t.Errorf("journal du dépôt : %q", j)
 	}
 
-	// Suppression d'un dossier sensible vide (sous Configurations).
+	// Deletion of an empty sensitive folder (under Configurations).
 	poste := func(v url.Values) int {
 		r := httptest.NewRequest("POST", "/library/folders/"+id(vide)+"/delete", strings.NewReader(v.Encode()))
 		r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
@@ -577,16 +577,16 @@ func TestDepotEtSuppressionSensibles(t *testing.T) {
 	}
 }
 
-// postForm rend un POST de formulaire vers chemin.
+// postForm returns a form POST to chemin.
 func postForm(chemin string, v url.Values) *http.Request {
 	r := httptest.NewRequest("POST", chemin, strings.NewReader(v.Encode()))
 	r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	return r
 }
 
-// TestChangementDArbre : un fichier ordinaire ne passe d'un site à la
-// bibliothèque (ou à un autre site), ni l'inverse, sans élévation ; le
-// passage élevé est journalisé.
+// TestChangementDArbre: an ordinary file does not go from a site to the
+// library (or to another site), nor the reverse, without elevation; the
+// elevated move is logged.
 func TestChangementDArbre(t *testing.T) {
 	d, mux, g := preparerGarde(t)
 	h, c := sessionWeb(t, d, mux, admin)

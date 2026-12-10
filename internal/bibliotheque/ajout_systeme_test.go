@@ -10,8 +10,8 @@ import (
 	"github.com/Ops-Lorva/relais/internal/app/apptest"
 )
 
-// TestAjoutParLeSysteme : un fichier ajouté sans utilisateur (parID 0,
-// dépôt d'une exécution lancée sur le boîtier) est gardé, ajoute_par NULL.
+// TestAjoutParLeSysteme: a file added without a user (parID 0, drop of an
+// execution started on the box) is kept, ajoute_par NULL.
 func TestAjoutParLeSysteme(t *testing.T) {
 	d, _ := hub(t)
 	cisco := dossier(t, d, nil, "Cisco")
@@ -24,10 +24,10 @@ func TestAjoutParLeSysteme(t *testing.T) {
 	}
 }
 
-// TestDeposeParLeReseau : un fichier arrivé par le réseau (TFTP), hors de
-// toute action du hub, est marqué ; la liste et le panneau le montrent par
-// une puce, en fr, en et es (M2 de l'audit v1). Un fichier ordinaire n'en a
-// pas.
+// TestDeposeParLeReseau: a file arrived through the network (TFTP),
+// outside any hub action, is marked; the list and the panel show it with
+// a badge, in fr, en and es (M2 of the v1 audit). An ordinary file has
+// none.
 func TestDeposeParLeReseau(t *testing.T) {
 	d, mux := hub(t)
 	cisco := dossier(t, d, nil, "Cisco")

@@ -15,11 +15,11 @@ import (
 	"github.com/Ops-Lorva/relais/internal/journal"
 )
 
-// Types proposés pour un fichier de la bibliothèque. La valeur stockée
-// reste celle du jalon 1 ; seul le libellé affiché est traduit.
+// Types offered for a library file. The stored value stays the one from
+// milestone 1; only the displayed label is translated.
 var types = []string{"Image système", "Firmware", "Configuration", "Licence", "Outil", "Autre"}
 
-// clesTypes donne la clé de traduction du libellé de chaque type.
+// clesTypes gives the translation key of each type's label.
 var clesTypes = map[string]string{
 	"Image système": "library.type.system_image",
 	"Firmware":      "library.type.firmware",
@@ -29,11 +29,10 @@ var clesTypes = map[string]string{
 	"Autre":         "library.type.other",
 }
 
-// choixType est un type proposé dans un <select> : valeur stockée et clé
-// du libellé.
+// choixType is a type offered in a <select>: stored value and label key.
 type choixType struct{ Valeur, Cle string }
 
-// choixTypes rend les types proposés, dans l'ordre.
+// choixTypes returns the offered types, in order.
 func choixTypes() []choixType {
 	l := make([]choixType, len(types))
 	for i, t := range types {
@@ -44,7 +43,7 @@ func choixTypes() []choixType {
 
 var errType = errors.New("bibliotheque: type inconnu")
 
-// Fichier est un fichier de la bibliothèque tel qu'affiché.
+// Fichier is a library file as displayed.
 type Fichier struct {
 	ID            int64
 	DossierID     int64
@@ -57,14 +56,14 @@ type Fichier struct {
 	Chemin        string
 	AjoutePar     string
 	AjouteLe      int64
-	Copie         string // nom de la source d'où le fichier a été copié, ou ""
-	// DeposeReseau : arrivé par TFTP sur un boîtier, hors de toute action
-	// du hub (AjouterDepotReseau).
+	Copie         string // name of the source the file was copied from, or ""
+	// DeposeReseau: arrived over TFTP on a box, outside any hub action
+	// (AjouterDepotReseau).
 	DeposeReseau bool
 }
 
-// TypeLibelle rend le type du fichier dans la langue donnée ; un type
-// hors liste est rendu tel quel.
+// TypeLibelle returns the file's type in the given language; a type
+// outside the list is returned as is.
 func (f Fichier) TypeLibelle(langue string) string {
 	if cle, ok := clesTypes[f.Type]; ok {
 		return i18n.T(langue, cle)
@@ -72,10 +71,10 @@ func (f Fichier) TypeLibelle(langue string) string {
 	return f.Type
 }
 
-// meta sont les métadonnées saisies avec un fichier.
+// meta are the metadata entered with a file.
 type meta struct {
 	Type, Compatibilite, Notes string
-	reseau                     bool // depose_reseau, jamais saisi
+	reseau                     bool // depose_reseau, never entered
 }
 
 func (m meta) valider() error {
@@ -85,17 +84,17 @@ func (m meta) valider() error {
 	return nil
 }
 
-// AjouterDepotReseau est AjouterFichier, par le hub lui-même, pour un
-// fichier arrivé par TFTP sur un boîtier hors de toute action du hub :
-// marqué « déposé par le réseau ».
+// AjouterDepotReseau is AjouterFichier, by the hub itself, for a file
+// arrived over TFTP on a box outside any hub action: marked "dropped by
+// the network".
 func AjouterDepotReseau(ctx context.Context, d *app.Deps, dossierID int64, nom string, r io.Reader) (int64, error) {
 	return ajouter(ctx, d, dossierID, nom, r, 0, meta{reseau: true})
 }
 
-// AjouterFichier chiffre r en flux dans la bibliothèque, sous le dossier
-// dossierID, et rend l'identifiant du fichier. Au-delà de RELAIS_MAX_UPLOAD
-// octets, rien n'est ajouté. parID 0 : ajouté par le hub lui-même
-// (ajoute_par NULL).
+// AjouterFichier encrypts r as a stream into the library, under folder
+// dossierID, and returns the file's identifier. Beyond RELAIS_MAX_UPLOAD
+// bytes, nothing is added. parID 0: added by the hub itself (ajoute_par
+// NULL).
 func AjouterFichier(ctx context.Context, d *app.Deps, dossierID int64, nom string, r io.Reader, parID int64) (int64, error) {
 	return ajouter(ctx, d, dossierID, nom, r, parID, meta{})
 }
@@ -111,8 +110,8 @@ func ajouter(ctx context.Context, d *app.Deps, dossierID int64, nom string, r io
 	if err := dossierExiste(ctx, d, dossierID); err != nil {
 		return 0, err
 	}
-	// Refuser un doublon avant d'écrire un gros fichier pour rien ; l'index
-	// unique tranche s'il en apparaît un entre-temps.
+	// Refuse a duplicate before writing a big file for nothing; the unique
+	// index decides if one appears in the meantime.
 	var n int
 	if err := d.DB.QueryRowContext(ctx, `SELECT COUNT(*) FROM fichiers WHERE dossier_id = ? AND nom = ?`, dossierID, nom).Scan(&n); err != nil {
 		return 0, err
@@ -128,11 +127,11 @@ func ajouter(ctx context.Context, d *app.Deps, dossierID int64, nom string, r io
 	return enregistrer(ctx, d, t, dossierID, nom, parID, m)
 }
 
-// enregistrer insère la ligne et installe le fichier dans une même
-// transaction : sans ligne, pas de fichier dans bibliotheque/, et l'inverse.
-// En cas d'erreur, le fichier est mis de côté sous tmp/abandon-*.
+// enregistrer inserts the row and installs the file in a single
+// transaction: no row, no file in bibliotheque/, and vice versa. On
+// error, the file is set aside under tmp/abandon-*.
 func enregistrer(ctx context.Context, d *app.Deps, t *temporaire, dossierID int64, nom string, parID int64, m meta) (id int64, err error) {
-	installe := "" // chemin définitif une fois le fichier renommé
+	installe := "" // final path once the file is renamed
 	defer func() {
 		switch {
 		case err == nil:
@@ -189,11 +188,11 @@ func lireFichier(ctx context.Context, d *app.Deps, id int64) (*Fichier, error) {
 	return f, err
 }
 
-// AvecEmpreinte dit si la liste montre le MD5 du fichier : celui d'une
-// image système se compare à la valeur publiée par son éditeur.
+// AvecEmpreinte says whether the list shows the file's MD5: a system
+// image's is compared with the value published by its vendor.
 func (f Fichier) AvecEmpreinte() bool { return f.Type == typeBibliotheque("image") && f.MD5 != "" }
 
-// avecEmpreintes dit si un fichier de la liste montre son MD5.
+// avecEmpreintes says whether a file of the list shows its MD5.
 func avecEmpreintes(l []Fichier) bool {
 	return slices.ContainsFunc(l, Fichier.AvecEmpreinte)
 }
@@ -230,11 +229,10 @@ func deplacerFichier(ctx context.Context, d *app.Deps, id, dossierID int64) erro
 	return modifier(d.DB.ExecContext(ctx, `UPDATE fichiers SET dossier_id = ? WHERE id = ?`, dossierID, id))
 }
 
-// deplacerFichierVisible range le fichier id dans dossierID, si
-// l'utilisateur de ctx voit l'un et l'autre (errIntrouvable sinon), et
-// l'inscrit au journal. Un dossier sensible touché exige l'élévation
-// (errElevation) ; un fichier sensible ne quitte pas les dossiers
-// sensibles de son site (errSortieSensible).
+// deplacerFichierVisible files file id into dossierID, if ctx's user sees
+// both (errIntrouvable otherwise), and logs it. A sensitive folder touched
+// requires elevation (errElevation); a sensitive file does not leave the
+// sensitive folders of its site (errSortieSensible).
 func deplacerFichierVisible(ctx context.Context, d *app.Deps, id, dossierID int64) error {
 	u := app.UtilisateurDe(ctx)
 	if err := FichierVisible(ctx, d, u, id); err != nil {
@@ -264,9 +262,9 @@ func deplacerFichierVisible(ctx context.Context, d *app.Deps, id, dossierID int6
 	return journal.Ecrire(ctx, d.DB, &u.ID, u.Nom, nil, "library.audit.file_moved", f.Nom+" : "+depuis+" → "+vers)
 }
 
-// libelleDossier rend le nom du dossier pour le journal, préfixé du nom
-// de son site (« Clinique Nord › Configurations ») ; la racine d'un site
-// rend le nom du site.
+// libelleDossier returns the folder's name for the log, prefixed with the
+// name of its site ("Clinique Nord › Configurations"); a site's root
+// returns the site's name.
 func libelleDossier(ctx context.Context, d *app.Deps, id int64) (string, error) {
 	var nom, site string
 	err := d.DB.QueryRowContext(ctx, `SELECT o.nom, IFNULL(s.nom, '') FROM dossiers o LEFT JOIN sites s ON s.id = o.site_id WHERE o.id = ?`, id).Scan(&nom, &site)
@@ -282,7 +280,7 @@ func libelleDossier(ctx context.Context, d *app.Deps, id int64) (string, error) 
 	return site + " › " + nom, err
 }
 
-// ouvrir rend le contenu déchiffré du fichier, en flux.
+// ouvrir returns the decrypted content of the file, as a stream.
 func (f *Fichier) ouvrir(d *app.Deps) (io.Reader, io.Closer, error) {
 	src, err := os.Open(filepath.Join(d.Cfg.Donnees, f.Chemin))
 	if err != nil {

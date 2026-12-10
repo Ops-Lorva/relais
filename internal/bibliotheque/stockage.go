@@ -16,8 +16,8 @@ import (
 	"github.com/Ops-Lorva/relais/internal/app"
 )
 
-// Dossiers de RELAIS_DATA_DIR : les envois s'écrivent dans tmp/ puis sont
-// renommés dans bibliotheque/ ; rien ne passe par /tmp.
+// Folders of RELAIS_DATA_DIR: uploads are written into tmp/ then renamed
+// into bibliotheque/; nothing goes through /tmp.
 const (
 	dossierTmp  = "tmp"
 	dossierBib  = "bibliotheque"
@@ -26,13 +26,13 @@ const (
 
 var errTropGros = errors.New("bibliotheque: fichier trop gros")
 
-// errLecture enveloppe une erreur de lecture de la source (envoi coupé).
+// errLecture wraps a read error of the source (upload cut).
 type errLecture struct{ err error }
 
 func (e errLecture) Error() string { return "bibliotheque: lecture de l'envoi : " + e.err.Error() }
 func (e errLecture) Unwrap() error { return e.err }
 
-// lecteurErreur distingue les erreurs de la source de celles de l'écriture.
+// lecteurErreur distinguishes the source's errors from the write's.
 type lecteurErreur struct{ r io.Reader }
 
 func (l lecteurErreur) Read(p []byte) (int, error) {
@@ -43,7 +43,7 @@ func (l lecteurErreur) Read(p []byte) (int, error) {
 	return n, err
 }
 
-// temporaire est un envoi chiffré en cours d'écriture dans tmp/.
+// temporaire is an encrypted upload being written into tmp/.
 type temporaire struct {
 	d      *app.Deps
 	f      *os.File
@@ -52,9 +52,9 @@ type temporaire struct {
 	md5    string
 }
 
-// ecrireTemporaire chiffre r dans un fichier de tmp/ en calculant les
-// empreintes du clair ; au-delà de max octets, errTropGros. En cas
-// d'erreur, le temporaire est déjà abandonné.
+// ecrireTemporaire encrypts r into a file of tmp/ computing the hashes of
+// the plaintext; beyond max bytes, errTropGros. On error, the temporary
+// file is already abandoned.
 func ecrireTemporaire(d *app.Deps, r io.Reader, max int64) (*temporaire, error) {
 	dir := filepath.Join(d.Cfg.Donnees, dossierTmp)
 	if err := os.MkdirAll(dir, 0o700); err != nil {
@@ -98,7 +98,7 @@ func (t *temporaire) remplir(r io.Reader, max int64) error {
 	return nil
 }
 
-// installer renomme le temporaire à son chemin définitif, relatif à
+// installer renames the temporary file to its final path, relative to
 // RELAIS_DATA_DIR.
 func (t *temporaire) installer(chemin string) error {
 	dest := filepath.Join(t.d.Cfg.Donnees, chemin)
@@ -108,14 +108,14 @@ func (t *temporaire) installer(chemin string) error {
 	return os.Rename(t.f.Name(), dest)
 }
 
-// abandonner met le temporaire de côté sous tmp/abandon-<horodatage>-… :
-// rien n'est supprimé.
+// abandonner sets the temporary file aside under
+// tmp/abandon-<horodatage>-…: nothing is deleted.
 func (t *temporaire) abandonner() {
 	t.f.Close()
 	abandonner(t.d, t.f.Name())
 }
 
-// abandonner renomme le fichier en tmp/abandon-<horodatage>-<nom>.
+// abandonner renames the file to tmp/abandon-<horodatage>-<nom>.
 func abandonner(d *app.Deps, chemin string) {
 	dest := filepath.Join(d.Cfg.Donnees, dossierTmp,
 		fmt.Sprintf("abandon-%s-%s", time.Now().UTC().Format("20060102T150405.000000000"), filepath.Base(chemin)))
@@ -124,12 +124,12 @@ func abandonner(d *app.Deps, chemin string) {
 	}
 }
 
-// cheminFichier rend le chemin, relatif à RELAIS_DATA_DIR, du fichier id.
+// cheminFichier returns the path, relative to RELAIS_DATA_DIR, of file id.
 func cheminFichier(id int64) string {
 	return filepath.Join(dossierBib, fmt.Sprintf("%d%s", id, extensionFi))
 }
 
-// Stockage est l'occupation du disque qui porte RELAIS_DATA_DIR.
+// Stockage is the occupancy of the disk that carries RELAIS_DATA_DIR.
 type Stockage struct {
 	Utilise, Total int64
 	Pourcent       int

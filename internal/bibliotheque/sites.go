@@ -9,25 +9,25 @@ import (
 	"github.com/Ops-Lorva/relais/internal/app"
 )
 
-// Dossiers par site : l'arbre d'un site est fait des mêmes dossiers que la
-// bibliothèque, marqués de son site_id. Sa racine est l'unique dossier du
-// site sans parent, au nom vide (le nom affiché est celui du site) ; elle
-// est créée au premier besoin et ne se renomme, ne se déplace ni ne se
-// supprime. Un dossier ne change jamais d'arbre (bibliothèque ou site).
+// Folders per site: a site's tree is made of the same folders as the
+// library, marked with its site_id. Its root is the site's only folder
+// without a parent, with an empty name (the displayed name is the
+// site's); it is created on first need and is neither renamed, moved nor
+// deleted. A folder never changes tree (library or site).
 
 var (
 	errRacine    = errors.New("bibliotheque: racine d'un site")
 	errAutreSite = errors.New("bibliotheque: un dossier ne change pas d'arbre")
 )
 
-// RacineSite rend la racine de l'arbre du site, créée au premier appel ;
-// errIntrouvable si le site n'existe pas. Aucun droit n'est vérifié : à
-// l'appelant de s'assurer que l'utilisateur voit le site.
+// RacineSite returns the root of the site's tree, created on the first
+// call; errIntrouvable if the site does not exist. No right is checked:
+// up to the caller to make sure the user sees the site.
 func RacineSite(ctx context.Context, d *app.Deps, siteID int64) (int64, error) {
 	if err := existe(d.DB.QueryRowContext(ctx, `SELECT 1 FROM sites WHERE id = ?`, siteID)); err != nil {
 		return 0, err
 	}
-	// L'index unique dossiers_nom_site rend l'insertion idempotente.
+	// The unique index dossiers_nom_site makes the insert idempotent.
 	if _, err := d.DB.ExecContext(ctx, `INSERT OR IGNORE INTO dossiers (parent_id, nom, site_id, cree_le) VALUES (NULL, '', ?, ?)`,
 		siteID, time.Now().Unix()); err != nil {
 		return 0, err
@@ -35,7 +35,7 @@ func RacineSite(ctx context.Context, d *app.Deps, siteID int64) (int64, error) {
 	return racineExistante(ctx, d, siteID)
 }
 
-// racineExistante rend la racine du site, 0 s'il n'a pas encore d'arbre.
+// racineExistante returns the site's root, 0 if it has no tree yet.
 func racineExistante(ctx context.Context, d *app.Deps, siteID int64) (int64, error) {
 	var id int64
 	err := d.DB.QueryRowContext(ctx, `SELECT id FROM dossiers WHERE site_id = ? AND parent_id IS NULL AND nom = ''`, siteID).Scan(&id)
@@ -45,8 +45,8 @@ func racineExistante(ctx context.Context, d *app.Deps, siteID int64) (int64, err
 	return id, err
 }
 
-// portee rend le site du dossier id (0 = bibliothèque) et s'il en est la
-// racine.
+// portee returns the site of folder id (0 = library) and whether it is
+// its root.
 func portee(ctx context.Context, d *app.Deps, id int64) (site int64, racine bool, err error) {
 	err = d.DB.QueryRowContext(ctx, `SELECT IFNULL(site_id, 0), site_id IS NOT NULL AND parent_id IS NULL FROM dossiers WHERE id = ?`, id).
 		Scan(&site, &racine)
@@ -56,7 +56,7 @@ func portee(ctx context.Context, d *app.Deps, id int64) (site int64, racine bool
 	return site, racine, err
 }
 
-// pasRacine refuse de toucher à la racine d'un site.
+// pasRacine refuses to touch a site's root.
 func pasRacine(ctx context.Context, d *app.Deps, id int64) error {
 	_, racine, err := portee(ctx, d, id)
 	if err == nil && racine {
@@ -65,16 +65,16 @@ func pasRacine(ctx context.Context, d *app.Deps, id int64) error {
 	return err
 }
 
-// Contenu est le premier niveau de l'arbre d'un site, pour sa fiche.
+// Contenu is the first level of a site's tree, for its sheet.
 type Contenu struct {
-	Racine   int64 // 0 : le site n'a pas encore d'arbre
+	Racine   int64 // 0: the site has no tree yet
 	Dossiers []Noeud
 	Fichiers []Fichier
 }
 
-// ContenuSite rend le premier niveau de l'arbre du site sans le créer.
-// Aucun droit n'est vérifié : à l'appelant de s'assurer que l'utilisateur
-// voit le site.
+// ContenuSite returns the first level of the site's tree without creating
+// it. No right is checked: up to the caller to make sure the user sees
+// the site.
 func ContenuSite(ctx context.Context, d *app.Deps, siteID int64) (Contenu, error) {
 	var c Contenu
 	var err error

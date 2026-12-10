@@ -1,6 +1,6 @@
-// Package bibliotheque : bibliothèque de fichiers en dossiers, chiffrée sur
-// disque. Les envois sont lus et chiffrés en flux : la mémoire du hub ne
-// dépend pas de la taille du fichier.
+// Package bibliotheque: library of files in folders, encrypted on disk.
+// Uploads are read and encrypted as a stream: the hub's memory does not
+// depend on the file's size.
 package bibliotheque
 
 import (
@@ -37,15 +37,15 @@ func init() { i18n.Enregistrer(catalogues, "i18n") }
 
 var gabarits = ui.Analyser(gabaritsFS, "gabarits/*.html")
 
-// margeMultipart borne ce qu'un envoi porte en plus du fichier : en-têtes
-// des parties et champs du formulaire.
+// margeMultipart bounds what an upload carries beyond the file: part
+// headers and form fields.
 const margeMultipart = 1 << 20
 
-// champMax borne la valeur d'un champ texte du formulaire d'envoi.
+// champMax bounds the value of a text field of the upload form.
 const champMax = 4096
 
-// Register monte les routes du paquet et abonne les transferts aux
-// réponses des boîtiers.
+// Register mounts the package's routes and subscribes the transfers to
+// the boxes' responses.
 func Register(mux *http.ServeMux, d *app.Deps) {
 	transferts.Brancher(d)
 	mux.HandleFunc("GET /library", func(w http.ResponseWriter, r *http.Request) { pageBibliotheque(w, r, d) })
@@ -60,12 +60,12 @@ func Register(mux *http.ServeMux, d *app.Deps) {
 	mux.HandleFunc("POST /library/files/{id}", gerer(func(w http.ResponseWriter, r *http.Request) { modifierFichier(w, r, d) }))
 	mux.HandleFunc("POST /library/files/{id}/move", gerer(func(w http.ResponseWriter, r *http.Request) { deplacerFi(w, r, d) }))
 	mux.HandleFunc("GET /library/files/{id}/download", siSensible(d, func(w http.ResponseWriter, r *http.Request) { telecharger(w, r, d) }))
-	// Un fichier sensible se télécharge par un formulaire POST, qui porte
-	// le jeton d'élévation dans son corps.
+	// A sensitive file is downloaded through a POST form, which carries the
+	// elevation token in its body.
 	mux.HandleFunc("POST /library/files/{id}/download", siSensible(d, func(w http.ResponseWriter, r *http.Request) { telecharger(w, r, d) }))
 	mux.HandleFunc("POST /library/files/{id}/send", siSensible(d, func(w http.ResponseWriter, r *http.Request) { envoyerVers(w, r, d) }))
-	// Les fichiers des sources se voient dans Scripts › Fichiers ; leurs
-	// anciennes adresses dans la bibliothèque y mènent.
+	// The sources' files are seen in Scripts › Fichiers; their old addresses
+	// in the library lead there.
 	mux.HandleFunc("GET /scripts/files", func(w http.ResponseWriter, r *http.Request) { pageFichiersSources(w, r, d) })
 	mux.HandleFunc("GET /scripts/files/{id}", func(w http.ResponseWriter, r *http.Request) { pageElement(w, r, d) })
 	mux.HandleFunc("GET /scripts/files/{id}/download", func(w http.ResponseWriter, r *http.Request) { telechargerElement(w, r, d) })
@@ -82,9 +82,9 @@ func Register(mux *http.ServeMux, d *app.Deps) {
 	})
 }
 
-// siSensible passe h sous auth.ExigerElevation quand le fichier {id} est
-// rangé dans un dossier sensible ; un fichier invisible ou inconnu suit
-// le chemin ordinaire (404 rendu par h).
+// siSensible puts h under auth.ExigerElevation when file {id} is filed in
+// a sensitive folder; an invisible or unknown file follows the ordinary
+// path (404 returned by h).
 func siSensible(d *app.Deps, h http.HandlerFunc) http.HandlerFunc {
 	eleve := auth.ExigerElevation(d, h)
 	return func(w http.ResponseWriter, r *http.Request) {
@@ -110,27 +110,27 @@ func siSensible(d *app.Deps, h http.HandlerFunc) http.HandlerFunc {
 	}
 }
 
-// AvecEmpreintes dit si la liste a une colonne MD5.
+// AvecEmpreintes says whether the list has an MD5 column.
 func (v vueBibliotheque) AvecEmpreintes() bool { return avecEmpreintes(v.Fichiers) }
 
-// vueBibliotheque est la donnée de la page bibliotheque.
+// vueBibliotheque is the data of the bibliotheque page.
 type vueBibliotheque struct {
-	Arbre     []Noeud // dossiers de la bibliothèque
+	Arbre     []Noeud // library folders
 	Fil       []Noeud
 	Courant   *Noeud
-	Parents   []Noeud // destinations possibles du dossier courant
-	Resultats bool    // le dossier courant reçoit les dépôts « bibliotheque » des scripts
-	Deposer   bool    // l'utilisateur peut déposer dans le dossier courant
+	Parents   []Noeud // possible destinations of the current folder
+	Resultats bool    // the current folder receives the scripts' "bibliotheque" drops
+	Deposer   bool    // the user can drop into the current folder
 	Fichiers  []Fichier
 	Types     []choixType
 	Stockage  Stockage
 	Disque    bool
-	Sel       *panneauFichier // fichier ouvert par ?sel=
-	Sensible  bool            // dossier courant sensible : dépôt et suppression sous élévation
-	Q         string          // recherche par nom dans le dossier courant
+	Sel       *panneauFichier // file opened by ?sel=
+	Sensible  bool            // sensitive current folder: drop and deletion under elevation
+	Q         string          // search by name in the current folder
 }
 
-// panneauFichier est le panneau d'un fichier du dossier courant.
+// panneauFichier is the panel of a file of the current folder.
 type panneauFichier struct {
 	Fichier   Fichier
 	Fermer    string
@@ -138,32 +138,32 @@ type panneauFichier struct {
 	Cibles    []cible
 	Durees    []int
 	Sensible  bool
-	Dossiers  []Noeud // destinations du déplacement (admin)
+	Dossiers  []Noeud // destinations of the move (admin)
 }
 
-// vueFichier est la donnée de la page fichier.
+// vueFichier is the data of the file page.
 type vueFichier struct {
 	Fichier   *Fichier
 	Fil       []Noeud
 	Dossiers  []Noeud
 	Types     []choixType
-	Presences []transferts.Presence // état du fichier sur les boîtiers visibles
-	Cibles    []cible               // boîtiers visibles en ligne
-	Durees    []int                 // fenêtres de service proposées, en heures
-	Sensible  bool                  // téléchargement et envoi sous élévation
+	Presences []transferts.Presence // state of the file on the visible boxes
+	Cibles    []cible               // visible online boxes
+	Durees    []int                 // service windows offered, in hours
+	Sensible  bool                  // download and send under elevation
 }
 
-// cible est un boîtier vers lequel envoyer un fichier.
+// cible is a box to send a file to.
 type cible struct {
 	ID  int64
 	Nom string
 }
 
-// durees sont les fenêtres de service proposées, en heures.
+// durees are the service windows offered, in hours.
 var durees = []int{2, 8, 24}
 
-// echec traduit une erreur métier en code HTTP et message affiché, dans
-// la langue de ctx.
+// echec translates a business error into an HTTP code and a displayed
+// message, in ctx's language.
 func echec(ctx context.Context, err error) (int, string) {
 	var lecture errLecture
 	var tropGros *http.MaxBytesError
@@ -202,12 +202,12 @@ func echec(ctx context.Context, err error) (int, string) {
 	return http.StatusInternalServerError, i18n.TC(ctx, "ui.error.internal")
 }
 
-// introuvable rend la page 404.
+// introuvable returns the 404 page.
 func introuvable(w http.ResponseWriter, r *http.Request) {
 	ui.Erreur(w, r, http.StatusNotFound, i18n.TC(r.Context(), "library.error.not_found"))
 }
 
-// parametre lit un identifiant ; vide ou absent rend nil.
+// parametre reads an identifier; empty or missing returns nil.
 func parametre(v string) (*int64, bool) {
 	if v == "" {
 		return nil, true
@@ -249,8 +249,8 @@ func pageBibliotheque(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	afficherDossier(w, r, d, courant, http.StatusOK, "")
 }
 
-// afficherDossier rend la page du dossier courant (0 = racine) avec le
-// code HTTP et le message voulus.
+// afficherDossier renders the page of the current folder (0 = root) with
+// the wanted HTTP code and message.
 func afficherDossier(w http.ResponseWriter, r *http.Request, d *app.Deps, courant int64, code int, message string) {
 	ctx := r.Context()
 	liste, err := arbre(ctx, d, app.UtilisateurDe(ctx), courant)
@@ -298,7 +298,7 @@ func afficherDossier(w http.ResponseWriter, r *http.Request, d *app.Deps, couran
 				return !strings.Contains(strings.ToLower(f.Nom), strings.ToLower(v.Q))
 			})
 		}
-		var memeArbre []Noeud // destinations d'un fichier : même arbre que le dossier
+		var memeArbre []Noeud // destinations of a file: same tree as the folder
 		for _, n := range liste {
 			if n.SiteID == v.Courant.SiteID {
 				memeArbre = append(memeArbre, n)
@@ -312,8 +312,8 @@ func afficherDossier(w http.ResponseWriter, r *http.Request, d *app.Deps, couran
 	ui.Afficher(w, r, gabarits, "bibliotheque", ui.Page{Code: code, Titre: i18n.TC(ctx, "library.title"), Nav: "bibliotheque", Donnees: v, Message: message})
 }
 
-// panneau rend le panneau du fichier ?sel= s'il est dans le dossier
-// courant, nil sinon.
+// panneau returns the panel of file ?sel= if it is in the current
+// folder, nil otherwise.
 func panneau(r *http.Request, d *app.Deps, v vueBibliotheque, dossiers []Noeud) (*panneauFichier, error) {
 	id, err := strconv.ParseInt(r.URL.Query().Get("sel"), 10, 64)
 	if err != nil {
@@ -345,9 +345,9 @@ func panneau(r *http.Request, d *app.Deps, v vueBibliotheque, dossiers []Noeud) 
 	return nil, nil
 }
 
-// versFichiersDuSite mène l'ancienne entrée d'un site dans la
-// bibliothèque (/library?site=N) à l'onglet Fichiers du site, qui vérifie
-// les droits ; rien n'est créé.
+// versFichiersDuSite leads a site's old entry in the library
+// (/library?site=N) to the site's Files tab, which checks the rights;
+// nothing is created.
 func versFichiersDuSite(w http.ResponseWriter, r *http.Request, v string) {
 	site, ok := parametre(v)
 	if !ok || site == nil {
@@ -357,9 +357,9 @@ func versFichiersDuSite(w http.ResponseWriter, r *http.Request, v string) {
 	http.Redirect(w, r, "/sites/"+strconv.FormatInt(*site, 10)+"/files", http.StatusMovedPermanently)
 }
 
-// peutDeposer dit si u dépose dans un dossier du site site (0 =
-// bibliothèque) : la bibliothèque demande bibliotheque.gerer, un dossier
-// de site fichiers.site sur un site où u peut agir (auth.PeutAgir).
+// peutDeposer says whether u drops into a folder of site site (0 =
+// library): the library requires bibliotheque.gerer, a site folder
+// fichiers.site on a site where u can act (auth.PeutAgir).
 func peutDeposer(u *app.Utilisateur, site int64) bool {
 	if site == 0 {
 		return u.Peut(droits.BibliothequeGerer)
@@ -372,7 +372,7 @@ func erreur(w http.ResponseWriter, r *http.Request, err error) {
 	ui.Erreur(w, r, code, message)
 }
 
-// dossierRetour lit le dossier où revenir après une action.
+// dossierRetour reads the folder to come back to after an action.
 func dossierRetour(v string) int64 {
 	if id, ok := parametre(v); ok && id != nil {
 		return *id
@@ -388,7 +388,7 @@ func versDossier(w http.ResponseWriter, r *http.Request, id int64) {
 	http.Redirect(w, r, cible, http.StatusSeeOther)
 }
 
-// echecDossier réaffiche le dossier courant avec le message de l'erreur.
+// echecDossier redisplays the current folder with the error's message.
 func echecDossier(w http.ResponseWriter, r *http.Request, d *app.Deps, courant int64, err error) {
 	code, message := echec(r.Context(), err)
 	if code == http.StatusInternalServerError || code == http.StatusNotFound {
@@ -472,10 +472,11 @@ func deplacer(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	versDossier(w, r, id)
 }
 
-// eleverPuisRejouer rejoue h sous auth.ExigerElevation quand err demande
-// l'élévation (dossier sensible touché) et que la requête ne l'a pas déjà :
-// sans jeton valide, la revalidation est demandée (403) ; avec, h est
-// rejoué sous élévation. Dit si la requête a été servie.
+// eleverPuisRejouer replays h under auth.ExigerElevation when err asks
+// for elevation (sensitive folder touched) and the request does not
+// already have it: without a valid token, revalidation is requested
+// (403); with one, h is replayed under elevation. Says whether the
+// request was served.
 func eleverPuisRejouer(w http.ResponseWriter, r *http.Request, d *app.Deps, err error, h http.HandlerFunc) bool {
 	if !errors.Is(err, errElevation) || auth.Eleve(r.Context()) {
 		return false
@@ -484,11 +485,10 @@ func eleverPuisRejouer(w http.ResponseWriter, r *http.Request, d *app.Deps, err 
 	return true
 }
 
-// deplacerJournalise déplace le dossier id sous parent (nil = racine) et
-// l'inscrit au journal ; l'un ou l'autre invisible pour l'utilisateur de
-// ctx : errIntrouvable ; un dossier sensible touché : errElevation sans
-// élévation ; un dossier qui sortirait des dossiers sensibles :
-// errSortieSensible.
+// deplacerJournalise moves folder id under parent (nil = root) and logs
+// it; either invisible to ctx's user: errIntrouvable; a sensitive folder
+// touched: errElevation without elevation; a folder that would leave the
+// sensitive folders: errSortieSensible.
 func deplacerJournalise(ctx context.Context, d *app.Deps, id int64, parent *int64) error {
 	if err := dossiersVisibles(ctx, d, app.UtilisateurDe(ctx), &id, parent); err != nil {
 		return err
@@ -504,10 +504,10 @@ func deplacerJournalise(ctx context.Context, d *app.Deps, id int64, parent *int6
 	return journal.Ecrire(ctx, d.DB, &u.ID, u.Nom, nil, "library.audit.folder_moved", nom+" → "+vers)
 }
 
-// deplacerGlisse range un fichier ou un dossier glissé sur un dossier de
-// l'arbre (vers vide = racine, pour un dossier seulement), puis revient
-// au dossier d'où il a été glissé (retour), à défaut à la destination.
-// Un nom déjà pris à la destination est refusé, jamais écrasé.
+// deplacerGlisse files a file or folder dragged onto a folder of the tree
+// (vers empty = root, for a folder only), then comes back to the folder
+// it was dragged from (retour), failing that to the destination. A name
+// already taken at the destination is refused, never overwritten.
 func deplacerGlisse(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	fichier, okF := parametre(r.PostFormValue("fichier"))
 	dos, okD := parametre(r.PostFormValue("dossier"))
@@ -524,7 +524,7 @@ func deplacerGlisse(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	switch {
 	case dos != nil:
 		err = deplacerJournalise(r.Context(), d, *dos, vers)
-	case vers == nil: // un fichier est toujours dans un dossier
+	case vers == nil: // a file is always in a folder
 		err = errDeplacement
 	default:
 		err = deplacerFichierVisible(r.Context(), d, *fichier, *vers)
@@ -539,8 +539,8 @@ func deplacerGlisse(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	versDossier(w, r, retour)
 }
 
-// reglerResultatsIci fait du dossier de la bibliothèque le dossier des
-// dépôts « bibliotheque » des scripts (réglage dossier_resultats).
+// reglerResultatsIci makes the library folder the folder of the scripts'
+// "bibliotheque" drops (dossier_resultats setting).
 func reglerResultatsIci(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	id, ok := idChemin(w, r)
 	if !ok {
@@ -575,7 +575,7 @@ func reglerResultatsIci(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	versDossier(w, r, id)
 }
 
-// supprimer supprime un dossier vide et revient à son parent.
+// supprimer deletes an empty folder and comes back to its parent.
 func supprimer(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	id, ok := idChemin(w, r)
 	if !ok {
@@ -610,10 +610,10 @@ func supprimer(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	versDossier(w, r, parent)
 }
 
-// envoyer lit le formulaire d'envoi partie par partie, sans jamais le
-// mettre en mémoire ni sur disque en clair : les champs dossier et type
-// précèdent les fichiers, chiffrés à mesure qu'ils arrivent. Sans type
-// choisi, celui de chaque fichier est deviné.
+// envoyer reads the upload form part by part, never putting it in memory
+// or on disk in clear: the folder and type fields precede the files,
+// encrypted as they arrive. Without a chosen type, each file's type is
+// guessed.
 func envoyer(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	u := app.UtilisateurDe(r.Context())
 	r.Body = http.MaxBytesReader(w, r.Body, d.Cfg.TailleMaxEnvoi+margeMultipart)
@@ -689,7 +689,7 @@ func envoyer(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 		}
 		switch part.FormName() {
 		case "elevation":
-			// Jeton d'élévation d'un formulaire, livré avant les fichiers.
+			// Elevation token of a form, delivered before the files.
 			if r, _, err = auth.ElevationDuChamp(r, d, valeur); err != nil {
 				erreur(w, r, err)
 				return
@@ -709,7 +709,7 @@ func envoyer(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	versDossier(w, r, dossierID)
 }
 
-// champ lit la valeur d'un champ texte, bornée à champMax octets.
+// champ reads the value of a text field, bounded to champMax bytes.
 func champ(p *multipart.Part) (string, error) {
 	b, err := io.ReadAll(io.LimitReader(p, champMax+1))
 	if err != nil {
@@ -762,7 +762,7 @@ func afficherFichier(w http.ResponseWriter, r *http.Request, d *app.Deps, id int
 	ui.Afficher(w, r, gabarits, "fichier", ui.Page{Code: code, Titre: f.Nom, Nav: "bibliotheque", Donnees: v, Message: message})
 }
 
-// echecFichier réaffiche la page du fichier avec le message de l'erreur.
+// echecFichier redisplays the file's page with the error's message.
 func echecFichier(w http.ResponseWriter, r *http.Request, d *app.Deps, id int64, err error) {
 	code, message := echec(r.Context(), err)
 	if code == http.StatusInternalServerError || code == http.StatusNotFound {
@@ -814,9 +814,9 @@ func deplacerFi(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	http.Redirect(w, r, "/library/files/"+strconv.FormatInt(id, 10), http.StatusSeeOther)
 }
 
-// TypeAffichable rend le type MIME d'un fichier que le navigateur peut
-// montrer sans risque (image matricielle ou PDF), d'après son extension ;
-// "" sinon. Le SVG en est exclu : il porte du script.
+// TypeAffichable returns the MIME type of a file the browser can show
+// safely (raster image or PDF), from its extension; "" otherwise. SVG is
+// excluded: it carries script.
 func TypeAffichable(nom string) string {
 	switch strings.ToLower(path.Ext(nom)) {
 	case ".png":
@@ -833,8 +833,8 @@ func TypeAffichable(nom string) string {
 	return ""
 }
 
-// telecharger rend le fichier déchiffré en flux ; ?view=1 le montre dans
-// le navigateur s'il est affichable.
+// telecharger returns the decrypted file as a stream; ?view=1 shows it in
+// the browser if it is displayable.
 func telecharger(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	id, ok := idChemin(w, r)
 	if !ok {
@@ -878,12 +878,12 @@ func telecharger(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	w.Header().Set("Content-Disposition", mime.FormatMediaType(disposition, map[string]string{"filename": f.Nom}))
 	w.Header().Set("Content-Length", strconv.FormatInt(f.Taille, 10))
 	if _, err := io.Copy(w, clair); err != nil {
-		// Les en-têtes sont partis : la coupure suffit à signaler l'échec.
+		// The headers have gone: the cut is enough to signal the failure.
 		log.Printf("bibliotheque: téléchargement de %d : %v", f.ID, err)
 	}
 }
 
-// cibles rend les boîtiers visibles de u, non révoqués et en ligne.
+// cibles returns u's visible boxes, not revoked and online.
 func cibles(ctx context.Context, d *app.Deps, u *app.Utilisateur) ([]cible, error) {
 	if d.Agents == nil {
 		return nil, nil
@@ -907,8 +907,8 @@ func cibles(ctx context.Context, d *app.Deps, u *app.Utilisateur) ([]cible, erro
 	return l, rows.Err()
 }
 
-// envoyerVers prépare le fichier sur le boîtier choisi, pour l'une des
-// durées proposées.
+// envoyerVers prepares the file on the chosen box, for one of the
+// offered durations.
 func envoyerVers(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	id, ok := idChemin(w, r)
 	if !ok {
@@ -929,8 +929,8 @@ func envoyerVers(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 		afficherFichier(w, r, d, id, http.StatusBadRequest, i18n.TC(ctx, "library.send.error.duration"))
 		return
 	}
-	// Un fichier sensible : élévation (siSensible), droit d'agir sur son
-	// site, boîtier du même site et journal, contrôlés par Preparer.
+	// A sensitive file: elevation (siSensible), right to act on its site, box
+	// of the same site and log, checked by Preparer.
 	_, err = transferts.Preparer(ctx, d, app.UtilisateurDe(ctx), *boitier, id, time.Duration(heures)*time.Hour)
 	switch {
 	case errors.Is(err, transferts.ErrIntrouvable):

@@ -33,8 +33,8 @@ var (
 	technicien = &app.Utilisateur{ID: 2, Nom: "Léa", Role: "technicien", Droits: droits.Technicien(), TousSites: true}
 )
 
-// hub rend des dépendances de test, avec Bruno (admin) et Léa
-// (technicienne) en base, et le routeur du paquet.
+// hub returns test dependencies, with Bruno (admin) and Léa (technician)
+// in the database, and the package's router.
 func hub(t *testing.T) (*app.Deps, *http.ServeMux) {
 	t.Helper()
 	d := apptest.Deps(t)
@@ -70,8 +70,8 @@ func dossier(t *testing.T, d *app.Deps, parent *int64, nom string) int64 {
 	return id
 }
 
-// multipartEnvoi écrit un formulaire d'envoi complet : dossier, type, puis
-// le fichier, dans cet ordre comme le navigateur.
+// multipartEnvoi writes a complete upload form: folder, type, then the
+// file, in this order like the browser.
 func multipartEnvoi(w io.Writer, dossierID int64, nom string, contenu io.Reader) (string, error) {
 	mw := multipart.NewWriter(w)
 	mw.WriteField("dossier", strconv.FormatInt(dossierID, 10))
@@ -165,7 +165,7 @@ func TestEnvoiEtTelechargement(t *testing.T) {
 		t.Errorf("temporaires restants : %v", l)
 	}
 
-	// La liste montre le MD5 d'une image système.
+	// The list shows the MD5 of a system image.
 	liste := servir(mux, httptest.NewRequest("GET", "/library?folder="+strconv.FormatInt(cisco, 10), nil), technicien).Body.String()
 	if !strings.Contains(liste, `<td class="hide-s mono">`+s5+`</td>`) {
 		t.Error("MD5 absent de la liste")
@@ -226,8 +226,8 @@ func TestEnvoiTropGros(t *testing.T) {
 	}
 }
 
-// TestEnvoiEnFlux vérifie que la mémoire allouée pendant un envoi ne
-// dépend pas de la taille du fichier.
+// TestEnvoiEnFlux checks that the memory allocated during an upload does
+// not depend on the file's size.
 func TestEnvoiEnFlux(t *testing.T) {
 	d, mux := hub(t)
 	cisco := dossier(t, d, nil, "Cisco")
@@ -342,7 +342,7 @@ func TestDeplacerDansDescendant(t *testing.T) {
 			t.Errorf("vers %d : %d", cible, w.Code)
 		}
 	}
-	// Remonter un sous-dossier à la racine reste permis.
+	// Moving a subfolder up to the root stays allowed.
 	w := poster(mux, "/library/folders/"+strconv.FormatInt(lite, 10)+"/move", url.Values{"parent": {""}}, admin)
 	if w.Code != http.StatusSeeOther {
 		t.Fatalf("vers la racine : %d", w.Code)
@@ -445,8 +445,8 @@ func TestMetadonneesEtDeplacementFichier(t *testing.T) {
 	}
 }
 
-// TestDossierAnglais : le dossier courant se donne par ?folder= ; liens et
-// redirections l'utilisent ; l'ancien ?dossier= n'est plus lu.
+// TestDossierAnglais: the current folder is given by ?folder=; links and
+// redirects use it; the old ?dossier= is no longer read.
 func TestDossierAnglais(t *testing.T) {
 	d, mux := hub(t)
 	cisco := dossier(t, d, nil, "Cisco")
@@ -479,8 +479,8 @@ func TestDossierAnglais(t *testing.T) {
 	}
 }
 
-// TestBibliothequeLangues : la page suit la langue de la requête, types de
-// fichier compris.
+// TestBibliothequeLangues: the page follows the request's language, file
+// types included.
 func TestBibliothequeLangues(t *testing.T) {
 	d, mux := hub(t)
 	cisco := dossier(t, d, nil, "Cisco")
@@ -506,9 +506,9 @@ func TestBibliothequeLangues(t *testing.T) {
 	}
 }
 
-// TestEnvoiVersBoitier : depuis la page d'un fichier, on le prépare sur un
-// boîtier visible et en ligne ; son état s'affiche ensuite dans la liste
-// « Boîtiers ». Un technicien ne voit ni ne vise un boîtier d'un autre site.
+// TestEnvoiVersBoitier: from a file's page, it is prepared on a visible
+// and online box; its state then shows in the "Boîtiers" list. A
+// technician neither sees nor targets a box of another site.
 func TestEnvoiVersBoitier(t *testing.T) {
 	d, mux := hub(t)
 	lea := &app.Utilisateur{ID: 3, Nom: "Lea", Role: "technicien", Droits: droits.Technicien(), Sites: []int64{1}}
@@ -579,8 +579,8 @@ compatibilite: [Catalyst 2960-X]
 notes: À adapter avant envoi.
 `
 
-// elementFichier déclare une source, active ou non, qui porte une
-// configuration, avec ses données chiffrées comme après une synchronisation.
+// elementFichier declares a source, active or not, carrying a
+// configuration, with its data encrypted as after a synchronisation.
 func elementFichier(t *testing.T, d *app.Deps, nom string, active bool) int64 {
 	t.Helper()
 	res, err := d.DB.Exec(`INSERT INTO sources (nom, type, url, active, revision) VALUES (?, 'archive', 'https://depot.example.test/c.tar.gz', ?, 'r1')`,
@@ -620,8 +620,8 @@ func elementFichier(t *testing.T, d *app.Deps, nom string, active bool) int64 {
 	return id
 }
 
-// TestBibliothequeSansSources : la bibliothèque ne montre que les
-// dossiers de l'utilisateur, jamais les fichiers d'une source.
+// TestBibliothequeSansSources: the library only shows the user's
+// folders, never the files of a source.
 func TestBibliothequeSansSources(t *testing.T) {
 	d, mux := hub(t)
 	dossier(t, d, nil, "Cisco")
@@ -637,8 +637,8 @@ func TestBibliothequeSansSources(t *testing.T) {
 	}
 }
 
-// TestAnciennesAdressesSources : les adresses d'une source dans la
-// bibliothèque mènent à sa place dans Scripts › Fichiers.
+// TestAnciennesAdressesSources: a source's addresses in the library lead
+// to its place in Scripts › Fichiers.
 func TestAnciennesAdressesSources(t *testing.T) {
 	d, mux := hub(t)
 	element := elementFichier(t, d, "Atelier", true)
@@ -663,9 +663,9 @@ func TestAnciennesAdressesSources(t *testing.T) {
 	}
 }
 
-// TestFichiersDesSources : Scripts › Fichiers montre les fichiers des
-// sources actives en lecture seule, par source et dossier ; chacun se
-// télécharge et se copie (admin) dans la bibliothèque.
+// TestFichiersDesSources: Scripts › Fichiers shows the files of the
+// active sources read-only, by source and folder; each one can be
+// downloaded and copied (admin) into the library.
 func TestFichiersDesSources(t *testing.T) {
 	d, mux := hub(t)
 	dossier(t, d, nil, "Cisco")
@@ -747,7 +747,7 @@ func TestCopieFichierDansDossier(t *testing.T) {
 		t.Errorf("journal : %d ligne(s)", n)
 	}
 
-	// Copier deux fois crée deux fichiers, sans écraser le premier.
+	// Copying twice creates two files, without overwriting the first.
 	if w := poster(mux, copie, url.Values{"dossier": {strconv.FormatInt(cisco, 10)}}, admin); w.Code != http.StatusSeeOther {
 		t.Fatalf("seconde copie : %d", w.Code)
 	}
@@ -797,9 +797,9 @@ func TestCopieFichierTechnicien(t *testing.T) {
 	}
 }
 
-// TestPanneauFichier : ?sel= ouvre le panneau du fichier dans la liste du
-// dossier : empreintes, téléchargement, envoi vers un boîtier, déplacement
-// (admin) et lien vers sa fiche ; un id hors du dossier n'ouvre rien.
+// TestPanneauFichier: ?sel= opens the file's panel in the folder's list:
+// hashes, download, send to a box, move (admin) and link to its sheet; an
+// id outside the folder opens nothing.
 func TestPanneauFichier(t *testing.T) {
 	d, mux := hub(t)
 	d.DB.Exec(`INSERT INTO boitiers (id, nom, cree_le) VALUES (4, 'Relais-04', 0)`)
@@ -829,8 +829,8 @@ func TestPanneauFichier(t *testing.T) {
 	}
 }
 
-// TestEspaceDisque : la jauge s'appelle « Espace disque » ; aucun dossier
-// de site dans l'arbre de la bibliothèque.
+// TestEspaceDisque: the gauge is called "Espace disque"; no site folder in
+// the library's tree.
 func TestEspaceDisque(t *testing.T) {
 	d, mux := hub(t)
 	d.DB.Exec(`INSERT INTO sites (id, nom, cree_le) VALUES (1, 'Clinique Nord', 0)`)
@@ -849,7 +849,7 @@ func TestEspaceDisque(t *testing.T) {
 	_ = sous
 }
 
-// TestLibellesDesTypes : chaque type proposé a son libellé traduit.
+// TestLibellesDesTypes: each offered type has its translated label.
 func TestLibellesDesTypes(t *testing.T) {
 	for _, c := range choixTypes() {
 		if !i18n.Connue(c.Cle) {
@@ -858,8 +858,8 @@ func TestLibellesDesTypes(t *testing.T) {
 	}
 }
 
-// TestRechercheDansLeDossier : ?q= ne garde que les fichiers du dossier
-// dont le nom contient le texte (casse ignorée) ; le champ le reprend.
+// TestRechercheDansLeDossier: ?q= only keeps the folder's files whose name
+// contains the text (case ignored); the field shows it again.
 func TestRechercheDansLeDossier(t *testing.T) {
 	d, mux := hub(t)
 	cisco := dossier(t, d, nil, "Cisco")
@@ -877,8 +877,8 @@ func TestRechercheDansLeDossier(t *testing.T) {
 	}
 }
 
-// TestTelechargementAffiche : ?view=1 montre une image dans le navigateur ;
-// un autre fichier, ou une image sans ?view, reste une pièce jointe.
+// TestTelechargementAffiche: ?view=1 shows an image in the browser;
+// another file, or an image without ?view, stays an attachment.
 func TestTelechargementAffiche(t *testing.T) {
 	d, mux := hub(t)
 	plans := dossier(t, d, nil, "Plans")

@@ -15,22 +15,22 @@ import (
 	"github.com/Ops-Lorva/relais/internal/i18n"
 )
 
-// Destination des fichiers déposés par un script (« Ranger le résultat
-// dans », agentproto.LireDestination) : "site" est la racine de l'arbre du
-// site du boîtier, "bibliotheque" le dossier du réglage dossier_resultats,
-// "dossier:<id>" un dossier précis.
+// Destination of the files dropped by a script ("Ranger le résultat
+// dans", agentproto.LireDestination): "site" is the root of the tree of
+// the box's site, "bibliotheque" the folder of the dossier_resultats
+// setting, "dossier:<id>" a specific folder.
 
-// ErrDestination : destination mal formée, inconnue ou interdite. Un
-// dossier ou un boîtier invisible est refusé comme un dossier inconnu.
+// ErrDestination: malformed, unknown or forbidden destination. An
+// invisible folder or box is refused like an unknown folder.
 var ErrDestination = errors.New("bibliotheque: destination refusée")
 
 var errResultatsSite = errors.New("bibliotheque: résultats dans un dossier de site")
 
-// cleResultats est le réglage du dossier des dépôts « bibliotheque ».
+// cleResultats is the setting of the "bibliotheque" drops folder.
 const cleResultats = "dossier_resultats"
 
-// resultatsRegle rend le dossier du réglage dossier_resultats s'il est
-// posé et vise encore un dossier de la bibliothèque, 0 sinon.
+// resultatsRegle returns the folder of the dossier_resultats setting if
+// it is set and still targets a library folder, 0 otherwise.
 func resultatsRegle(ctx context.Context, d *app.Deps) (int64, error) {
 	var v string
 	err := d.DB.QueryRowContext(ctx, `SELECT CAST(valeur AS TEXT) FROM reglages WHERE cle = ?`, cleResultats).Scan(&v)
@@ -54,23 +54,23 @@ func resultatsRegle(ctx context.Context, d *app.Deps) (int64, error) {
 	return id, nil
 }
 
-// reglerResultats pose le réglage dossier_resultats.
+// reglerResultats sets the dossier_resultats setting.
 func reglerResultats(ctx context.Context, d *app.Deps, id int64) error {
 	_, err := d.DB.ExecContext(ctx, `INSERT INTO reglages (cle, valeur, chiffre) VALUES (?, ?, 0)
 		ON CONFLICT (cle) DO UPDATE SET valeur = excluded.valeur, chiffre = 0`, cleResultats, strconv.FormatInt(id, 10))
 	return err
 }
 
-// DossierResultats rend le dossier des dépôts « bibliotheque » : celui du
-// réglage dossier_resultats, à défaut « Résultats » à la racine de la
-// bibliothèque, créé au premier usage (ou repris s'il existe) et retenu
-// dans le réglage.
+// DossierResultats returns the folder of the "bibliotheque" drops: that
+// of the dossier_resultats setting, failing that "Résultats" at the root
+// of the library, created on first use (or taken over if it exists) and
+// recorded in the setting.
 func DossierResultats(ctx context.Context, d *app.Deps) (int64, error) {
 	if id, err := resultatsRegle(ctx, d); err != nil || id != 0 {
 		return id, err
 	}
 	nom := i18n.TC(ctx, "library.results.folder")
-	// L'index unique dossiers_nom_bibliotheque rend l'insertion idempotente.
+	// The unique index dossiers_nom_bibliotheque makes the insert idempotent.
 	if _, err := d.DB.ExecContext(ctx, `INSERT OR IGNORE INTO dossiers (parent_id, nom, site_id, cree_le) VALUES (NULL, ?, NULL, ?)`,
 		nom, time.Now().Unix()); err != nil {
 		return 0, err
@@ -82,12 +82,12 @@ func DossierResultats(ctx context.Context, d *app.Deps) (int64, error) {
 	return id, reglerResultats(ctx, d, id)
 }
 
-// NomsAffiches rend la fonction qui donne le nom affiché d'un dossier
-// (id, parent, nom en base, sensible) : le dossier des résultats et les
-// dossiers Configurations créés par le hub (sensibles, sous le dossier
-// des résultats ou à la racine d'un site, racine = vrai) dans la langue
-// de ctx, tant qu'ils portent leur nom d'origine ; les autres tels quels.
-// La base garde le nom donné à la création.
+// NomsAffiches returns the function that gives the displayed name of a
+// folder (id, parent, name in the database, sensitive): the results
+// folder and the Configurations folders created by the hub (sensitive,
+// under the results folder or at the root of a site, racine = true) in
+// ctx's language, as long as they carry their original name; the others
+// as is. The database keeps the name given at creation.
 func NomsAffiches(ctx context.Context, d *app.Deps) (func(id, parent int64, nom string, sensible, racine bool) string, error) {
 	resultats, err := resultatsRegle(ctx, d)
 	if err != nil {
@@ -107,7 +107,8 @@ func NomsAffiches(ctx context.Context, d *app.Deps) (func(id, parent int64, nom 
 	}, nil
 }
 
-// nomDeLangue dit si nom est la traduction de cle dans l'une des langues.
+// nomDeLangue says whether nom is the translation of cle in one of the
+// languages.
 func nomDeLangue(nom, cle string) bool {
 	for _, l := range i18n.Langues {
 		if nom == i18n.T(l, cle) {
@@ -117,9 +118,9 @@ func nomDeLangue(nom, cle string) bool {
 	return false
 }
 
-// siteDuBoitier rend le site du boîtier (0 = sans site) s'il est visible
-// par u ; u nil : dépôt du boîtier lui-même, authentifié par son jeton
-// d'agent. Boîtier inconnu, révoqué ou invisible : ErrDestination.
+// siteDuBoitier returns the box's site (0 = no site) if it is visible to
+// u; u nil: drop from the box itself, authenticated by its agent token.
+// Unknown, revoked or invisible box: ErrDestination.
 func siteDuBoitier(ctx context.Context, d *app.Deps, u *app.Utilisateur, boitierID int64) (site int64, nom string, err error) {
 	filtre, args := "1=1", []any(nil)
 	if u != nil {
@@ -133,17 +134,16 @@ func siteDuBoitier(ctx context.Context, d *app.Deps, u *app.Utilisateur, boitier
 	return site, nom, err
 }
 
-// ResoudreDestination rend le dossier où ranger un fichier déposé par une
-// exécution sur le boîtier boitierID, lancée par u ; 0 pour "" (exécution
-// seulement). La racine du site et le dossier « Résultats » sont créés au
-// premier besoin.
+// ResoudreDestination returns the folder where to file a file dropped by
+// an execution on box boitierID, started by u; 0 for "" (execution only).
+// The site's root and the "Résultats" folder are created on first need.
 //
-// Droits : u doit voir le boîtier. "site" exige que le boîtier ait un site ;
-// "bibliotheque" est permis à tous ; "dossier:<id>" vise un dossier de
-// l'arbre du site du boîtier, le dossier des résultats, ou, pour l'admin
-// seulement, tout autre dossier de la bibliothèque. u nil désigne une
-// exécution locale (page web ou menu du boîtier) : "site" et
-// "bibliotheque" seulement. Tout refus rend ErrDestination.
+// Rights: u must see the box. "site" requires the box to have a site;
+// "bibliotheque" is allowed to all; "dossier:<id>" targets a folder of the
+// tree of the box's site, the results folder, or, for the admin only, any
+// other library folder. u nil designates a local execution (web page or
+// box menu): "site" and "bibliotheque" only. Every refusal returns
+// ErrDestination.
 func ResoudreDestination(ctx context.Context, d *app.Deps, u *app.Utilisateur, boitierID int64, destination string) (int64, error) {
 	dossierID, err := agentproto.LireDestination(destination)
 	if err != nil {
@@ -174,7 +174,7 @@ func ResoudreDestination(ctx context.Context, d *app.Deps, u *app.Utilisateur, b
 	return dossierID, nil
 }
 
-// dossierPermis applique à "dossier:<id>" les droits de ResoudreDestination.
+// dossierPermis applies ResoudreDestination's rights to "dossier:<id>".
 func dossierPermis(ctx context.Context, d *app.Deps, u *app.Utilisateur, siteBoitier, id int64) error {
 	siteDossier, _, err := portee(ctx, d, id)
 	switch {
@@ -200,13 +200,13 @@ func dossierPermis(ctx context.Context, d *app.Deps, u *app.Utilisateur, siteBoi
 	return nil
 }
 
-// Destinations rend les choix de « Ranger le résultat dans » pour une
-// exécution lancée par u sur le boîtier boitierID (formulaire.Contexte :
-// Destinations et DestinationDefaut) : le dossier du site et ses
-// sous-dossiers si le boîtier a un site, puis le dossier des résultats et,
-// pour l'admin, les autres dossiers de la bibliothèque. Défaut : le site
-// s'il existe, sinon la bibliothèque. Rien n'est créé ; tout choix rendu
-// est accepté par ResoudreDestination. Boîtier invisible : ErrDestination.
+// Destinations returns the choices of "Ranger le résultat dans" for an
+// execution started by u on box boitierID (formulaire.Contexte:
+// Destinations and DestinationDefaut): the site's folder and its
+// subfolders if the box has a site, then the results folder and, for the
+// admin, the other library folders. Default: the site if it exists,
+// otherwise the library. Nothing is created; every choice returned is
+// accepted by ResoudreDestination. Invisible box: ErrDestination.
 func Destinations(ctx context.Context, d *app.Deps, u *app.Utilisateur, boitierID int64) ([]formulaire.Option, string, error) {
 	if u == nil {
 		return nil, "", ErrDestination

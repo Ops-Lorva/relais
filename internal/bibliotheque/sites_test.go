@@ -9,8 +9,8 @@ import (
 	"testing"
 )
 
-// Dossiers par site : un arbre par site, créé au premier besoin, dans la
-// bibliothèque sous « Sites ».
+// Folders per site: one tree per site, created on first need, in the
+// library under "Sites".
 
 func TestRacineSiteAuPremierBesoin(t *testing.T) {
 	d, _, _ := preparerGarde(t)
@@ -37,9 +37,8 @@ func TestRacineSiteAuPremierBesoin(t *testing.T) {
 	}
 }
 
-// TestFilDossierDeSite : un dossier de site s'ouvre encore par son
-// adresse, son fil d'Ariane porte le nom du site ; un site invisible ne
-// s'ouvre pas.
+// TestFilDossierDeSite: a site folder still opens by its address, its
+// breadcrumb carries the site's name; an invisible site does not open.
 func TestFilDossierDeSite(t *testing.T) {
 	_, mux, g := preparerGarde(t)
 	b := lire(mux, "/library?folder="+id(g.racine1), admin).Body.String()
@@ -57,7 +56,7 @@ func TestDossierDeSite(t *testing.T) {
 	if w.Code != http.StatusSeeOther {
 		t.Fatalf("création : %d %s", w.Code, w.Body)
 	}
-	// Le même nom existe au site 2 et peut exister dans la bibliothèque.
+	// The same name exists at site 2 and may exist in the library.
 	if n := compter(t, d, `SELECT COUNT(*) FROM dossiers WHERE nom = 'Rapports' AND site_id = 1 AND parent_id = ?`, g.racine1); n != 1 {
 		t.Fatalf("%d dossiers Rapports au site 1", n)
 	}
@@ -72,7 +71,7 @@ func TestDossierDeSite(t *testing.T) {
 			t.Errorf("%q absent :\n%s", attendu, b)
 		}
 	}
-	// Léa lit, l'écriture reste à l'admin comme dans toute la bibliothèque.
+	// Léa reads, writing stays with the admin as in the whole library.
 	if w := poster(mux, "/library/folders", url.Values{"parent": {id(g.racine1)}, "nom": {"Lea"}}, lea3); w.Code != http.StatusForbidden {
 		t.Errorf("création par Léa : %d", w.Code)
 	}
@@ -106,9 +105,9 @@ func TestDeplacementEntreSitesRefuse(t *testing.T) {
 	for _, v := range []url.Values{
 		{"dossier": {id(g.rapports)}, "vers": {id(g.racine1)}}, // site 2 → site 1
 		{"dossier": {id(sous1)}, "vers": {id(g.rapports)}},     // site 1 → site 2
-		{"dossier": {id(sous1)}, "vers": {""}},                 // site → bibliothèque
+		{"dossier": {id(sous1)}, "vers": {""}},                 // site → library
 		{"dossier": {id(sous1)}, "vers": {id(g.cisco)}},
-		{"dossier": {id(g.cisco)}, "vers": {id(g.racine1)}}, // bibliothèque → site
+		{"dossier": {id(g.cisco)}, "vers": {id(g.racine1)}}, // library → site
 	} {
 		if w := poster(mux, "/library/move", v, admin); w.Code != http.StatusConflict {
 			t.Errorf("glisser %v : %d", v, w.Code)
@@ -121,15 +120,15 @@ func TestDeplacementEntreSitesRefuse(t *testing.T) {
 	if apres := etat(t, d); apres != avant {
 		t.Errorf("arbre modifié :\n%s\n%s", avant, apres)
 	}
-	// Dans un même site, le déplacement reste permis.
+	// Within one site, moving stays allowed.
 	autre := dossier(t, d, &g.racine2, "Archives")
 	if w := poster(mux, "/library/move", url.Values{"dossier": {id(autre)}, "vers": {id(g.rapports)}}, admin); w.Code != http.StatusSeeOther {
 		t.Errorf("même site : %d", w.Code)
 	}
 }
 
-// Le menu d'un dossier de site ne propose que des parents de ce site, et
-// aucun menu sur la racine.
+// The menu of a site folder only offers parents of that site, and no menu
+// on the root.
 func TestMenuDossierDeSite(t *testing.T) {
 	d, mux, g := preparerGarde(t)
 	sous1 := dossier(t, d, &g.racine1, "Configs")

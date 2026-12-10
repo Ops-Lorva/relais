@@ -13,19 +13,19 @@ import (
 	"github.com/Ops-Lorva/relais/internal/droits"
 )
 
-// Garde des dossiers de site : Léa (technicienne du site 1 seulement) ne
-// voit rien du site 2, ni par la page, ni par une route d'action.
+// Guard of the site folders: Léa (technician of site 1 only) sees nothing
+// of site 2, neither through the page nor through an action route.
 
-// lea3 ne voit que le site 1.
+// lea3 only sees site 1.
 var lea3 = &app.Utilisateur{ID: 3, Nom: "Lea", Role: "technicien", Droits: droits.Technicien(), Sites: []int64{1}}
 
-// gardeSites prépare deux sites, Léa sur le site 1, un boîtier en ligne au
-// site 1, l'arbre de chaque site (racine, « Rapports ») avec un fichier,
-// un dossier « Cisco » de la bibliothèque, et rend les identifiants.
+// gardeSites prepares two sites, Léa on site 1, an online box at site 1,
+// the tree of each site (root, "Rapports") with a file, a "Cisco" library
+// folder, and returns the identifiers.
 type gardeSites struct {
-	cisco                      int64 // dossier de la bibliothèque
-	racine1, racine2, rapports int64 // racines des sites 1 et 2, sous-dossier du site 2
-	fichier1, fichier2         int64 // fichiers des sites 1 et 2
+	cisco                      int64 // library folder
+	racine1, racine2, rapports int64 // roots of sites 1 and 2, subfolder of site 2
+	fichier1, fichier2         int64 // files of sites 1 and 2
 }
 
 func preparerGarde(t *testing.T) (*app.Deps, *http.ServeMux, gardeSites) {
@@ -99,7 +99,7 @@ func TestGardeListe(t *testing.T) {
 
 func TestGardeTousSites(t *testing.T) {
 	_, mux, g := preparerGarde(t)
-	for _, u := range []*app.Utilisateur{admin, technicien} { // technicien : tous sites
+	for _, u := range []*app.Utilisateur{admin, technicien} { // technician: all sites
 		if w := lire(mux, "/library?folder="+id(g.rapports), u); w.Code != http.StatusOK || !strings.Contains(w.Body.String(), "est-secret.md") {
 			t.Errorf("%s : dossier du site 2 : %d", u.Nom, w.Code)
 		}
@@ -136,8 +136,8 @@ func TestGardeEnvoiVersBoitier(t *testing.T) {
 	}
 }
 
-// ecritures sont les routes d'écriture, chacune avec un formulaire qui
-// vise l'arbre du site 2 ; Léa n'y change rien.
+// ecritures are the write routes, each with a form that targets site 2's
+// tree; Léa changes nothing there.
 func ecritures(g gardeSites) map[string]url.Values {
 	return map[string]url.Values{
 		"/library/folders": {"parent": {id(g.rapports)}, "nom": {"Intrus"}},
@@ -151,7 +151,8 @@ func ecritures(g gardeSites) map[string]url.Values {
 	}
 }
 
-// etat résume l'arbre du site 2 pour vérifier qu'une route n'y a rien changé.
+// etat summarises site 2's tree to check that a route changed nothing
+// there.
 func etat(t *testing.T, d *app.Deps) string {
 	t.Helper()
 	var s string
@@ -203,7 +204,7 @@ func TestGardeEnvoiFichier(t *testing.T) {
 	}
 }
 
-// Une source de fichiers ne se copie pas dans l'arbre d'un site invisible.
+// A file source is not copied into the tree of an invisible site.
 func TestGardeCopieSource(t *testing.T) {
 	d, mux, g := preparerGarde(t)
 	el := elementFichier(t, d, "Modèles", true)
@@ -215,9 +216,9 @@ func TestGardeCopieSource(t *testing.T) {
 	}
 }
 
-// Les fonctions du paquet vérifient elles-mêmes la visibilité : un
-// appelant qui oublie la garde (une autre page, un futur droit
-// d'écriture) ne lit ni n'écrit l'arbre d'un site invisible.
+// The package's functions check visibility themselves: a caller who
+// forgets the guard (another page, a future write right) neither reads
+// nor writes the tree of an invisible site.
 func TestGardeFonctions(t *testing.T) {
 	d, _, g := preparerGarde(t)
 	ctx := context.Background()

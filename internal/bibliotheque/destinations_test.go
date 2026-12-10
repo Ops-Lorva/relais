@@ -15,8 +15,8 @@ import (
 	"github.com/Ops-Lorva/relais/internal/i18n"
 )
 
-// Destination des fichiers déposés par un script (« Ranger le résultat
-// dans ») : résolution en dossier réel, droits, choix proposés.
+// Destination of the files dropped by a script ("Ranger le résultat
+// dans"): resolution into a real folder, rights, offered choices.
 
 func reglageResultats(t *testing.T, d *app.Deps) string {
 	t.Helper()
@@ -25,7 +25,7 @@ func reglageResultats(t *testing.T, d *app.Deps) string {
 	return v
 }
 
-// Le nom du dossier créé suit la langue de ctx (celle du lanceur).
+// The name of the created folder follows ctx's language (the launcher's).
 func TestDossierResultatsAuPremierUsage(t *testing.T) {
 	d, _, g := preparerGarde(t)
 	ctx := i18n.AvecLangue(context.Background(), "fr")
@@ -46,8 +46,8 @@ func TestDossierResultatsAuPremierUsage(t *testing.T) {
 		t.Errorf("second usage : %d %v", b, err)
 	}
 
-	// Un réglage qui vise un dossier disparu ou un dossier de site est
-	// ignoré : on retombe sur « Résultats », sans en créer un second.
+	// A setting that targets a vanished folder or a site folder is ignored:
+	// we fall back on "Résultats", without creating a second one.
 	for _, v := range []string{"999", strconv.FormatInt(g.rapports, 10), "n'importe"} {
 		if _, err := d.DB.Exec(`UPDATE reglages SET valeur = ? WHERE cle = 'dossier_resultats'`, v); err != nil {
 			t.Fatal(err)
@@ -93,8 +93,8 @@ func TestReglageDossierResultats(t *testing.T) {
 	}
 }
 
-// preparerDestinations ajoute au décor de la garde un boîtier sans site
-// (6), un boîtier du site 2 (7) et un sous-dossier du site 1.
+// preparerDestinations adds to the guard's setup a box without a site
+// (6), a box of site 2 (7) and a subfolder of site 1.
 func preparerDestinations(t *testing.T) (*app.Deps, gardeSites, int64) {
 	t.Helper()
 	d, _, g := preparerGarde(t)
@@ -115,27 +115,27 @@ func TestResoudreDestination(t *testing.T) {
 		u           *app.Utilisateur
 		boitier     int64
 		destination string
-		attendu     int64 // -1 : refusé
+		attendu     int64 // -1: refused
 	}{
 		{lea3, 4, "", 0},
 		{lea3, 4, agentproto.DestinationSite, g.racine1},
 		{lea3, 4, agentproto.DestinationBibliotheque, resultats},
 		{lea3, 4, agentproto.DestinationDossier(configs), configs},
 		{lea3, 4, agentproto.DestinationDossier(resultats), resultats},
-		{lea3, 4, agentproto.DestinationDossier(g.rapports), -1}, // autre site
-		{lea3, 4, agentproto.DestinationDossier(g.cisco), -1},    // bibliothèque : admin
+		{lea3, 4, agentproto.DestinationDossier(g.rapports), -1}, // other site
+		{lea3, 4, agentproto.DestinationDossier(g.cisco), -1},    // library: admin
 		{lea3, 4, agentproto.DestinationDossier(999), -1},
 		{lea3, 4, "n'importe", -1},
-		{lea3, 7, agentproto.DestinationSite, -1}, // boîtier invisible
+		{lea3, 7, agentproto.DestinationSite, -1}, // invisible box
 		{lea3, 7, agentproto.DestinationBibliotheque, -1},
-		{lea3, 6, agentproto.DestinationSite, -1}, // boîtier sans site
+		{lea3, 6, agentproto.DestinationSite, -1}, // box without a site
 		{lea3, 6, agentproto.DestinationBibliotheque, resultats},
 		{lea3, 99, agentproto.DestinationBibliotheque, -1},
 		{admin, 4, agentproto.DestinationDossier(g.cisco), g.cisco},
-		{admin, 4, agentproto.DestinationDossier(g.rapports), -1}, // pas le site du boîtier
+		{admin, 4, agentproto.DestinationDossier(g.rapports), -1}, // not the box's site
 		{admin, 7, agentproto.DestinationDossier(g.rapports), g.rapports},
 		{technicien, 4, agentproto.DestinationDossier(g.cisco), -1},
-		// Exécution locale : seul le boîtier est authentifié (jeton d'agent).
+		// Local execution: only the box is authenticated (agent token).
 		{nil, 4, agentproto.DestinationSite, g.racine1},
 		{nil, 6, agentproto.DestinationBibliotheque, resultats},
 		{nil, 4, agentproto.DestinationDossier(configs), -1},
@@ -218,10 +218,9 @@ func TestDestinations(t *testing.T) {
 	}
 }
 
-// TestDossiersSystemeTraduits : le dossier des résultats et son dossier
-// Configurations, créés en français, s'affichent dans la langue de qui
-// regarde ; la base garde leur nom. Un dossier renommé à la main reste
-// tel quel.
+// TestDossiersSystemeTraduits: the results folder and its Configurations
+// folder, created in French, are displayed in the viewer's language; the
+// database keeps their name. A folder renamed by hand stays as is.
 func TestDossiersSystemeTraduits(t *testing.T) {
 	d, _, _ := preparerGarde(t)
 	fr := i18n.AvecLangue(context.Background(), "fr")

@@ -27,8 +27,8 @@ interface GigabitEthernet0/1
 end
 `
 
-// archiveIOS rend le début d'une archive tar d'image IOS, dont la première
-// entrée est le fichier info.
+// archiveIOS returns the start of an IOS image tar archive, whose first
+// entry is the info file.
 func archiveIOS(t *testing.T, premier string) []byte {
 	t.Helper()
 	var b bytes.Buffer
@@ -72,8 +72,8 @@ func TestDetecterType(t *testing.T) {
 	}
 }
 
-// requeteSansType écrit un envoi tel que le navigateur le fait quand le
-// type est laissé sur « automatique ».
+// requeteSansType writes an upload as the browser does when the type is
+// left on "automatic".
 func requeteSansType(t *testing.T, dossierID int64, nom string, contenu []byte) *http.Request {
 	t.Helper()
 	var corps bytes.Buffer
@@ -113,7 +113,7 @@ func TestEnvoiTypeDetecte(t *testing.T) {
 			t.Errorf("%s : type %q taille %d, attendu %q %d", c.nom, typ, taille, c.attendu, len(c.contenu))
 		}
 	}
-	// Un type choisi l'emporte sur la détection.
+	// A chosen type wins over the detection.
 	if w := servir(mux, requeteEnvoi(t, cisco, "outil.cfg", []byte("x")), admin); w.Code != http.StatusSeeOther {
 		t.Fatalf("type choisi : %d", w.Code)
 	}
@@ -136,7 +136,7 @@ func TestSupprimerDossierVide(t *testing.T) {
 	if n := compter(t, d, `SELECT COUNT(*) FROM journal WHERE acteur_id = ? AND action = 'library.audit.folder_deleted' AND detail = 'Vide'`, admin.ID); n != 1 {
 		t.Errorf("journal : %d ligne(s)", n)
 	}
-	// À la racine, retour à la racine.
+	// At the root, back to the root.
 	w = poster(mux, "/library/folders/"+strconv.FormatInt(cisco, 10)+"/delete", nil, admin)
 	if w.Code != http.StatusSeeOther || w.Header().Get("Location") != "/library" {
 		t.Fatalf("suppression racine : %d %q", w.Code, w.Header().Get("Location"))
@@ -181,8 +181,8 @@ func TestSupprimerDossierTechnicien(t *testing.T) {
 	}
 }
 
-// TestPageDossierSobre : un bouton d'ajout, un menu du dossier, un
-// stockage discret ; aucun champ sans libellé.
+// TestPageDossierSobre: an add button, a folder menu, a discreet storage;
+// no field without a label.
 func TestPageDossierSobre(t *testing.T) {
 	d, mux := hub(t)
 	cisco := dossier(t, d, nil, "Cisco")
@@ -199,15 +199,15 @@ func TestPageDossierSobre(t *testing.T) {
 			t.Errorf("page avec %q", absent)
 		}
 	}
-	// Le technicien ne voit ni ajout ni menu.
+	// The technician sees neither add nor menu.
 	w = servir(mux, httptest.NewRequest("GET", "/library?folder="+strconv.FormatInt(cisco, 10), nil), technicien)
 	if c := w.Body.String(); strings.Contains(c, "Ajouter un fichier") || strings.Contains(c, "/delete") {
 		t.Error("actions visibles pour le technicien")
 	}
 }
 
-// TestFicheTypeFacultatif : la fiche propose « aucun type » ; un fichier
-// sans type n'est pas présenté comme une image système.
+// TestFicheTypeFacultatif: the sheet offers "no type"; a file without a
+// type is not presented as a system image.
 func TestFicheTypeFacultatif(t *testing.T) {
 	d, mux := hub(t)
 	cisco := dossier(t, d, nil, "Cisco")
@@ -247,7 +247,7 @@ func TestJournalRenommerDeplacerDossier(t *testing.T) {
 			t.Errorf("journal du déplacement %q : %d ligne(s)", detail, n)
 		}
 	}
-	// Un échec ne se journalise pas.
+	// A failure is not logged.
 	poster(mux, c+"/rename", url.Values{"nom": {"Cisco"}}, admin)
 	poster(mux, c+"/move", url.Values{"parent": {strconv.FormatInt(ubnt, 10)}}, admin)
 	if n := compter(t, d, `SELECT COUNT(*) FROM journal WHERE action IN ('library.audit.folder_renamed', 'library.audit.folder_moved')`); n != 3 {

@@ -10,20 +10,20 @@ import (
 	"unicode/utf8"
 )
 
-// teteMax est ce qu'on lit du début d'un fichier pour en deviner le type.
+// teteMax is what is read from the start of a file to guess its type.
 const teteMax = 8 << 10
 
-// lireTete rend le début de r, sans le consommer : la suite se lit sur le
-// lecteur rendu.
+// lireTete returns the start of r, without consuming it: the rest is read
+// from the returned reader.
 func lireTete(r io.Reader) ([]byte, io.Reader) {
 	b := bufio.NewReaderSize(r, teteMax)
-	tete, _ := b.Peek(teteMax) // un fichier court rend moins, et une erreur
+	tete, _ := b.Peek(teteMax) // a short file returns less, and an error
 	return tete, b
 }
 
-// detecterType devine le type d'un fichier par son extension, puis par son
-// contenu quand l'extension ne suffit pas. Le mot rendu passe par la même
-// conversion que le type d'un fichier.yaml.
+// detecterType guesses a file's type by its extension, then by its
+// content when the extension is not enough. The returned word goes
+// through the same conversion as the type of a fichier.yaml.
 func detecterType(nom string, tete []byte) string {
 	nom = strings.ToLower(nom)
 	ext := path.Ext(nom)
@@ -46,8 +46,8 @@ func detecterType(nom string, tete []byte) string {
 	return typeBibliotheque("")
 }
 
-// tarIOS dit si tete commence une archive tar d'image IOS : sa première
-// entrée est le fichier info, ou porte un nom d'image (…-mz…, …k9…).
+// tarIOS says whether tete starts an IOS image tar archive: its first
+// entry is the info file, or carries an image name (…-mz…, …k9…).
 func tarIOS(tete []byte) bool {
 	h, err := tar.NewReader(bytes.NewReader(tete)).Next()
 	if err != nil {
@@ -57,14 +57,14 @@ func tarIOS(tete []byte) bool {
 	return n == "info" || strings.Contains(n, "-mz") || strings.Contains(n, "k9")
 }
 
-// marqueursIOS sont des débuts de ligne propres à une configuration IOS.
+// marqueursIOS are line starts specific to an IOS configuration.
 var marqueursIOS = []string{"building configuration", "current configuration", "version ", "hostname ",
 	"interface ", "service ", "enable secret", "line vty", "ip route ", "end"}
 
-// configIOS dit si tete est du texte qui ressemble à une configuration
-// IOS : au moins trois marqueurs distincts en début de ligne.
+// configIOS says whether tete is text that looks like an IOS
+// configuration: at least three distinct markers at the start of a line.
 func configIOS(tete []byte) bool {
-	// Le début lu peut couper un caractère : les derniers octets ne comptent pas.
+	// The start read may cut a character: the last bytes do not count.
 	if bytes.IndexByte(tete, 0) >= 0 || !utf8.Valid(tete[:max(0, len(tete)-utf8.UTFMax)]) {
 		return false
 	}

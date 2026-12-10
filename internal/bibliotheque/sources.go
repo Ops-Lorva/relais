@@ -24,26 +24,26 @@ import (
 	"github.com/Ops-Lorva/relais/internal/ui"
 )
 
-// brancheSource est une source, ou un de ses dossiers, dans l'arbre de
+// brancheSource is a source, or one of its folders, in the tree of
 // Scripts › Fichiers.
 type brancheSource struct {
 	SourceID   int64
 	Nom        string
-	Dossier    string // "" pour la source elle-même
+	Dossier    string // "" for the source itself
 	Profondeur int
 	Compte     int
 	Courant    bool
 }
 
-// Niveau rend le niveau de la branche dans l'arbre (0 pour une source,
-// 1 pour un dossier).
+// Niveau returns the branch's level in the tree (0 for a source, 1 for a
+// folder).
 func (b brancheSource) Niveau() int { return b.Profondeur }
 
-// Lien rend l'adresse de la liste ouverte sur la branche.
+// Lien returns the address of the list opened on the branch.
 func (b brancheSource) Lien() string { return lienFichiersSource(b.SourceID, b.Dossier) }
 
-// lienFichiersSource rend l'adresse de Scripts › Fichiers ouverte sur un
-// dossier d'une source (0 : toutes les sources).
+// lienFichiersSource returns the address of Scripts › Fichiers opened on
+// a folder of a source (0: all sources).
 func lienFichiersSource(source int64, dossier string) string {
 	v := url.Values{}
 	if source != 0 {
@@ -58,7 +58,7 @@ func lienFichiersSource(source int64, dossier string) string {
 	return "/scripts/files"
 }
 
-// ElementFichier est une configuration d'une source, en lecture seule.
+// ElementFichier is a configuration of a source, read-only.
 type ElementFichier struct {
 	ID, SourceID               int64
 	Source, Nom, Fichier       string
@@ -68,47 +68,48 @@ type ElementFichier struct {
 	Type, Compatibilite, Notes string
 }
 
-// TypeLibelle rend le type de l'élément dans la langue donnée.
+// TypeLibelle returns the element's type in the given language.
 func (e ElementFichier) TypeLibelle(langue string) string {
 	return Fichier{Type: e.Type}.TypeLibelle(langue)
 }
 
-// vueFichiersSources est la donnée de la page Scripts › Fichiers.
+// vueFichiersSources is the data of the Scripts › Fichiers page.
 type vueFichiersSources struct {
 	Onglets  []ui.Onglet
 	Arbre    []brancheSource
-	Tout     bool // aucune source choisie : tous les fichiers
+	Tout     bool // no source chosen: all files
 	Elements []ElementFichier
 }
 
-// vueElement est la donnée de la page d'un élément de source.
+// vueElement is the data of a source element's page.
 type vueElement struct {
 	Element  ElementFichier
-	Dossiers []Noeud // destinations d'une copie
+	Dossiers []Noeud // destinations of a copy
 }
 
-// LienSource rend l'adresse de la liste ouverte sur la source de l'élément.
+// LienSource returns the address of the list opened on the element's
+// source.
 func (v vueElement) LienSource() string { return lienFichiersSource(v.Element.SourceID, "") }
 
-// LienDossier rend l'adresse de la liste ouverte sur son dossier.
+// LienDossier returns the address of the list opened on its folder.
 func (v vueElement) LienDossier() string {
 	return lienFichiersSource(v.Element.SourceID, v.Element.Dossier)
 }
 
-// manifesteFichier est la part du fichier.yaml reprise dans une copie.
+// manifesteFichier is the part of the fichier.yaml taken into a copy.
 type manifesteFichier struct {
 	Type          string         `yaml:"type"`
 	Compatibilite scripts.Textes `yaml:"compatibilite"`
 	Notes         string         `yaml:"notes"`
 }
 
-// TypeBibliotheque rend le type de la bibliothèque qui correspond à un
-// type libre (fichier.yaml, filtre d'un paramètre fichier) : « ios » →
-// « Image système » ; « Autre » pour un type inconnu.
+// TypeBibliotheque returns the library type matching a free type
+// (fichier.yaml, filter of a file parameter): "ios" → "Image système";
+// "Autre" for an unknown type.
 func TypeBibliotheque(t string) string { return typeBibliotheque(t) }
 
-// typeBibliotheque rend le type de la bibliothèque qui correspond au type
-// libre d'un fichier.yaml.
+// typeBibliotheque returns the library type matching the free type of a
+// fichier.yaml.
 func typeBibliotheque(t string) string {
 	switch strings.ToLower(strings.TrimSpace(t)) {
 	case "config", "configuration", "conf":
@@ -125,7 +126,7 @@ func typeBibliotheque(t string) string {
 	return "Autre"
 }
 
-// elementsFichiers rend les configurations des sources actives.
+// elementsFichiers returns the configurations of the active sources.
 func elementsFichiers(ctx context.Context, d *app.Deps) ([]ElementFichier, error) {
 	l, err := sources.Elements(ctx, d, "fichier")
 	if err != nil {
@@ -144,9 +145,9 @@ func elementsFichiers(ctx context.Context, d *app.Deps) ([]ElementFichier, error
 	return v, nil
 }
 
-// arbreSources rend les sources actives qui portent des configurations et
-// leurs dossiers, dans l'ordre de Elements ; la branche (source, dossier)
-// est marquée courante.
+// arbreSources returns the active sources that carry configurations and
+// their folders, in Elements order; the branch (source, folder) is marked
+// current.
 func arbreSources(l []ElementFichier, source int64, dossier string) []brancheSource {
 	var a []brancheSource
 	racine := -1
@@ -168,8 +169,8 @@ func arbreSources(l []ElementFichier, source int64, dossier string) []brancheSou
 	return a
 }
 
-// pageFichiersSources rend Scripts › Fichiers : les fichiers des sources
-// actives, en lecture seule, ouverts sur ?o=<source>&path=<dossier>.
+// pageFichiersSources renders Scripts › Fichiers: the files of the active
+// sources, read-only, opened on ?o=<source>&path=<dossier>.
 func pageFichiersSources(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	ctx := r.Context()
 	q := r.URL.Query()
@@ -205,8 +206,8 @@ func pageFichiersSources(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	ui.Afficher(w, r, gabarits, "fichiers-sources", ui.Page{Titre: i18n.TC(ctx, "ui.scripts.files"), Nav: "scripts", Donnees: v})
 }
 
-// versFichiersSources mène les anciennes adresses d'une source dans la
-// bibliothèque (/library?source=N&path=…) à Scripts › Fichiers.
+// versFichiersSources leads a source's old addresses in the library
+// (/library?source=N&path=…) to Scripts › Fichiers.
 func versFichiersSources(w http.ResponseWriter, r *http.Request, v string) {
 	source, ok := parametre(v)
 	if !ok || source == nil {
@@ -216,7 +217,7 @@ func versFichiersSources(w http.ResponseWriter, r *http.Request, v string) {
 	http.Redirect(w, r, lienFichiersSource(*source, strings.Trim(r.URL.Query().Get("path"), "/")), http.StatusMovedPermanently)
 }
 
-// elementActif rend la configuration id d'une source active.
+// elementActif returns configuration id of an active source.
 func elementActif(ctx context.Context, d *app.Deps, id int64) (ElementFichier, error) {
 	l, err := elementsFichiers(ctx, d)
 	if err != nil {
@@ -249,7 +250,7 @@ func pageElement(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	ui.Afficher(w, r, gabarits, "source", ui.Page{Titre: e.Nom, Nav: "scripts", Donnees: v})
 }
 
-// telechargerElement rend le contenu d'un fichier d'une source active.
+// telechargerElement returns the content of a file of an active source.
 func telechargerElement(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	id, ok := idChemin(w, r)
 	if !ok {
@@ -283,8 +284,8 @@ func telechargerElement(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	}
 }
 
-// nomLibre rend nom s'il est libre dans le dossier, sinon « nom (2).ext »,
-// « nom (3).ext »… : une copie n'écrase jamais un fichier.
+// nomLibre returns nom if it is free in the folder, otherwise "nom
+// (2).ext", "nom (3).ext"…: a copy never overwrites a file.
 func nomLibre(ctx context.Context, d *app.Deps, dossierID int64, nom string) (string, error) {
 	ext := path.Ext(nom)
 	base := strings.TrimSuffix(nom, ext)
@@ -301,9 +302,9 @@ func nomLibre(ctx context.Context, d *app.Deps, dossierID int64, nom string) (st
 	}
 }
 
-// CopierElement copie en flux la configuration id d'une source active dans
-// le dossier dossierID, par le même chemin d'écriture chiffrée qu'un envoi,
-// et rend l'identifiant du nouveau fichier.
+// CopierElement copies as a stream configuration id of an active source
+// into folder dossierID, through the same encrypted write path as an
+// upload, and returns the new file's identifier.
 func CopierElement(ctx context.Context, d *app.Deps, id, dossierID int64, u *app.Utilisateur) (int64, error) {
 	e, err := elementActif(ctx, d, id)
 	if err != nil {

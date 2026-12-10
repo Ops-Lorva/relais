@@ -30,13 +30,14 @@ func TestDeplacerFichier(t *testing.T) {
 	if n := compter(t, d, `SELECT COUNT(*) FROM fichiers WHERE id = ? AND dossier_id = ?`, f, outils); n != 1 {
 		t.Error("fichier non déplacé")
 	}
-	// Le contenu suit : le chemin chiffré ne dépend pas du dossier.
+	// The content follows: the encrypted path does not depend on the folder.
 	w = servir(mux, httptest.NewRequest("GET", "/library/files/"+id(f)+"/download", nil), admin)
 	if w.Code != 200 || w.Body.String() != "contenu" {
 		t.Errorf("téléchargement : %d %q", w.Code, w.Body.String())
 	}
 
-	// Un dossier glissé sur la racine y remonte ; sans retour, on va à la destination.
+	// A folder dragged onto the root moves up there; without a return, we go
+	// to the destination.
 	sous := dossier(t, d, &cisco, "Catalyst")
 	w = poster(mux, "/library/move", url.Values{"dossier": {id(sous)}, "vers": {""}}, admin)
 	if w.Code != http.StatusSeeOther || w.Header().Get("Location") != "/library" {
@@ -49,7 +50,7 @@ func TestDeplacerFichier(t *testing.T) {
 		t.Errorf("%d entrées au journal", n)
 	}
 
-	// Un fichier ne va pas à la racine ; ni fichier ni dossier : refusé.
+	// A file does not go to the root; neither file nor folder: refused.
 	for _, v := range []url.Values{
 		{"fichier": {id(f)}, "vers": {""}},
 		{"vers": {id(cisco)}},
@@ -110,8 +111,8 @@ func TestNomPrisRefuse(t *testing.T) {
 	}
 }
 
-// TestEnvoiMultiple : plusieurs fichiers par le même envoi en flux ; un
-// nom déjà pris est refusé sans écraser l'existant.
+// TestEnvoiMultiple: several files through the same streamed upload; a
+// name already taken is refused without overwriting the existing one.
 func TestEnvoiMultiple(t *testing.T) {
 	d, mux := hub(t)
 	cisco := dossier(t, d, nil, "Cisco")
@@ -148,7 +149,7 @@ func TestEnvoiMultiple(t *testing.T) {
 		t.Errorf("a.bin écrasé : %d %v", taille, err)
 	}
 
-	// La page propose l'envoi multiple, le dépôt et le suivi par fichier.
+	// The page offers multiple upload, drop and per-file tracking.
 	corps := servir(mux, httptest.NewRequest("GET", "/library?folder="+id(cisco), nil), admin).Body.String()
 	for _, m := range []string{`name="fichier" multiple`, "data-depot", "data-avancement", "Envoi de {0}"} {
 		if !strings.Contains(corps, m) {
@@ -177,7 +178,7 @@ func TestTechnicien403(t *testing.T) {
 		t.Error("dossier déplacé par une technicienne")
 	}
 
-	// Rien à glisser pour elle ; l'admin, lui, peut glisser fichiers et dossiers.
+	// Nothing to drag for her; the admin, though, can drag files and folders.
 	page := "/library?folder=" + id(cisco)
 	if corps := servir(mux, httptest.NewRequest("GET", page, nil), technicien).Body.String(); strings.Contains(corps, "draggable") || strings.Contains(corps, "data-cible") {
 		t.Error("glisser proposé à une technicienne")
