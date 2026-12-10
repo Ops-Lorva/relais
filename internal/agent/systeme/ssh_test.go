@@ -26,7 +26,7 @@ func TestSSHMotDePasse(t *testing.T) {
 		t.Fatalf("%v", x.lances())
 	}
 
-	// Retour à non : même fichier, valeur inverse, rechargé.
+	// Back to no: same file, opposite value, reloaded.
 	x = &fauxExecuteur{}
 	d.SSHMotDePasse = false
 	d.Version++
@@ -40,8 +40,8 @@ func TestSSHMotDePasse(t *testing.T) {
 	}
 }
 
-// TestSSHRefuse : si sshd -t refuse la configuration, l'ancien fichier est
-// remis, ssh n'est pas rechargé et l'erreur est remontée.
+// TestSSHRefuse: if sshd -t refuses the configuration, the old file is
+// put back, ssh is not reloaded and the error is reported.
 func TestSSHRefuse(t *testing.T) {
 	racine := nouvelleRacine(t)
 	Appliquer(deposerDemande(t, demandeType()), &fauxExecuteur{}, racine)

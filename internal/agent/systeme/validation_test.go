@@ -9,8 +9,8 @@ import (
 	"testing"
 )
 
-// TestDemandeHostile : une demande mal formée ou hostile n'écrit rien sur
-// le système et ne lance rien ; le résultat dit pourquoi.
+// TestDemandeHostile: a malformed or hostile request writes nothing on
+// the system and starts nothing; the result says why.
 func TestDemandeHostile(t *testing.T) {
 	valide := func(modifier func(m map[string]any)) []byte {
 		b, _ := json.Marshal(demandeType())
@@ -79,8 +79,8 @@ func TestDemandeHostile(t *testing.T) {
 	}
 }
 
-// TestLienSymboliqueRefuse : demande.json remplacée par un lien (vers un
-// fichier lisible par root seulement, par exemple) : refusée sans le suivre.
+// TestLienSymboliqueRefuse: demande.json replaced by a link (to a file
+// readable by root only, for instance): refused without following it.
 func TestLienSymboliqueRefuse(t *testing.T) {
 	cible := filepath.Join(t.TempDir(), "ailleurs.json")
 	b, _ := json.Marshal(demandeType())
@@ -98,7 +98,7 @@ func TestLienSymboliqueRefuse(t *testing.T) {
 		t.Fatalf("appliquée : %v %v", fichiers(t, racine), x.lances())
 	}
 
-	// Dossier systeme/ remplacé par un lien : refusé aussi.
+	// systeme/ folder replaced by a link: refused too.
 	dossier = t.TempDir()
 	autre := t.TempDir()
 	os.WriteFile(filepath.Join(autre, "demande.json"), b, 0o600)
@@ -114,8 +114,8 @@ func TestLienSymboliqueRefuse(t *testing.T) {
 	}
 }
 
-// TestDemandeEcrivableParTous : une demande que d'autres que son
-// propriétaire peuvent modifier est refusée.
+// TestDemandeEcrivableParTous: a request that others than its owner can
+// modify is refused.
 func TestDemandeEcrivableParTous(t *testing.T) {
 	dossier := deposerDemande(t, demandeType())
 	os.Chmod(filepath.Join(dossier, FichierDemande), 0o666)
@@ -128,7 +128,7 @@ func TestDemandeEcrivableParTous(t *testing.T) {
 
 func TestFuseauInconnu(t *testing.T) {
 	d := demandeType()
-	d.Fuseau = "Asia/Tokyo" // existe, mais hors de la liste
+	d.Fuseau = "Asia/Tokyo" // exists, but outside the list
 	dossier := deposerDemande(t, d)
 	racine := nouvelleRacine(t)
 	x := &fauxExecuteur{}
@@ -136,7 +136,7 @@ func TestFuseauInconnu(t *testing.T) {
 	if r.OK || !strings.Contains(r.Erreur, "fuseau") {
 		t.Fatalf("%+v", r)
 	}
-	// Dans la liste, mais absent du système (tzdata) : refusé aussi.
+	// In the list, but missing from the system (tzdata): refused too.
 	os.Remove(filepath.Join(racine, "usr/share/zoneinfo/Europe/Paris"))
 	r, _ = Appliquer(deposerDemande(t, demandeType()), x, racine)
 	if r.OK || !strings.Contains(r.Erreur, "fuseau") || len(x.lances()) != 0 {

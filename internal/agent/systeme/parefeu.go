@@ -11,26 +11,27 @@ import (
 
 const (
 	fichierParefeu  = "etc/relais/parefeu.nft"
-	interfaceWifi   = "wlan0"        // Wi‑Fi de gestion
-	reseauWifi      = "10.42.0.0/24" // ses clients
-	interfaceTunnel = "relais0"      // tunnel WireGuard vers le hub
-	// Tunnels d'administration posés hors de Relais (wg0…) : leurs
-	// adresses ne sont pas dans les réseaux privés, SSH y reste ouvert.
+	interfaceWifi   = "wlan0"        // management Wi‑Fi
+	reseauWifi      = "10.42.0.0/24" // its clients
+	interfaceTunnel = "relais0"      // WireGuard tunnel to the hub
+	// Administration tunnels set up outside Relais (wg0…): their addresses
+	// are not in the private networks, SSH stays open on them.
 	tunnelsAdmin = "wg*"
 )
 
-// horsInternet : destinations que le Wi‑Fi de gestion n'atteint pas à
-// travers le boîtier (réseaux privés, donc celui du client, liaison
-// locale, CGNAT, multidiffusion, réservé).
+// horsInternet: destinations the management Wi‑Fi does not reach through
+// the box (private networks, hence the client's, link-local, CGNAT,
+// multicast, reserved).
 var horsInternet = []string{
 	"0.0.0.0/8", "10.0.0.0/8", "100.64.0.0/10", "127.0.0.0/8", "169.254.0.0/16",
 	"172.16.0.0/12", "192.168.0.0/16", "224.0.0.0/3",
 }
 
-// reglesParefeu rend la table inet relais complète. Le fichier la crée,
-// la supprime puis la recrée : nft -f l'applique d'un bloc, sans toucher
-// aux autres tables (NetworkManager, Docker…). Une politique drop dans
-// une table suffit à jeter le paquet, quoi qu'acceptent les autres.
+// reglesParefeu returns the complete inet relais table. The file creates
+// it, deletes it then recreates it: nft -f applies it in one block,
+// without touching the other tables (NetworkManager, Docker…). A drop
+// policy in one table is enough to drop the packet, whatever the others
+// accept.
 func reglesParefeu(v validee) string {
 	var b strings.Builder
 	w := func(format string, args ...any) { fmt.Fprintf(&b, format+"\n", args...) }
@@ -98,12 +99,11 @@ func ensemble(b *strings.Builder, nom, typ string, pp []netip.Prefix) {
 		nom, typ, strings.Join(el, ", "))
 }
 
-// appliquerParefeu charge les règles à chaque demande : la table, perdue
-// au redémarrage, est toujours rechargée. De nouvelles règles sont d'abord
-// vérifiées par nft -c sur un fichier temporaire, puis renommées sur
-// parefeu.nft : un fichier refusé ne remplace jamais la dernière demande
-// acceptée, que relais-parefeu rejoue au démarrage. Il est gardé en
-// parefeu.nft.refuse pour le diagnostic.
+// appliquerParefeu loads the rules at each request: the table, lost on
+// reboot, is always reloaded. New rules are first checked by nft -c on a
+// temporary file, then renamed over parefeu.nft: a refused file never
+// replaces the last accepted request, which relais-parefeu replays at
+// boot. It is kept as parefeu.nft.refuse for diagnosis.
 func appliquerParefeu(ctx context.Context, x Executeur, racine string, v validee) error {
 	contenu := []byte(reglesParefeu(v))
 	chemin := filepath.Join(racine, fichierParefeu)
@@ -123,7 +123,7 @@ func appliquerParefeu(ctx context.Context, x Executeur, racine string, v validee
 			return fmt.Errorf("pare-feu refusé : %w", err)
 		}
 		if err := os.Rename(tmp, chemin); err != nil {
-			os.Remove(tmp) // notre propre fichier temporaire, jamais rien d'autre
+			os.Remove(tmp) // our own temporary file, never anything else
 			return err
 		}
 	}

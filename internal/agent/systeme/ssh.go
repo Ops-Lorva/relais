@@ -6,8 +6,8 @@ import (
 	"os"
 )
 
-// fichierSSHMotDePasse est lu par sshd avant 50-relais.conf du paquet
-// (PasswordAuthentication no) : la première valeur lue gagne.
+// fichierSSHMotDePasse is read by sshd before the package's
+// 50-relais.conf (PasswordAuthentication no): the first value read wins.
 const fichierSSHMotDePasse = "etc/ssh/sshd_config.d/40-relais-mot-de-passe.conf"
 
 func contenuSSH(motDePasse bool) string {
@@ -18,8 +18,8 @@ func contenuSSH(motDePasse bool) string {
 	return enTete + "PasswordAuthentication " + valeur + "\n"
 }
 
-// appliquerSSH active ou coupe le SSH par mot de passe. Si sshd -t refuse
-// la configuration, l'ancien fichier est remis et ssh n'est pas rechargé.
+// appliquerSSH enables or disables SSH by password. If sshd -t refuses
+// the configuration, the old file is put back and ssh is not reloaded.
 func appliquerSSH(ctx context.Context, x Executeur, racine string, v validee) error {
 	ancien, existait, err := lire(racine, fichierSSHMotDePasse)
 	if err != nil {

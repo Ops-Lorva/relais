@@ -15,21 +15,21 @@ const (
 	fichierTimesyncd = "etc/systemd/timesyncd.conf.d/relais.conf"
 )
 
-// ErreurNTPAbsent est remontée au hub quand systemd-timesyncd n'est pas
-// installé : les autres réglages sont appliqués, le résultat reste OK.
+// ErreurNTPAbsent is reported to the hub when systemd-timesyncd is not
+// installed: the other settings are applied, the result stays OK.
 const ErreurNTPAbsent = "NTP : service absent"
 
-// errNTPAbsent : étape NTP sautée, non bloquante (voir appliquer).
+// errNTPAbsent: NTP step skipped, non-blocking (see appliquer).
 var errNTPAbsent = errors.New(ErreurNTPAbsent)
 
-// Emplacements de l'unité systemd-timesyncd, relatifs à la racine.
+// Locations of the systemd-timesyncd unit, relative to the root.
 var unitesTimesyncd = []string{
 	"etc/systemd/system/systemd-timesyncd.service",
 	"usr/lib/systemd/system/systemd-timesyncd.service",
 	"lib/systemd/system/systemd-timesyncd.service",
 }
 
-// contenuTimesyncd : sans serveur, ceux de Debian (pas de ligne NTP=).
+// contenuTimesyncd: without a server, Debian's (no NTP= line).
 func contenuTimesyncd(ntp []string) string {
 	s := enTete + "[Time]\n"
 	if len(ntp) > 0 {
@@ -38,10 +38,10 @@ func contenuTimesyncd(ntp []string) string {
 	return s
 }
 
-// appliquerTemps pose le fuseau (lien /etc/localtime, /etc/timezone) et les
-// serveurs NTP ; timesyncd n'est redémarré que si ses serveurs changent.
-// Sans timesyncd installé, le fichier est posé (il servira à son
-// installation) et errNTPAbsent est rendue à chaque passage.
+// appliquerTemps sets the time zone (link /etc/localtime, /etc/timezone)
+// and the NTP servers; timesyncd is only restarted if its servers change.
+// Without timesyncd installed, the file is set (it will serve when it is
+// installed) and errNTPAbsent is returned at each pass.
 func appliquerTemps(ctx context.Context, x Executeur, racine string, v validee) error {
 	if err := poserFuseau(ctx, x, racine, v.Fuseau); err != nil {
 		return err
@@ -65,7 +65,8 @@ func appliquerTemps(ctx context.Context, x Executeur, racine string, v validee) 
 	return nil
 }
 
-// timesyncdInstalle dit si l'unité systemd-timesyncd existe sous racine.
+// timesyncdInstalle says whether the systemd-timesyncd unit exists under
+// racine.
 func timesyncdInstalle(racine string) bool {
 	for _, rel := range unitesTimesyncd {
 		if _, err := os.Stat(filepath.Join(racine, rel)); err == nil {
@@ -75,10 +76,10 @@ func timesyncdInstalle(racine string) bool {
 	return false
 }
 
-// poserFuseau passe par timedatectl set-timezone, qui prévient timedated
-// (sinon il affiche l'ancien fuseau jusqu'à son arrêt) ; timedatectl absent
-// ou en échec, le lien /etc/localtime est posé directement. L'ancien lien
-// est gardé avant.
+// poserFuseau goes through timedatectl set-timezone, which notifies
+// timedated (otherwise it shows the old time zone until it stops);
+// timedatectl missing or failing, the /etc/localtime link is set
+// directly. The old link is kept beforehand.
 func poserFuseau(ctx context.Context, x Executeur, racine, fuseau string) error {
 	cible := "/usr/share/zoneinfo/" + fuseau
 	chemin := filepath.Join(racine, fichierLocaltime)
@@ -97,8 +98,8 @@ func poserFuseau(ctx context.Context, x Executeur, racine, fuseau string) error 
 	return lier(racine, fichierLocaltime, cible)
 }
 
-// pointeVers dit si le lien chemin vise cible, absolue ; un lien relatif
-// (posé par timedated) se lit depuis /etc.
+// pointeVers says whether link chemin points to cible, absolute; a
+// relative link (set by timedated) is read from /etc.
 func pointeVers(chemin, cible string) bool {
 	actuelle, err := os.Readlink(chemin)
 	if err != nil {
@@ -110,7 +111,7 @@ func pointeVers(chemin, cible string) bool {
 	return filepath.Clean(actuelle) == cible
 }
 
-// lier fait de rel un lien vers cible, par un lien temporaire renommé.
+// lier makes rel a link to cible, through a temporary link renamed.
 func lier(racine, rel, cible string) error {
 	chemin := filepath.Join(racine, rel)
 	if actuelle, err := os.Readlink(chemin); err == nil && actuelle == cible {
@@ -123,7 +124,7 @@ func lier(racine, rel, cible string) error {
 		return err
 	}
 	tmp := chemin + ".relais-tmp"
-	os.Rename(tmp, tmp+".ancien") // reste d'un passage interrompu, mis de côté
+	os.Rename(tmp, tmp+".ancien") // leftover from an interrupted pass, set aside
 	if err := os.Symlink(cible, tmp); err != nil {
 		return err
 	}

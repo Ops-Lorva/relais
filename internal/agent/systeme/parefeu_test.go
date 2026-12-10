@@ -22,7 +22,7 @@ func valider_(t *testing.T, d Demande) validee {
 	return v
 }
 
-// variantes : de quoi passer le générateur sur plusieurs demandes.
+// variantes: enough to run the generator on several requests.
 func variantes() map[string]Demande {
 	defaut := demandeType()
 	webNon := demandeType()
@@ -48,7 +48,7 @@ func TestRegleDoree(t *testing.T) {
 	}
 }
 
-// chaine rend les lignes de la chaîne nom.
+// chaine returns the lines of chain nom.
 func chaine(t *testing.T, regles, nom string) []string {
 	t.Helper()
 	var lignes []string
@@ -68,8 +68,9 @@ func chaine(t *testing.T, regles, nom string) []string {
 	return nil
 }
 
-// TestForwardInternetSeul : le Wi‑Fi de gestion sort sur internet ; ni le
-// réseau du client (privé), ni les tunnels, ni rien d'entrant.
+// TestForwardInternetSeul: the management Wi‑Fi goes out to the
+// Internet; neither the client's network (private), nor the tunnels, nor
+// anything incoming.
 func TestForwardInternetSeul(t *testing.T) {
 	for nom, d := range variantes() {
 		regles := reglesParefeu(valider_(t, d))
@@ -94,9 +95,9 @@ func TestForwardInternetSeul(t *testing.T) {
 	}
 }
 
-// TestPublicRefuse : en entrée, hors de lo, du Wi‑Fi de gestion, du tunnel,
-// des réponses et des messages de lien local, rien n'est accepté qui ne
-// vienne d'un réseau privé ; et les ensembles privés ne contiennent rien de
+// TestPublicRefuse: on input, apart from lo, the management Wi‑Fi, the
+// tunnel, replies and link-local messages, nothing is accepted that does
+// not come from a private network; and the private sets contain nothing
 // public.
 func TestPublicRefuse(t *testing.T) {
 	horsReseau := regexp.MustCompile(`^(iif "lo" accept|ct state established,related accept|iifname "wlan0" accept|iifname "relais0" tcp dport 22 accept|iifname "wg\*" tcp dport 22 accept|icmpv6 type \{ [a-z, -]+ \} ip6 hoplimit 255 accept|udp sport 67 udp dport 68 accept|ip6 saddr fe80::/10 udp sport 547 udp dport 546 accept)$`)
@@ -114,8 +115,8 @@ func TestPublicRefuse(t *testing.T) {
 				t.Errorf("%s : règle ouverte à tous : %q", nom, l)
 			}
 		}
-		// Le tunnel est fermé après le port 22 : ses adresses privées
-		// n'ouvrent rien d'autre.
+		// The tunnel is closed after port 22: its private addresses open nothing
+		// else.
 		i := indexDe(entree, `iifname "relais0" tcp dport 22 accept`)
 		if i < 0 || i+1 >= len(entree) || entree[i+1] != `iifname "relais0" drop` {
 			t.Errorf("%s : tunnel pas fermé après le 22 : %q", nom, entree)
@@ -129,9 +130,9 @@ func TestPublicRefuse(t *testing.T) {
 	}
 }
 
-// TestSSHParTunnelAdministration : les adresses des tunnels ne sont plus
-// dans les réseaux privés ; SSH reste ouvert par un tunnel d'administration
-// (wg*), et rien d'autre.
+// TestSSHParTunnelAdministration: the tunnels' addresses are no longer in
+// the private networks; SSH stays open through an administration tunnel
+// (wg*), and nothing else.
 func TestSSHParTunnelAdministration(t *testing.T) {
 	for nom, d := range variantes() {
 		entree := chaine(t, reglesParefeu(valider_(t, d)), "input")
@@ -189,8 +190,8 @@ func TestWebInterdit(t *testing.T) {
 	}
 }
 
-// TestReseauxAbsorbes : un réseau déjà couvert n'est pas répété (nft refuse
-// les intervalles qui se chevauchent).
+// TestReseauxAbsorbes: a network already covered is not repeated (nft
+// refuses overlapping intervals).
 func TestReseauxAbsorbes(t *testing.T) {
 	d := demandeType()
 	d.ReseauxPrives = []string{"10.1.0.0/16", "10.1.2.0/24", "100.64.0.0/24", "100.64.0.0/24"}

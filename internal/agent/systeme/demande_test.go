@@ -39,7 +39,7 @@ func TestEcrireDemande(t *testing.T) {
 	if err := json.Unmarshal(b, &relue); err != nil || !reflect.DeepEqual(relue, d) {
 		t.Fatalf("relue %+v %v", relue, err)
 	}
-	// Réécrire remplace d'un coup, sans fichier temporaire laissé.
+	// Rewriting replaces in one go, without leaving a temporary file.
 	d.Version = 8
 	if err := EcrireDemande(dossier, d); err != nil {
 		t.Fatal(err)
@@ -50,8 +50,8 @@ func TestEcrireDemande(t *testing.T) {
 	}
 }
 
-// TestEcrireDemandeNeSuitPasLeLien : un lien posé à la place de la demande
-// est remplacé, sa cible reste intacte.
+// TestEcrireDemandeNeSuitPasLeLien: a link placed instead of the request
+// is replaced, its target stays intact.
 func TestEcrireDemandeNeSuitPasLeLien(t *testing.T) {
 	dossier := t.TempDir()
 	cible := filepath.Join(t.TempDir(), "cible")

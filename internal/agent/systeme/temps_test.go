@@ -35,7 +35,7 @@ func TestTemps(t *testing.T) {
 		t.Fatalf("%v", x.lances())
 	}
 
-	// Sans serveur : ceux de Debian (pas de ligne NTP=).
+	// Without a server: Debian's (no NTP= line).
 	d := demandeType()
 	d.NTP = nil
 	d.Version++
@@ -44,7 +44,7 @@ func TestTemps(t *testing.T) {
 	if string(b) != "# Relais : écrit par l'aide système de l'agent, selon les réglages du hub.\n[Time]\n" {
 		t.Fatalf("%q", b)
 	}
-	// .avant-relais gardé du premier passage seulement.
+	// .avant-relais kept from the first pass only.
 	d.Fuseau = "UTC"
 	d.Version++
 	Appliquer(deposerDemande(t, d), &fauxExecuteur{}, racine)
@@ -54,7 +54,8 @@ func TestTemps(t *testing.T) {
 	}
 }
 
-// timedated imite timedatectl set-timezone : lien relatif, comme systemd.
+// timedated imitates timedatectl set-timezone: relative link, like
+// systemd.
 type timedated struct {
 	fauxExecuteur
 	racine string
@@ -72,9 +73,9 @@ func (f *timedated) Lancer(ctx context.Context, nom string, args ...string) ([]b
 	return nil, nil
 }
 
-// TestFuseauParTimedatectl : le fuseau passe par timedatectl, qui prévient
-// timedated ; l'ancien lien est gardé avant. Un nouveau passage ne relance
-// rien.
+// TestFuseauParTimedatectl: the time zone goes through timedatectl, which
+// notifies timedated; the old link is kept beforehand. A new pass starts
+// nothing again.
 func TestFuseauParTimedatectl(t *testing.T) {
 	racine := nouvelleRacine(t)
 	os.MkdirAll(filepath.Join(racine, "etc"), 0o755)
@@ -97,8 +98,8 @@ func TestFuseauParTimedatectl(t *testing.T) {
 	}
 }
 
-// TestFuseauSansTimedatectl : timedatectl absent ou en échec, le lien est
-// posé directement.
+// TestFuseauSansTimedatectl: timedatectl missing or failing, the link is
+// set directly.
 func TestFuseauSansTimedatectl(t *testing.T) {
 	racine := nouvelleRacine(t)
 	x := &fauxExecuteur{echouer: map[string]error{"timedatectl": errors.New("absent")}}
@@ -110,9 +111,9 @@ func TestFuseauSansTimedatectl(t *testing.T) {
 	}
 }
 
-// TestTempsSansTimesyncd : sur une Debian minimale sans systemd-timesyncd,
-// l'étape NTP ne bloque rien : pare-feu, SSH et fuseau sont appliqués, le
-// résultat est OK et porte « NTP : service absent », à chaque passage.
+// TestTempsSansTimesyncd: on a minimal Debian without systemd-timesyncd,
+// the NTP step blocks nothing: firewall, SSH and time zone are applied,
+// the result is OK and carries "NTP : service absent", at each pass.
 func TestTempsSansTimesyncd(t *testing.T) {
 	racine := nouvelleRacineSansTimesyncd(t)
 	x := &fauxExecuteur{echouer: map[string]error{"systemctl restart systemd-timesyncd": errors.New("Unit systemd-timesyncd.service not found.")}}
@@ -133,7 +134,7 @@ func TestTempsSansTimesyncd(t *testing.T) {
 	if lu, ok, _ := LireResultat(dossier); !ok || !lu.OK || lu.Erreur != "NTP : service absent" {
 		t.Fatalf("%+v", lu)
 	}
-	// Deuxième passage, rien ne change : l'absence est toujours signalée.
+	// Second pass, nothing changes: the absence is still reported.
 	r, _ = Appliquer(deposerDemande(t, demandeType()), &fauxExecuteur{}, racine)
 	if !r.OK || r.Erreur != ErreurNTPAbsent {
 		t.Fatalf("%+v", r)

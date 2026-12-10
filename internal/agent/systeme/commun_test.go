@@ -10,11 +10,11 @@ import (
 	"testing"
 )
 
-// fauxExecuteur note les commandes et peut en faire échouer une.
+// fauxExecuteur records the commands and can make one fail.
 type fauxExecuteur struct {
 	mu      sync.Mutex
 	appels  []string
-	echouer map[string]error // clé : la commande complète, arguments séparés par des espaces
+	echouer map[string]error // key: the full command, arguments separated by spaces
 }
 
 func (f *fauxExecuteur) Lancer(_ context.Context, nom string, args ...string) ([]byte, error) {
@@ -36,7 +36,7 @@ func (f *fauxExecuteur) lances() []string {
 	return append([]string(nil), f.appels...)
 }
 
-// a rend vrai si une commande commençant par prefixe a été lancée.
+// a returns true if a command starting with prefixe was run.
 func (f *fauxExecuteur) a(prefixe string) bool {
 	for _, l := range f.lances() {
 		if strings.HasPrefix(l, prefixe) {
@@ -51,8 +51,8 @@ func demandeType() Demande {
 		NTP: []string{"ntp.example.test", "192.0.2.123"}}
 }
 
-// nouvelleRacine : un système de fichiers de test avec quelques fuseaux
-// et l'unité systemd-timesyncd.
+// nouvelleRacine: a test file system with a few time zones and the
+// systemd-timesyncd unit.
 func nouvelleRacine(t *testing.T) string {
 	t.Helper()
 	racine := nouvelleRacineSansTimesyncd(t)
@@ -62,8 +62,8 @@ func nouvelleRacine(t *testing.T) string {
 	return racine
 }
 
-// nouvelleRacineSansTimesyncd : comme nouvelleRacine, sans timesyncd
-// (Debian minimale).
+// nouvelleRacineSansTimesyncd: like nouvelleRacine, without timesyncd
+// (minimal Debian).
 func nouvelleRacineSansTimesyncd(t *testing.T) string {
 	t.Helper()
 	racine := t.TempDir()
@@ -75,7 +75,8 @@ func nouvelleRacineSansTimesyncd(t *testing.T) string {
 	return racine
 }
 
-// deposer écrit le contenu brut de la demande dans un dossier d'état neuf.
+// deposer writes the raw content of the request into a fresh state
+// folder.
 func deposer(t *testing.T, contenu []byte) string {
 	t.Helper()
 	dossier := t.TempDir()
@@ -95,8 +96,8 @@ func deposerDemande(t *testing.T, d Demande) string {
 	return dossier
 }
 
-// fichiers liste les fichiers et liens de racine (hors /usr : fuseaux et
-// unités), avec leur contenu.
+// fichiers lists the files and links of racine (outside /usr: time zones
+// and units), with their content.
 func fichiers(t *testing.T, racine string) map[string]string {
 	t.Helper()
 	m := map[string]string{}

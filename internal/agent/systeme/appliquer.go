@@ -14,19 +14,19 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-// enTete ouvre chaque fichier écrit par l'aide (sauf /etc/timezone) : un
-// fichier qui la porte n'est jamais gardé en .avant-relais.
+// enTete opens each file written by the helper (except /etc/timezone): a
+// file that carries it is never kept as .avant-relais.
 const enTete = "# Relais : écrit par l'aide système de l'agent, selon les réglages du hub.\n"
 
-// delaiApplication borne l'ensemble des commandes d'une demande.
+// delaiApplication bounds all the commands of a request.
 const delaiApplication = 2 * time.Minute
 
-// Appliquer relit dossier/systeme/demande.json, la valide en entier,
-// génère les fichiers sous racine ("/" en production, un dossier de test
-// sinon), les applique par x et écrit le résultat (même propriétaire que
-// le dossier systeme/, lisible par l'agent). Une demande refusée n'écrit
-// rien sous racine et ne lance rien. L'erreur rendue ne concerne que
-// l'écriture du résultat.
+// Appliquer rereads dossier/systeme/demande.json, validates it entirely,
+// generates the files under racine ("/" in production, a test folder
+// otherwise), applies them through x and writes the result (same owner as
+// the systeme/ folder, readable by the agent). A refused request writes
+// nothing under racine and starts nothing. The returned error only
+// concerns the writing of the result.
 func Appliquer(dossier string, x Executeur, racine string) (Resultat, error) {
 	dfd, err := ouvrirDossier(dossier)
 	if err != nil {
@@ -56,8 +56,8 @@ func Appliquer(dossier string, x Executeur, racine string) (Resultat, error) {
 	return r, ecrireResultat(dfd, r)
 }
 
-// appliquer enchaîne les étapes ; une erreur arrête la suite, sauf
-// errNTPAbsent, non bloquante, rendue à la fin.
+// appliquer chains the steps; an error stops the rest, except
+// errNTPAbsent, non-blocking, returned at the end.
 func appliquer(ctx context.Context, x Executeur, racine string, v validee) error {
 	var avertissement error
 	for _, etape := range []func(context.Context, Executeur, string, validee) error{
@@ -72,9 +72,9 @@ func appliquer(ctx context.Context, x Executeur, racine string, v validee) error
 	return avertissement
 }
 
-// ecrireResultat écrit resultat.json dans le dossier ouvert : fichier
-// temporaire créé sans suivre de lien, donné au propriétaire du dossier
-// avant d'être renommé.
+// ecrireResultat writes resultat.json in the open folder: temporary file
+// created without following a link, given to the folder's owner before
+// being renamed.
 func ecrireResultat(dfd int, r Resultat) error {
 	b, err := json.MarshalIndent(r, "", "  ")
 	if err != nil {
@@ -109,7 +109,7 @@ func ecrireResultat(dfd int, r Resultat) error {
 	return unix.Renameat(dfd, tmp, dfd, nom)
 }
 
-// lire rend le contenu actuel de rel, et s'il existe.
+// lire returns the current content of rel, and whether it exists.
 func lire(racine, rel string) ([]byte, bool, error) {
 	b, err := os.ReadFile(filepath.Join(racine, rel))
 	if errors.Is(err, os.ErrNotExist) {
@@ -118,9 +118,9 @@ func lire(racine, rel string) ([]byte, bool, error) {
 	return b, err == nil, err
 }
 
-// poser écrit contenu dans rel s'il diffère (contenu ou droits) : fichier
-// temporaire à côté, puis renommé. L'ancien fichier, s'il ne vient pas de
-// Relais, est gardé en .avant-relais au premier passage.
+// poser writes contenu into rel if it differs (content or permissions):
+// temporary file alongside, then renamed. The old file, if it does not
+// come from Relais, is kept as .avant-relais on the first pass.
 func poser(racine, rel string, contenu []byte, mode os.FileMode) (chemin string, change bool, err error) {
 	chemin = filepath.Join(racine, rel)
 	if identique(chemin, contenu, mode) {
@@ -137,14 +137,14 @@ func poser(racine, rel string, contenu []byte, mode os.FileMode) (chemin string,
 		return chemin, false, err
 	}
 	if err := os.Rename(tmp, chemin); err != nil {
-		os.Remove(tmp) // notre propre fichier temporaire, jamais rien d'autre
+		os.Remove(tmp) // our own temporary file, never anything else
 		return chemin, false, err
 	}
 	return chemin, true, nil
 }
 
-// identique dit si chemin est un fichier ordinaire de ce mode et de ce
-// contenu.
+// identique says whether chemin is a regular file with this mode and
+// this content.
 func identique(chemin string, contenu []byte, mode os.FileMode) bool {
 	info, err := os.Lstat(chemin)
 	if err != nil || !info.Mode().IsRegular() || info.Mode().Perm() != mode {
@@ -154,8 +154,8 @@ func identique(chemin string, contenu []byte, mode os.FileMode) bool {
 	return err == nil && bytes.Equal(actuel, contenu)
 }
 
-// temporaire écrit contenu dans un fichier neuf à côté de chemin (même
-// système de fichiers, pour un renommage atomique) et rend son nom.
+// temporaire writes contenu into a new file next to chemin (same file
+// system, for an atomic rename) and returns its name.
 func temporaire(chemin string, contenu []byte, mode os.FileMode) (string, error) {
 	f, err := os.CreateTemp(filepath.Dir(chemin), "."+filepath.Base(chemin)+".*")
 	if err != nil {
@@ -173,14 +173,14 @@ func temporaire(chemin string, contenu []byte, mode os.FileMode) (string, error)
 		err = e
 	}
 	if err != nil {
-		os.Remove(tmp) // notre propre fichier temporaire, jamais rien d'autre
+		os.Remove(tmp) // our own temporary file, never anything else
 		return "", err
 	}
 	return tmp, nil
 }
 
-// garderAvant copie chemin en chemin.avant-relais s'il existe, n'est pas
-// déjà gardé et n'a pas été écrit par Relais. Un lien reste un lien.
+// garderAvant copies chemin to chemin.avant-relais if it exists, is not
+// already kept and was not written by Relais. A link stays a link.
 func garderAvant(chemin string) error {
 	info, err := os.Lstat(chemin)
 	if errors.Is(err, os.ErrNotExist) {

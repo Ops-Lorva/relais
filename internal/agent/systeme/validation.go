@@ -15,11 +15,11 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-// tailleMaxDemande : au-delà, la demande est refusée sans être lue.
+// tailleMaxDemande: beyond it, the request is refused without being read.
 const tailleMaxDemande = 64 << 10
 
-// Fuseaux acceptés : ceux que le hub propose (reglages.Fuseaux, que l'agent
-// ne peut pas importer) et ceux du menu d'install.sh.
+// Accepted time zones: those the hub offers (reglages.Fuseaux, which the
+// agent cannot import) and those of install.sh's menu.
 var Fuseaux = []string{"Europe/Paris", "Europe/Brussels", "Europe/Zurich", "Europe/London",
 	"Europe/Luxembourg", "America/Montreal", "America/Toronto", "America/New_York",
 	"America/Chicago", "America/Los_Angeles", "UTC", "Etc/UTC"}
@@ -29,11 +29,12 @@ const (
 	maxReseauxPrives = 64
 )
 
-// Nom d'hôte DNS (labels de 63 caractères au plus) : rien qui puisse
-// sortir de la ligne NTP= de timesyncd.
+// DNS host name (labels of 63 characters at most): nothing that could
+// leave timesyncd's NTP= line.
 var reNomHote = regexp.MustCompile(`^[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?(\.[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?)*\.?$`)
 
-// Plages jamais routées sur Internet : seules acceptées dans ReseauxPrives.
+// Ranges never routed on the Internet: the only ones accepted in
+// ReseauxPrives.
 var plagesNonPubliques = []netip.Prefix{
 	netip.MustParsePrefix("10.0.0.0/8"),
 	netip.MustParsePrefix("172.16.0.0/12"),
@@ -44,22 +45,22 @@ var plagesNonPubliques = []netip.Prefix{
 	netip.MustParsePrefix("fe80::/10"),
 }
 
-// Réseaux privés toujours ouverts sur le réseau client : RFC 1918, RFC 4193.
+// Private networks always open on the client network: RFC 1918, RFC 4193.
 var (
 	privesBase4 = []netip.Prefix{netip.MustParsePrefix("10.0.0.0/8"),
 		netip.MustParsePrefix("172.16.0.0/12"), netip.MustParsePrefix("192.168.0.0/16")}
 	privesBase6 = []netip.Prefix{netip.MustParsePrefix("fc00::/7")}
 )
 
-// validee est une demande relue et vérifiée en entier.
+// validee is a request reread and entirely checked.
 type validee struct {
 	Demande
-	prives4, prives6 []netip.Prefix // sans recouvrement, triés
+	prives4, prives6 []netip.Prefix // without overlap, sorted
 }
 
-// ouvrirDossier ouvre dossier/systeme sans suivre de lien : tout ce qui
-// suit (demande, résultat) se fait relativement à ce descripteur, que
-// l'agent ne peut plus détourner.
+// ouvrirDossier opens dossier/systeme without following a link:
+// everything that follows (request, result) is done relative to this
+// descriptor, which the agent can no longer divert.
 func ouvrirDossier(dossier string) (int, error) {
 	dfd, err := unix.Open(filepath.Join(dossier, filepath.Dir(FichierDemande)),
 		unix.O_RDONLY|unix.O_DIRECTORY|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
@@ -69,9 +70,8 @@ func ouvrirDossier(dossier string) (int, error) {
 	return dfd, nil
 }
 
-// lireDemande relit demande.json : fichier ordinaire (pas de lien), du
-// même propriétaire que son dossier, modifiable par lui seul, 64 Kio au
-// plus, JSON strict.
+// lireDemande rereads demande.json: regular file (not a link), same owner
+// as its folder, writable by it alone, 64 KiB at most, strict JSON.
 func lireDemande(dfd int) (Demande, error) {
 	var d Demande
 	fd, err := unix.Openat(dfd, filepath.Base(FichierDemande), unix.O_RDONLY|unix.O_NOFOLLOW|unix.O_NONBLOCK|unix.O_CLOEXEC, 0)
@@ -115,8 +115,8 @@ func lireDemande(dfd int) (Demande, error) {
 	return d, nil
 }
 
-// valider vérifie chaque champ contre une liste fermée ou une syntaxe
-// stricte ; racine sert à vérifier que le fuseau existe sur le système.
+// valider checks each field against a closed list or a strict syntax;
+// racine serves to check that the time zone exists on the system.
 func valider(d Demande, racine string) (validee, error) {
 	v := validee{Demande: d}
 	if d.Version < 0 {
@@ -167,7 +167,7 @@ func valider(d Demande, racine string) (validee, error) {
 	return v, nil
 }
 
-// nonPublic : p est entièrement dans une plage jamais routée sur Internet.
+// nonPublic: p is entirely within a range never routed on the Internet.
 func nonPublic(p netip.Prefix) bool {
 	for _, r := range plagesNonPubliques {
 		if r.Bits() <= p.Bits() && r.Contains(p.Addr()) {
@@ -177,8 +177,8 @@ func nonPublic(p netip.Prefix) bool {
 	return false
 }
 
-// absorber trie les préfixes et retire ceux qu'un autre couvre déjà
-// (deux préfixes sont disjoints ou l'un contient l'autre).
+// absorber sorts the prefixes and removes those another one already
+// covers (two prefixes are disjoint or one contains the other).
 func absorber(pp []netip.Prefix) []netip.Prefix {
 	slices.SortFunc(pp, func(a, b netip.Prefix) int {
 		if c := a.Addr().Compare(b.Addr()); c != 0 {
