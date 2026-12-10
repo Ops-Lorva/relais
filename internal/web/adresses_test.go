@@ -9,15 +9,15 @@ import (
 	"testing"
 )
 
-// reAnciennes reconnaît les adresses GET de la 0.6 qui ne répondent plus qu'en
-// 301 (carte des adresses du plan 0.7) : aucun lien, message ou
-// redirection du hub ne doit encore y mener. Les POST gardent leur chemin.
+// reAnciennes recognises the 0.6 GET addresses that now only answer with a
+// 301 (address map of the 0.7 plan): no link, message or redirect of the
+// hub must lead there any more. POSTs keep their path.
 var reAnciennes = regexp.MustCompile(`(?:href="|return "|Redirect\(w, r, "|"lien": ")` +
 	`(/settings(?:/agent|/signing|/storage)?|/users|/profile(?:/security|/notifications)?|/equipment|/configs|/credentials(?:/new)?)(?:["?#])` +
 	`|(?:href="|Redirect\(w, r, ")[^"]*\?tab=|href="/library\?site=|href="/devices/[^"]*/(?:shell|profiles)"|"\?tab=`)
 
-// TestAucuneAncienneAdresse : gabarits et code du hub ne citent plus une
-// ancienne adresse comme lien.
+// TestAucuneAncienneAdresse: the hub's templates and code no longer cite
+// an old address as a link.
 func TestAucuneAncienneAdresse(t *testing.T) {
 	racine := filepath.Join("..")
 	err := filepath.WalkDir(racine, func(p string, e fs.DirEntry, err error) error {

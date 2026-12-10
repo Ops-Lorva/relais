@@ -12,8 +12,8 @@ import (
 	"github.com/Ops-Lorva/relais/internal/store"
 )
 
-// Chaque page de gestion s'ouvre avec son droit, et avec lui seul ; un
-// compte limité à certains sites n'exerce aucun droit de gestion.
+// Each management page opens with its right, and with it alone; an
+// account limited to certain sites exercises no management right.
 func TestDroitsParPage(t *testing.T) {
 	d := apptest.Deps(t)
 	h := Nouveau(d, passerelle.New(d))
@@ -63,7 +63,7 @@ func TestDroitsParPage(t *testing.T) {
 		{droits.ReglagesGerer, "/settings/notifications"},
 		{droits.ReglagesGerer, "/settings/data"},
 	}
-	// Sans aucun droit : le boîtier se voit, rien d'autre ne s'ouvre.
+	// Without any right: the box is visible, nothing else opens.
 	if c := code("/devices/1"); c != http.StatusOK {
 		t.Fatalf("fiche du boîtier sans droit : %d", c)
 	}
@@ -77,7 +77,7 @@ func TestDroitsParPage(t *testing.T) {
 		if c := code(p.chemin); c != http.StatusOK {
 			t.Errorf("%s avec %s : %d", p.chemin, p.droit, c)
 		}
-		// Le droit n'ouvre que ses pages.
+		// The right only opens its own pages.
 		for _, q := range pages {
 			if q.droit != p.droit {
 				if c := code(q.chemin); c != http.StatusForbidden {
@@ -86,8 +86,8 @@ func TestDroitsParPage(t *testing.T) {
 			}
 		}
 	}
-	// Compte limité à un site : les droits de terrain restent, la gestion
-	// tombe.
+	// Account limited to one site: the field rights remain, management
+	// goes away.
 	accorder(droits.WebOuvrir, droits.JournalVoir, droits.ReglagesGerer, droits.UtilisateursGerer)
 	for _, q := range []string{`UPDATE utilisateurs SET tous_sites = 0 WHERE id = 7`,
 		`INSERT INTO utilisateur_sites (utilisateur_id, site_id) VALUES (7, 10)`} {

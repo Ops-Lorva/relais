@@ -35,8 +35,8 @@ func servir(h http.Handler, r *http.Request) *httptest.ResponseRecorder {
 	return w
 }
 
-// connecter ouvre une session par le mot de passe et la tient pour
-// complète (second facteur hors de ces tests).
+// connecter opens a session with the password and treats it as complete
+// (second factor outside these tests).
 func connecter(t *testing.T, d *app.Deps, h http.Handler) *http.Cookie {
 	t.Helper()
 	form := url.Values{"email": {"lea@example.test"}, "mot_de_passe": {"un mot de passe long"}}
@@ -86,8 +86,8 @@ func TestCheminsPublics(t *testing.T) {
 	}
 }
 
-// TestMCPMonte : /mcp est servi hors session, par le serveur MCP, qui
-// demande sa clé.
+// TestMCPMonte: /mcp is served outside the session, by the MCP server,
+// which asks for its key.
 func TestMCPMonte(t *testing.T) {
 	r := httptest.NewRequest("POST", "/mcp", strings.NewReader(`{"jsonrpc":"2.0","id":1,"method":"ping"}`))
 	r.Header.Set("Content-Type", "application/json")

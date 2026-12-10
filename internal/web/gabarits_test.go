@@ -10,8 +10,8 @@ import (
 	"testing"
 )
 
-// fichiersDuHub parcourt les fichiers du hub (hors dossiers « _ » et
-// page locale du boîtier) dont le chemin satisfait garder.
+// fichiersDuHub walks the hub's files (excluding "_" folders and the
+// box's local page) whose path satisfies garder.
 func fichiersDuHub(t *testing.T, garder func(string) bool, f func(chemin string, contenu []byte)) {
 	t.Helper()
 	err := filepath.WalkDir("..", func(p string, e fs.DirEntry, err error) error {
@@ -36,19 +36,19 @@ func fichiersDuHub(t *testing.T, garder func(string) bool, f func(chemin string,
 	}
 }
 
-// paragrapheTraduit est un paragraphe dont le texte vient d'un catalogue :
-// un texte d'aide. Les messages ({{.}}) et les données restent permis.
+// paragrapheTraduit is a paragraph whose text comes from a catalog: a
+// help text. Messages ({{.}}) and data remain allowed.
 var paragrapheTraduit = regexp.MustCompile(`<p[ >][^<]*\{\{tn? "[^"]+"`)
 
-// aidesPermises sont les paragraphes gardés à dessein : la légende de
-// chaque bloc à copier de l'accès terrain.
+// aidesPermises are the paragraphs kept on purpose: the caption of each
+// copyable block of the field access.
 var aidesPermises = map[string]bool{
 	"profile.ssh.known_hosts": true, "profile.ssh.config": true,
 	"profile.ssh_config.include": true, "profile.ssh_config.curl": true,
 }
 
-// TestAucunParagrapheDAide : aucune page du hub n'explique en toutes
-// lettres ce qu'elle fait (interface sobre), hors liste blanche.
+// TestAucunParagrapheDAide: no page of the hub explains in so many words
+// what it does (sober interface), except for an allow list.
 func TestAucunParagrapheDAide(t *testing.T) {
 	cle := regexp.MustCompile(`\{\{tn? "([^"]+)"`)
 	fichiersDuHub(t, func(p string) bool { return strings.HasSuffix(p, ".html") }, func(p string, b []byte) {
@@ -63,12 +63,12 @@ func TestAucunParagrapheDAide(t *testing.T) {
 	})
 }
 
-// lexiqueRetire sont les termes que la 0.7 a remplacés (note de
-// conception, § 3.6). « Parc » reste le nom du groupe de réglages qui part
-// vers les boîtiers (ui.settings.group.fleet), comme au prototype.
+// lexiqueRetire are the terms that 0.7 replaced (design note, § 3.6).
+// "Parc" remains the name of the settings group that goes to the boxes
+// (ui.settings.group.fleet), as in the prototype.
 var lexiqueRetire = regexp.MustCompile(`\bParc\b|Mon profil|(?i:clés? de publication)|Stockage du hub`)
 
-// TestLexique : les catalogues français n'emploient plus l'ancien lexique.
+// TestLexique: the French catalogs no longer use the old lexicon.
 func TestLexique(t *testing.T) {
 	fichiersDuHub(t, func(p string) bool {
 		return strings.HasSuffix(p, ".json") && strings.Contains(p, string(filepath.Separator)+"fr"+string(filepath.Separator))

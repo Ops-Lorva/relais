@@ -15,7 +15,7 @@ import (
 	"github.com/Ops-Lorva/relais/internal/passerelle"
 )
 
-// routeurEtDeps fait comme routeur, en rendant aussi les dépendances.
+// routeurEtDeps does what routeur does, also returning the dependencies.
 func routeurEtDeps(t *testing.T) (*app.Deps, http.Handler) {
 	t.Helper()
 	d := apptest.Deps(t)
@@ -30,16 +30,16 @@ func routeurEtDeps(t *testing.T) (*app.Deps, http.Handler) {
 	return d, Nouveau(d, passerelle.New(d))
 }
 
-// TestCataloguesComplets : chaque clé existe dans toutes les langues.
+// TestCataloguesComplets: each key exists in every language.
 func TestCataloguesComplets(t *testing.T) {
 	for langue, cles := range i18n.Manquantes() {
 		t.Errorf("%s : %d clé(s) manquante(s) : %s", langue, len(cles), strings.Join(cles, ", "))
 	}
 }
 
-// TestClesUtiliseesConnues : chaque clé littérale d'un gabarit ({{t "…"}},
-// {{tn "…"}}) ou d'un appel i18n.T, TN, TC dans internal/**/*.go (hors
-// tests, internal/agent et internal/_archive) existe dans les catalogues.
+// TestClesUtiliseesConnues: each literal key of a template ({{t "…"}},
+// {{tn "…"}}) or of an i18n.T, TN, TC call in internal/**/*.go (excluding
+// tests, internal/agent and internal/_archive) exists in the catalogs.
 func TestClesUtiliseesConnues(t *testing.T) {
 	if len(i18n.Utilisees()) == 0 {
 		t.Fatal("aucune clé relevée dans les gabarits")
@@ -49,10 +49,10 @@ func TestClesUtiliseesConnues(t *testing.T) {
 			t.Errorf("gabarit : clé %q inconnue", cle)
 		}
 	}
-	// Les catalogues du boîtier ne sont pas chargés par le hub : ses clés
-	// sont vérifiées côté agent (internal/agent/web, TestClesCodeAgent).
-	// Le code archivé (internal/_archive) n'est plus compilé : ses clés
-	// ont pu partir avec lui.
+	// The box's catalogs are not loaded by the hub: their keys are checked
+	// on the agent side (internal/agent/web, TestClesCodeAgent).
+	// Archived code (internal/_archive) is no longer compiled: its keys may
+	// have gone with it.
 	cles := i18ntest.ClesDuCode(t, "..", "../agent", "../_archive")
 	for _, c := range cles {
 		if !i18n.Connue(c.Cle) {
@@ -62,10 +62,10 @@ func TestClesUtiliseesConnues(t *testing.T) {
 	if len(cles) == 0 {
 		t.Error("aucun appel i18n.T, TN ou TC relevé")
 	}
-	// Clés tenues dans des tables Go (map, tranche, structure), traduites
-	// par une variable : « library.type.other » était partie ainsi. Seules
-	// comptent les chaînes d'un espace de noms déjà vu (« library. »…) :
-	// pas « pool.ntp.org ».
+	// Keys held in Go tables (map, slice, struct), translated through a
+	// variable: "library.type.other" had slipped away like this. Only
+	// strings from an already seen namespace ("library."…) count: not
+	// "pool.ntp.org".
 	espaces := map[string]bool{}
 	for _, c := range append(i18n.Utilisees(), func() (l []string) {
 		for _, c := range cles {
@@ -92,8 +92,8 @@ func TestClesUtiliseesConnues(t *testing.T) {
 	}
 }
 
-// TestLangueDuNavigateur : avant connexion, la langue vient
-// d'Accept-Language, sinon l'anglais.
+// TestLangueDuNavigateur: before login, the language comes from
+// Accept-Language, otherwise English.
 func TestLangueDuNavigateur(t *testing.T) {
 	h := routeur(t)
 	for entete, veut := range map[string]string{"es-MX,es;q=0.9,en;q=0.8": "es", "de-DE,fr;q=0.5": "fr", "": "en"} {
@@ -107,8 +107,8 @@ func TestLangueDuNavigateur(t *testing.T) {
 	}
 }
 
-// TestLangueDeLUtilisateur : connecté, la langue du compte l'emporte sur
-// celle du navigateur ; un compte existant est en français.
+// TestLangueDeLUtilisateur: once logged in, the account's language wins
+// over the browser's; an existing account is in French.
 func TestLangueDeLUtilisateur(t *testing.T) {
 	d, h := routeurEtDeps(t)
 	c := connecter(t, d, h)

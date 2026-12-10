@@ -1,5 +1,5 @@
-// Package web assemble le routeur du hub : fichiers statiques, santé,
-// authentification, passerelle des boîtiers et paquets de fonctionnalité.
+// Package web assembles the hub's router: static files, health,
+// authentication, the boxes' gateway and the feature packages.
 package web
 
 import (
@@ -41,9 +41,9 @@ import (
 
 const csp = "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'"
 
-// Nouveau rend le gestionnaire du port web. Tout /agent/v1 y est servi comme
-// sur le port des agents, pour les boîtiers qui passent par l'URL publique,
-// hors du middleware de session : le jeton d'agent l'authentifie.
+// Nouveau returns the handler of the web port. All of /agent/v1 is served
+// there as on the agents' port, for the boxes that go through the public
+// URL, outside the session middleware: the agent token authenticates it.
 func Nouveau(d *app.Deps, p *passerelle.Passerelle) http.Handler {
 	mux := http.NewServeMux()
 	mux.Handle("/static/", ui.Statique())
