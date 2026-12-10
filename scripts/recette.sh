@@ -1,18 +1,18 @@
 #!/usr/bin/env bash
-# Recette d'un hub Relais déjà déployé, en lecture seule : rien n'est créé,
-# aucune session n'est ouverte.
+# Acceptance test of an already deployed Relais hub, read-only: nothing is
+# created, no session is opened.
 #
 #   scripts/recette.sh https://hub.exemple.fr
 #
-# RELAIS_RECETTE_ENTETE, facultatif, ajoute un en-tête à chaque requête
-# (« Nom: valeur ») pour passer un proxy authentifiant.
-# Les pages sont demandées en français (Accept-Language: fr), langue des
-# textes vérifiés, sauf si RELAIS_RECETTE_ENTETE pose Accept-Language.
-# RELAIS_RECETTE_SSH, facultatif : hôte du rebond SSH, port facultatif
-# (2222 par défaut), sous la même forme que RELAIS_SSH_HOST, comme
-# ssh.relais.example.com:2522 ; à défaut RELAIS_SSH_HOST, puis l'hôte de
-# l'URL. « non » si RELAIS_SSH_LISTEN est vide.
-# Sort en erreur au premier écart.
+# RELAIS_RECETTE_ENTETE, optional, adds a header to each request
+# ("Nom: valeur") to get through an authenticating proxy.
+# The pages are requested in French (Accept-Language: fr), language of the
+# checked texts, unless RELAIS_RECETTE_ENTETE sets Accept-Language.
+# RELAIS_RECETTE_SSH, optional: host of the SSH jump, optional port
+# (2222 by default), in the same form as RELAIS_SSH_HOST, such as
+# ssh.relais.example.com:2522; failing that RELAIS_SSH_HOST, then the URL's
+# host. "non" if RELAIS_SSH_LISTEN is empty.
+# Exits with an error at the first discrepancy.
 set -euo pipefail
 
 if [[ $# -ne 1 ]]; then
@@ -29,8 +29,8 @@ if ! grep -qi '^accept-language:' <<<"${RELAIS_RECETTE_ENTETE:-}"; then
 	entete+=(-H "Accept-Language: fr")
 fi
 
-# decouper_ssh écrit « hôte port » pour « hôte », « hôte:port »,
-# « adresse IPv6 » ou « [adresse IPv6]:port » ; port 2222 par défaut.
+# decouper_ssh writes "host port" for "host", "host:port",
+# "IPv6 address" or "[IPv6 address]:port"; port 2222 by default.
 decouper_ssh() {
 	local v="$1" hote port=2222
 	if [[ "$v" == \[* ]]; then
@@ -54,8 +54,8 @@ ko() {
 	exit 1
 }
 
-# requete <méthode> <chemin> [options curl…] : imprime les en-têtes, une
-# ligne vide, puis le corps. Ne suit pas les redirections.
+# requete <method> <path> [curl options…]: prints the headers, an empty
+# line, then the body. Does not follow redirects.
 requete() {
 	local methode="$1" chemin="$2"
 	shift 2
@@ -72,13 +72,13 @@ attendre_code() {
 	[[ "$code" == "$attendu" ]] || ko "$quoi : code ${code:-aucun}, $attendu attendu"
 }
 
-# Santé.
+# Health.
 r="$(requete GET /health)"
 attendre_code "GET /health" "$r" 200
 [[ "$(corps_de "$r")" == ok ]] || ko "GET /health ne répond pas « ok »"
 ok "santé"
 
-# Installation faite ?
+# Installation done?
 r="$(requete GET /setup)"
 if [[ "$(code_de "$r")" == 200 ]]; then
 	echo "ARRÊT installation non faite : /setup est ouverte, créer l'admin avec le jeton des logs" >&2
@@ -87,46 +87,46 @@ fi
 attendre_code "GET /setup" "$r" 303
 ok "installation faite"
 
-# Page de connexion.
+# Login page.
 r="$(requete GET /login)"
 attendre_code "GET /login" "$r" 200
 grep -q '<title>Connexion · Relais</title>' <<<"$r" || ko "GET /login : titre « Connexion · Relais » absent"
 grep -q 'action="/login"' <<<"$r" || ko "GET /login : formulaire absent"
 ok "page de connexion"
 
-# En-têtes de sécurité.
+# Security headers.
 csp="$(entete_de "$r" Content-Security-Policy)"
 [[ "$csp" == *"default-src 'self'"* ]] || ko "Content-Security-Policy sans default-src 'self' : « $csp »"
 [[ "$csp" == *"frame-ancestors 'none'"* ]] || ko "Content-Security-Policy sans frame-ancestors 'none' : « $csp »"
 [[ "$(entete_de "$r" X-Content-Type-Options)" == nosniff ]] || ko "X-Content-Type-Options: nosniff absent"
 ok "en-têtes de sécurité"
 
-# Anonyme renvoyé vers la connexion.
+# Anonymous sent to the login.
 r="$(requete GET /devices)"
 attendre_code "GET /devices sans session" "$r" 303
 [[ "$(entete_de "$r" Location)" == /login ]] || ko "GET /devices sans session : renvoi vers « $(entete_de "$r" Location) »"
 ok "anonyme renvoyé vers /login"
 
-# Fichiers statiques servis, dossiers jamais listés.
+# Static files served, folders never listed.
 attendre_code "GET /static/relais.css" "$(requete GET /static/relais.css)" 200
 for d in /static/ /static/js/ /static/fonts/ /static/vendor/ /static/vendor/xterm/; do
 	attendre_code "GET $d" "$(requete GET "$d")" 404
 done
 ok "/static/ ne liste aucun dossier"
 
-# Appairage : un code invalide est refusé.
+# Pairing: an invalid code is refused.
 r="$(requete POST /api/v1/pairing -H 'Content-Type: application/json' \
 	--data '{"code":"RECETTE-CODE-INVALIDE","nom_hote":"recette","version_agent":"recette","arch":"amd64"}')"
 attendre_code "POST /api/v1/pairing (code invalide)" "$r" 403
 grep -q '"erreur":"code refusé"' <<<"$r" || ko "POST /api/v1/pairing : réponse inattendue"
 ok "appairage refuse un code invalide"
 
-# Passerelle des boîtiers : sans jeton, refus.
+# Boxes' gateway: without a token, refusal.
 attendre_code "GET /agent/v1 sans jeton" "$(requete GET /agent/v1)" 401
 ok "/agent/v1 refuse sans jeton"
 
-# Jalon 5 : pages servies (renvoi vers la connexion sans session), scripts
-# des boîtiers refusés sans jeton.
+# Milestone 5: pages served (redirect to the login without a session),
+# boxes' scripts refused without a token.
 for p in /settings/signing /settings/agent /executions /credentials; do
 	r="$(requete GET "$p")"
 	attendre_code "GET $p sans session" "$r" 303
@@ -136,8 +136,8 @@ ok "pages des scripts et de l'agent servies"
 attendre_code "GET /agent/v1/scripts sans jeton" "$(requete GET /agent/v1/scripts/x/y)" 401
 ok "/agent/v1/scripts refuse sans jeton"
 
-# Jalon 6 : équipements, configurations, opérations préparées (renvoi vers
-# la connexion sans session).
+# Milestone 6: devices, configurations, prepared operations (redirect to
+# the login without a session).
 for p in /equipment /configs /operations /operations/new; do
 	r="$(requete GET "$p")"
 	attendre_code "GET $p sans session" "$r" 303
@@ -145,7 +145,7 @@ for p in /equipment /configs /operations /operations/new; do
 done
 ok "pages des équipements, configurations et opérations servies"
 
-# Rebond SSH : bannière et clé d'hôte, sans tentative d'authentification.
+# SSH jump: banner and host key, without an authentication attempt.
 ssh_cible="${RELAIS_RECETTE_SSH:-${RELAIS_SSH_HOST:-}}"
 if [[ -z "$ssh_cible" ]]; then
 	hote="${base#*://}"

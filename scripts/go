@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# Lance la toolchain Go du projet (~/.local/go) en limitant la machine
-# à deux compilations simultanées et en gardant /tmp (tmpfs) hors du jeu.
+# Runs the project's Go toolchain (~/.local/go) limiting the machine
+# to two simultaneous compilations and keeping /tmp (tmpfs) out of it.
 set -euo pipefail
 
 export PATH="$HOME/.local/go/bin:$PATH"
 export GOTMPDIR="$HOME/.cache/relais-go-tmp"
-# Les répertoires temporaires des tests (t.TempDir) suivent aussi, hors tmpfs.
+# The tests' temporary directories (t.TempDir) follow too, outside tmpfs.
 export TMPDIR="$GOTMPDIR"
 export GOCACHE="${GOCACHE:-$HOME/.cache/go-build}"
 export GOFLAGS="${GOFLAGS:+$GOFLAGS }-p=2"

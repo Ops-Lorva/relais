@@ -1,14 +1,14 @@
 #!/bin/sh
-# Construit le paquet relais-agent_<version>_<arch>.deb à partir d'un binaire
-# de l'agent déjà compilé (make agent, ou la CI).
+# Builds the relais-agent_<version>_<arch>.deb package from an already
+# compiled agent binary (make agent, or the CI).
 #
-#   scripts/paquet.sh <version> <arch> <binaire> [dossier de sortie, défaut dist]
+#   scripts/paquet.sh <version> <arch> <binary> [output folder, default dist]
 #   scripts/paquet.sh 0.3.0 arm64 bin/relais-agent-linux-arm64
 #
-# arch : amd64, arm64 ou armhf (binaire armv7). Demande dpkg-deb et gzip.
-# L'unité deploy/relais-agent.service est copiée telle quelle. SOURCE_DATE_EPOCH (défaut : date
-# du dernier commit) fixe les dates des fichiers : même entrée, même paquet.
-# RELAIS_MAINTAINER remplace le champ Maintainer.
+# arch: amd64, arm64 or armhf (armv7 binary). Requires dpkg-deb and gzip.
+# The deploy/relais-agent.service unit is copied as is. SOURCE_DATE_EPOCH (default: date
+# of the last commit) sets the files' dates: same input, same package.
+# RELAIS_MAINTAINER replaces the Maintainer field.
 set -eu
 
 die() {
@@ -42,7 +42,7 @@ TMP=$(mktemp -d)
 trap 'rm -rf "$TMP"' EXIT
 R=$TMP/racine
 
-# copier <source> <destination dans le paquet> <mode>
+# copier <source> <destination in the package> <mode>
 copier() {
 	install -D -m "$3" "$1" "$R$2"
 }
@@ -79,16 +79,16 @@ copier "$DEPLOY/systeme/sudoers-relais" /etc/sudoers.d/relais 0440
 copier "$DEPLOY/systeme/52relais-unattended" /etc/apt/apt.conf.d/52relais-unattended 0644
 copier "$DEPLOY/debian/lintian-overrides" /usr/share/lintian/overrides/relais-agent 0644
 
-# Bibliothèque d'aide des scripts (relais.sh sourcé, relais.py importé) :
-# les fichiers de deploy/aide, sans ses tests ni .gitkeep, dans
+# Helper library of the scripts (relais.sh sourced, relais.py imported):
+# the files of deploy/aide, without its tests or .gitkeep, in
 # /usr/lib/relais/aide/.
 for f in "$DEPLOY"/aide/*; do
 	[ -f "$f" ] || continue
 	copier "$f" "/usr/lib/relais/aide/$(basename "$f")" 0644
 done
-# Copie root des clés de confiance de la mise à jour de l'agent
-# (« relais-agent maj appliquer ») : dossier root 0755, que le compte
-# relais ne peut pas écrire.
+# Root copy of the trust keys of the agent update
+# ("relais-agent maj appliquer"): root folder 0755, which the relais
+# account cannot write.
 install -d -m 0755 "$R/var/lib/relais-maj"
 DOC=$R/usr/share/doc/relais-agent
 mkdir -p "$DOC"
@@ -99,7 +99,7 @@ mkdir -p "$DOC"
 	printf 'Files: *\n'
 	printf 'Copyright: %s\n' "$(sed -n 's/^Copyright (c) //p' "$RACINE/LICENSE" | head -n 1)"
 	printf 'License: Expat\n'
-	# Texte de la licence, sans le titre ni la ligne Copyright, indenté.
+	# Licence text, without the title or the Copyright line, indented.
 	sed '1,/^Copyright/d' "$RACINE/LICENSE" | sed '1{/^$/d}' | sed 's/^$/./; s/^/ /'
 } >"$DOC/copyright"
 DATE=$(date -u -d "@$SOURCE_DATE_EPOCH" -R)
@@ -119,7 +119,7 @@ for f in postinst prerm postrm; do
 done
 install -m 0644 "$DEPLOY/debian/conffiles" "$R/DEBIAN/conffiles"
 
-# Fichiers et dossiers datés du dernier commit, droits normalisés.
+# Files and folders dated from the last commit, permissions normalised.
 find "$R" -type d -exec chmod 0755 {} +
 find "$R" -exec touch -h -d "@$SOURCE_DATE_EPOCH" {} +
 

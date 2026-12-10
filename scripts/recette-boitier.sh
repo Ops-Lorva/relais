@@ -1,17 +1,17 @@
 #!/usr/bin/env bash
-# Recette d'un boîtier Relais installé, lancée en root SUR le boîtier.
-# Lecture seule : rien n'est écrit ni activé, sauf avec --profil-essai.
+# Acceptance test of an installed Relais box, run as root ON the box.
+# Read-only: nothing is written or enabled, except with --profil-essai.
 #
-#   sudo scripts/recette-boitier.sh [--eth <interface>] [--profil-essai <nom>]
+#   sudo scripts/recette-boitier.sh [--eth <interface>] [--profil-essai <name>]
 #
-# --eth           interface du réseau client (défaut : eth0)
-# --profil-essai  active le profil <nom> (préparé sans passerelle, sur une
-#                 interface sans lien) et vérifie le retour au précédent en
-#                 moins de 120 s. Il change le réseau du boîtier : jamais sur
-#                 l'interface qui porte l'accès d'administration.
+# --eth           customer network interface (default: eth0)
+# --profil-essai  activates profile <name> (prepared without a gateway, on an
+#                 interface without a link) and checks the rollback to the
+#                 previous one within 120 s. It changes the box's network: never
+#                 on the interface that carries the administration access.
 #
-# Chaque vérification imprime « ok », « ÉCART » ou « sauté » (et pourquoi) ;
-# le code de sortie compte les écarts.
+# Each check prints "ok", "ÉCART" or "sauté" (and why); the exit code
+# counts the discrepancies.
 set -uo pipefail
 
 ETH=eth0
@@ -40,8 +40,8 @@ verifier() { # verifier <libellé> <commande…>
 SOCKET=/run/relais/agent.sock
 ETAT=${RELAIS_AGENT_STATE_DIR:-/var/lib/relais}
 
-# api <op> [args JSON] : appel de l'API locale (socket Unix, JSON ligne à
-# ligne) ; imprime la valeur, rend 1 sur erreur.
+# api <op> [JSON args]: call of the local API (Unix socket, line-by-line
+# JSON); prints the value, returns 1 on error.
 api() {
 	python3 -I - "$SOCKET" "$1" "${2:-}" <<'FIN'
 import json, socket, sys
@@ -61,7 +61,7 @@ print(json.dumps(r.get("valeur")))
 FIN
 }
 
-# --- Paquet et services ---------------------------------------------------
+# --- Package and services --------------------------------------------------
 if v=$(dpkg-query -W -f='${Status} ${Version}' relais-agent 2>/dev/null) && [[ $v == "install ok installed"* ]]; then
 	ok "paquet relais-agent ${v##* } ($(relais-agent version 2>/dev/null))"
 else
@@ -79,7 +79,7 @@ else
 	ko "aide système : pas de resultat.json"
 fi
 
-# --- Scripts et mise à jour de l'agent (jalon 5) -----------------------------
+# --- Scripts and agent update (milestone 5) ---------------------------------
 version=$(relais-agent version 2>/dev/null | awk '{ print $2 }')
 if [[ -n $version ]] && dpkg --compare-versions "$version" ge 0.5.0; then
 	ok "relais-agent version $version (0.5.0 au moins)"
@@ -98,13 +98,13 @@ for u in relais-script@.service relais-script-reseau@.service relais-maj.path re
 done
 verifier "relais-maj.path actif" systemctl is-active --quiet relais-maj.path
 verifier "relais-maj-confiance.path actif" systemctl is-active --quiet relais-maj-confiance.path
-# Purge des dossiers d'exécution : à partir de la 1.0.1, absente avant.
+# Purge of the execution folders: from 1.0.1 on, absent before.
 if [[ -n $(systemctl list-unit-files --no-legend relais-executions-purge.timer 2>/dev/null) ]]; then
 	verifier "relais-executions-purge.timer actif" systemctl is-active --quiet relais-executions-purge.timer
 else
 	saute "relais-executions-purge.timer : absent (boîtier d'avant la 1.0.1)"
 fi
-# Analyse du fichier d'unité seul : aucune instance n'est démarrée.
+# Analysis of the unit file alone: no instance is started.
 if expo=$(systemd-analyze security --no-pager relais-script@recette.service 2>/dev/null | tail -n1) && [[ -n $expo ]]; then
 	ok "relais-script@ : ${expo#→ }"
 else
@@ -112,7 +112,7 @@ else
 fi
 verifier "sudoers valides (visudo -c, /etc/sudoers.d compris)" visudo -c
 
-# --- Opérations préparées (jalon 6) -----------------------------------------
+# --- Prepared operations (milestone 6) --------------------------------------
 if [[ -n $version ]] && dpkg --compare-versions "$version" ge 0.6.0; then
 	ok "relais-agent $version : opérations préparées (0.6.0 au moins)"
 else
@@ -122,7 +122,7 @@ ops=$ETAT/operations.json
 if [[ -e $ops ]]; then
 	droits=$(stat -c '%U %a' "$ops" 2>/dev/null)
 	if [[ $droits == "relais 600" ]]; then ok "$ops relais 0600"; else ko "$ops : « $droits », relais 600 attendu"; fi
-	# Jamais de secret gardé : aucun champ secrets, aucune variable RELAIS_*.
+	# Never a kept secret: no secrets field, no RELAIS_* variable.
 	if jq -e 'type == "array" and all(.[]; has("secrets") | not)' "$ops" >/dev/null 2>&1 && ! grep -q 'RELAIS_' "$ops"; then
 		ok "opérations gardées sans secret : $(jq -r '[.[] | "\(.id) \(.etat)"] | join(", ")' "$ops")"
 	else
@@ -132,7 +132,7 @@ else
 	saute "opérations gardées : aucune opération reçue du hub"
 fi
 
-# --- Pare-feu ---------------------------------------------------------------
+# --- Firewall ---------------------------------------------------------------
 if regles=$(nft list table inet relais 2>/dev/null); then
 	ok "table inet relais chargée"
 	forward=$(sed -n '/chain forward {/,/}/p' <<<"$regles")
@@ -156,7 +156,7 @@ fi
 nb=$(runuser -u relais -- env RELAIS_AGENT_STATE_DIR="$ETAT" relais-agent cles-ssh tech 2>/dev/null | grep -c . || true)
 if [[ ${nb:-0} -gt 0 ]]; then ok "clés SSH reçues du hub : $nb"; else ko "relais-agent cles-ssh tech vide"; fi
 
-# --- Wi‑Fi de gestion et page web -------------------------------------------
+# --- Management Wi‑Fi and web page ------------------------------------------
 if grep -qx 'relais-wifi:wlan0' <<<"$(nmcli -t -f NAME,DEVICE connection show --active 2>/dev/null)"; then
 	ok "point d'accès relais-wifi actif sur wlan0"
 	code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 10 http://10.42.0.1/)
@@ -182,7 +182,7 @@ else
 	esac
 fi
 
-# --- État de l'agent ----------------------------------------------------------
+# --- Agent state -------------------------------------------------------------
 if etat=$(api etat 2>/dev/null); then
 	voisins=$(jq -r '[.reseau.voisins[]? | "\(.nom) (\(.protocole), \(.port))"] | join(", ")' <<<"$etat")
 	if [[ -n $voisins ]]; then ok "voisins : $voisins"; else saute "voisins : aucun annoncé sur $ETH (switch sans CDP/LLDP ?)"; fi
@@ -201,7 +201,7 @@ if hub=$(api hub 2>/dev/null); then
 	fi
 fi
 
-# --- Profil à l'essai (modifie le réseau) -------------------------------------
+# --- Profile on trial (modifies the network) ---------------------------------
 if [[ -n $PROFIL_ESSAI ]]; then
 	avant=$(api profils | jq -r '.[1].nom // ""')
 	if ! api activer_profil "$(jq -nc --arg n "$PROFIL_ESSAI" '{Nom: $n}')" >/dev/null; then

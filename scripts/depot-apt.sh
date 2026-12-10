@@ -1,21 +1,21 @@
 #!/bin/sh
-# Ajoute des paquets .deb au dépôt APT de Relais et le signe.
+# Adds .deb packages to the Relais APT repository and signs it.
 #
-#   APT_GPG_KEY="$(cat cle-privee.asc)" scripts/depot-apt.sh <dossier du dépôt> <paquet.deb>...
+#   APT_GPG_KEY="$(cat cle-privee.asc)" scripts/depot-apt.sh <repository folder> <package.deb>...
 #
-# Le dossier (apt/ de la branche gh-pages en CI) garde les versions déjà
-# publiées : les paquets s'ajoutent dans pool/, jamais un fichier n'y est
-# remplacé ni retiré. Les index de la suite « stable », composant « main »
-# (amd64, arm64, armhf), sont refaits sur tout pool/, puis Release est signé
-# (InRelease et Release.gpg). La clé publique est écrite dans relais.asc.
+# The folder (apt/ of the gh-pages branch in CI) keeps the versions already
+# published: the packages are added to pool/, never is a file there
+# replaced or removed. The indexes of the "stable" suite, "main" component
+# (amd64, arm64, armhf), are rebuilt over the whole pool/, then Release is
+# signed (InRelease and Release.gpg). The public key is written to relais.asc.
 #
-# Environnement :
-#   APT_GPG_KEY             clé privée de signature, armurée (secret CI)
-#   APT_GPG_PASSPHRASE      sa phrase de passe, si elle en a une
-#   APT_EMPREINTE_ATTENDUE  si posée, refuse une clé d'une autre empreinte
-#                           (la CI y met celle figée dans deploy/install.sh)
+# Environment:
+#   APT_GPG_KEY             private signing key, armoured (CI secret)
+#   APT_GPG_PASSPHRASE      its passphrase, if it has one
+#   APT_EMPREINTE_ATTENDUE  if set, refuses a key with another fingerprint
+#                           (the CI puts there the one pinned in deploy/install.sh)
 #
-# Demande gpg et apt-ftparchive (paquet apt-utils).
+# Requires gpg and apt-ftparchive (apt-utils package).
 set -eu
 
 SUITE=stable
@@ -46,8 +46,8 @@ if [ -n "${APT_EMPREINTE_ATTENDUE:-}" ] && [ "$EMPREINTE" != "$APT_EMPREINTE_ATT
 fi
 printf 'clé : %s\n' "$EMPREINTE"
 
-# Paquets : ajoutés au pool. Un même nom déjà publié doit être identique ;
-# une version publiée ne change jamais.
+# Packages: added to the pool. The same name already published must be
+# identical; a published version never changes.
 for deb in "$@"; do
 	[ -f "$deb" ] || die "$deb introuvable"
 	nom=$(basename "$deb")
@@ -67,7 +67,7 @@ for deb in "$@"; do
 	fi
 done
 
-# Index, refaits à neuf à côté puis mis en place.
+# Indexes, rebuilt from scratch alongside then put in place.
 DISTS="$DEPOT/dists/$SUITE"
 for arch in $ARCHS; do
 	d="$DISTS/$COMPOSANT/binary-$arch"
@@ -78,8 +78,8 @@ for arch in $ARCHS; do
 	mv "$TMP/Packages.gz" "$d/Packages.gz"
 done
 
-# Release est calculé sur une copie des index : le Release et les
-# signatures déjà publiés n'y entrent pas.
+# Release is computed over a copy of the indexes: the Release and the
+# signatures already published do not enter into it.
 mkdir -p "$TMP/suite"
 cp -R "$DISTS/$COMPOSANT" "$TMP/suite/"
 apt-ftparchive \
@@ -93,7 +93,7 @@ apt-ftparchive \
 	release "$TMP/suite" >"$TMP/Release"
 mv "$TMP/Release" "$DISTS/Release"
 
-# signer <option gpg> <sortie>
+# signer <gpg option> <output>
 signer() {
 	set -- --batch --yes --digest-algo SHA512 --local-user "$EMPREINTE" "$@"
 	if [ -n "${APT_GPG_PASSPHRASE:-}" ]; then

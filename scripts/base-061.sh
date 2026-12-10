@@ -1,26 +1,26 @@
 #!/usr/bin/env bash
-# Base témoin 0.6.1 : la base d'un hub 0.6.1 réaliste sur laquelle les
-# migrations de la 0.7 sont testées (internal/store/base061_test.go).
+# 0.6.1 reference database: the database of a realistic 0.6.1 hub on which
+# the 0.7 migrations are tested (internal/store/base061_test.go).
 #
-#   scripts/base-061.sh                         régénère le schéma
-#   scripts/base-061.sh sceller < clairs.txt    scelle chaque ligne (X'…')
-#   scripts/base-061.sh chiffrer clair sortie   chiffre un fichier (.rlv),
-#                                               écrit « sha256 taille » du clair
-#   scripts/base-061.sh hacher < mdp.txt        hache chaque ligne (mdp_hash)
+#   scripts/base-061.sh                         regenerates the schema
+#   scripts/base-061.sh sceller < clairs.txt    seals each line (X'…')
+#   scripts/base-061.sh chiffrer clair sortie   encrypts a file (.rlv),
+#                                               writes "sha256 size" of the clear text
+#   scripts/base-061.sh hacher < mdp.txt        hashes each line (mdp_hash)
 #
-# Le schéma est celui que store.Ouvrir produit au tag hub-0.6.1, dumpé dans
-# l'ordre tables, index, vues, déclencheurs, suivi de schema_migrations
-# (date d'application fixe). Il remplace le haut de
-# internal/store/testdata/base-0.6.1.sql, jusqu'à la ligne « -- Données » ;
-# les données qui suivent sont écrites à la main et ne bougent pas :
-# relancer le script sur un dépôt propre ne change rien (git diff vide).
+# The schema is the one store.Ouvrir produces at tag hub-0.6.1, dumped in
+# the order tables, indexes, views, triggers, followed by schema_migrations
+# (fixed application date). It replaces the top of
+# internal/store/testdata/base-0.6.1.sql, down to the "-- Données" line;
+# the data that follow are written by hand and do not move: rerunning
+# the script on a clean repository changes nothing (empty git diff).
 #
-# Les données sont neutres (adresses RFC 5737, noms inventés). Les valeurs
-# scellées (identifiants, webhooks, témoin) et les configurations
-# internal/store/testdata/donnees-0.6.1/configs/<id>.rlv le sont avec la
-# clé de test internal/store/testdata/donnees-0.6.1/cle-test.txt, qui ne
-# sert qu'aux tests ; le clair de chaque valeur est écrit en commentaire
-# à côté d'elle. sceller et chiffrer servent à en produire de nouvelles.
+# The data are neutral (RFC 5737 addresses, made-up names). The sealed
+# values (credentials, webhooks, reference) and the configurations
+# internal/store/testdata/donnees-0.6.1/configs/<id>.rlv are sealed with the
+# test key internal/store/testdata/donnees-0.6.1/cle-test.txt, which only
+# serves the tests; the clear text of each value is written as a comment
+# next to it. sceller and chiffrer serve to produce new ones.
 set -euo pipefail
 
 racine="$(cd "$(dirname "$0")/.." && pwd)"
@@ -32,8 +32,8 @@ mkdir -p "$HOME/.cache/relais-go-tmp"
 arbre="$(mktemp -d "$HOME/.cache/relais-go-tmp/base061.XXXXXX")"
 trap 'rm -rf "$arbre"' EXIT
 
-# L'arbre du tag, pour que le schéma soit celui de la 0.6.1 même quand
-# le dépôt a de nouvelles migrations.
+# The tag's tree, so that the schema is the 0.6.1 one even when the
+# repository has new migrations.
 git -C "$racine" archive "$tag" | tar -x -C "$arbre"
 mkdir -p "$arbre/cmd/base061"
 cat >"$arbre/cmd/base061/main.go" <<'EOF'
