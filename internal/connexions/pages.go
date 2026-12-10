@@ -30,6 +30,7 @@ func Register(mux *http.ServeMux, d *app.Deps) {
 		}
 	}
 	mux.HandleFunc("POST /devices/{id}/connections/ssh", auth.ExigerElevation(d, avec(ajouterSSH)))
+	mux.HandleFunc("POST /devices/{id}/connections/telnet", auth.ExigerElevation(d, avec(addTelnet)))
 	mux.HandleFunc("POST /devices/{id}/connections/{c}/name", avec(renommer))
 	mux.HandleFunc("POST /devices/{id}/connections/{c}/name/reset", avec(revenir))
 	mux.HandleFunc("POST /devices/{id}/connections/{c}/retire", auth.ExigerElevation(d, avec(retirer)))
@@ -52,10 +53,24 @@ func revenir(w http.ResponseWriter, r *http.Request, d *app.Deps, id int64) {
 var AfficherFiche func(w http.ResponseWriter, r *http.Request, id int64, code int, message string, saisie map[string]string)
 
 func ajouterSSH(w http.ResponseWriter, r *http.Request, d *app.Deps, id int64) {
+	addDeclared(w, r, d, id, "ssh")
+}
+
+func addTelnet(w http.ResponseWriter, r *http.Request, d *app.Deps, id int64) {
+	addDeclared(w, r, d, id, "telnet")
+}
+
+// addDeclared handles the add form of an address of type kind (ssh,
+// telnet); a refused input is redisplayed with its type.
+func addDeclared(w http.ResponseWriter, r *http.Request, d *app.Deps, id int64, kind string) {
 	ctx := r.Context()
 	saisie := map[string]string{"adresse": r.PostFormValue("adresse"), "port": r.PostFormValue("port")}
+	add, port := AjouterSSH, 22
+	if kind == "telnet" {
+		saisie["type"] = "telnet"
+		add, port = AddTelnet, TelnetPort
+	}
 	a, err := netip.ParseAddr(strings.TrimSpace(saisie["adresse"]))
-	port := 22
 	if p := strings.TrimSpace(saisie["port"]); p != "" && err == nil {
 		port, err = strconv.Atoi(p)
 	}
@@ -67,7 +82,7 @@ func ajouterSSH(w http.ResponseWriter, r *http.Request, d *app.Deps, id int64) {
 		}
 		err = ErrAdresse
 	} else {
-		_, err = AjouterSSH(ctx, d, app.UtilisateurDe(ctx), id, a, port)
+		_, err = add(ctx, d, app.UtilisateurDe(ctx), id, a, port)
 	}
 	if AfficherFiche != nil {
 		var cle string

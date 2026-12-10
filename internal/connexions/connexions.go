@@ -316,6 +316,12 @@ func RevenirAuNomLu(ctx context.Context, d *app.Deps, u *app.Utilisateur, boitie
 // rule the agent applies), like the 0.6 manual addition (ErrAdresse); one
 // address per type and per box (ErrDejaDeclaree). Logged.
 func AjouterSSH(ctx context.Context, d *app.Deps, u *app.Utilisateur, boitierID int64, a netip.Addr, port int) (int64, error) {
+	return addAddress(ctx, d, u, boitierID, "ssh", a, port, "connexions.audit.added")
+}
+
+// addAddress declares address a:port of type kind (ssh, telnet) on the
+// box, logged under action: see AjouterSSH.
+func addAddress(ctx context.Context, d *app.Deps, u *app.Utilisateur, boitierID int64, kind string, a netip.Addr, port int, action string) (int64, error) {
 	if err := adressesPour(ctx, d, u, boitierID, droits.AdressesGerer, droits.SSHLibre); err != nil {
 		return 0, err
 	}
@@ -324,15 +330,15 @@ func AjouterSSH(ctx context.Context, d *app.Deps, u *app.Utilisateur, boitierID 
 	}
 	adresse := a.String()
 	var n int
-	if err := d.DB.QueryRowContext(ctx, `SELECT COUNT(*) FROM connexions_declarees WHERE boitier_id = ? AND type = 'ssh' AND adresse = ? AND retiree_le IS NULL`,
-		boitierID, adresse).Scan(&n); err != nil {
+	if err := d.DB.QueryRowContext(ctx, `SELECT COUNT(*) FROM connexions_declarees WHERE boitier_id = ? AND type = ? AND adresse = ? AND retiree_le IS NULL`,
+		boitierID, kind, adresse).Scan(&n); err != nil {
 		return 0, err
 	}
 	if n > 0 {
 		return 0, ErrDejaDeclaree
 	}
-	res, err := d.DB.ExecContext(ctx, `INSERT INTO connexions_declarees (boitier_id, type, adresse, port, ajoutee_par, ajoutee_le) VALUES (?, 'ssh', ?, ?, ?, ?)`,
-		boitierID, adresse, port, u.ID, time.Now().Unix())
+	res, err := d.DB.ExecContext(ctx, `INSERT INTO connexions_declarees (boitier_id, type, adresse, port, ajoutee_par, ajoutee_le) VALUES (?, ?, ?, ?, ?, ?)`,
+		boitierID, kind, adresse, port, u.ID, time.Now().Unix())
 	if err != nil {
 		return 0, err
 	}
@@ -340,7 +346,7 @@ func AjouterSSH(ctx context.Context, d *app.Deps, u *app.Utilisateur, boitierID 
 	if err != nil {
 		return 0, err
 	}
-	journaliser(ctx, d, u, boitierID, "connexions.audit.added", "ssh:"+adresse+" "+strconv.Itoa(port))
+	journaliser(ctx, d, u, boitierID, action, kind+":"+adresse+" "+strconv.Itoa(port))
 	return id, nil
 }
 

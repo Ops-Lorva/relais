@@ -32,11 +32,12 @@ type apercu struct {
 	Prevu       string
 	Admin       bool   // boitiers.gerer right
 	Adresses    bool   // adresses.gerer right
-	Declarer    bool   // adresses.gerer or ssh.libre: declare an SSH address
+	Declarer    bool   // adresses.gerer or ssh.libre: declare an SSH or telnet address
 	Sites       []site // admin only, for Move
 	SiteCourant int64
 	Wifi        reglages.WifiGestion
-	// Saisie: refused SSH address add form (address, port).
+	// Saisie: refused address add form (address, port; type "telnet" for
+	// the telnet form).
 	Saisie map[string]string
 }
 

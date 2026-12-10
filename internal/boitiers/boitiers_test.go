@@ -884,3 +884,47 @@ func TestFicheReafficheAdresseRefusee(t *testing.T) {
 		}
 	}
 }
+
+// TestBoxPageDeclaresTelnet: whoever may declare an SSH address may
+// declare a telnet one (port 23 by default, under elevation); a refused
+// telnet input reopens the telnet form, not the SSH one.
+func TestBoxPageDeclaresTelnet(t *testing.T) {
+	d, mux := parc(t)
+	enLigne(d, 4)
+	d.DB.Exec(`INSERT INTO connexions_declarees (boitier_id, type, adresse, port, ajoutee_le) VALUES (4, 'telnet', '192.0.2.30', 23, 1)`)
+	html := faire(t, mux, lea, "GET", "/devices/4", nil).Body.String()
+	for _, m := range []string{`action="/devices/4/connections/telnet" data-elevation`, "Ajouter une adresse telnet", `name="port" value="23"`,
+		`<span class="mono">telnet 192.0.2.30:23</span>`} {
+		if !strings.Contains(html, m) {
+			t.Errorf("page without %q", m)
+		}
+	}
+	if strings.Contains(html, `<p class="muted">`) {
+		t.Error(`<p class="muted"> on the page`)
+	}
+	sans := *lea
+	sans.Droits = droits.Technicien()
+	delete(sans.Droits, droits.SSHLibre)
+	if h := faire(t, mux, &sans, "GET", "/devices/4", nil).Body.String(); strings.Contains(h, `action="/devices/4/connections/telnet"`) {
+		t.Error("without ssh.libre: telnet declaration offered")
+	}
+	r := apptest.EnLangue(apptest.ConnecterComme(httptest.NewRequest("POST", "/devices/4/connections/telnet", nil), admin), "fr")
+	w := httptest.NewRecorder()
+	connexions.AfficherFiche(w, r, 4, http.StatusUnprocessableEntity, "Adresse refusée", map[string]string{"adresse": "sw-acces-01", "port": "2323", "type": "telnet"})
+	html = w.Body.String()
+	ssh, telnet, ok := strings.Cut(html, `action="/devices/4/connections/telnet"`)
+	if !ok {
+		t.Fatalf("no telnet form:\n%s", html)
+	}
+	if strings.Contains(ssh, "sw-acces-01") || strings.Contains(ssh, `style="margin-top:10px" open>`+"<summary class=\"btn sm\">Ajouter une adresse SSH") {
+		t.Error("the SSH form holds the telnet input")
+	}
+	for _, m := range []string{`value="sw-acces-01" aria-invalid="true"`, `name="port" value="2323"`} {
+		if !strings.Contains(telnet, m) {
+			t.Errorf("telnet form without %q", m)
+		}
+	}
+	if !strings.Contains(ssh, `<details class="conf" style="margin-top:10px" open><summary class="btn sm">Ajouter une adresse telnet`) {
+		t.Errorf("telnet form not open:\n%s", ssh)
+	}
+}

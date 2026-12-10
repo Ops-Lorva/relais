@@ -9,6 +9,7 @@
   "connexions.audit.renamed": "Renames a connection",
   "connexions.audit.name_reset": "Restores a connection's read name",
   "connexions.audit.added": "Declares an SSH address",
+  "connexions.audit.added_telnet": "Declares a telnet address",
   "connexions.audit.retired": "Removes a declared address",
   "connexions.error.host_key_changed_again": "The host key changed again: reload the page",
   "connexions.audit.host_key_accepted": "Accepts the new host key of an SSH address"

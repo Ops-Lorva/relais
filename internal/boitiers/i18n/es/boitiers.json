@@ -57,6 +57,7 @@
   "devices.conn.retire": "Quitar",
   "devices.conn.retire.confirm": "Quitar {0}",
   "devices.conn.add_ssh": "Añadir una dirección SSH",
+  "devices.conn.add_telnet": "Añadir una dirección telnet",
   "devices.conn.address": "Dirección",
   "devices.conn.port": "Puerto",
   "devices.conn.add": "Añadir",
