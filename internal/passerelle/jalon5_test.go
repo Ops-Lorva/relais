@@ -5,9 +5,9 @@ import (
 	"testing"
 )
 
-// TestRoutesJalon5 : téléchargement des scripts signés et des paquets de
-// l'agent, dépôt des fichiers produits par les scripts, montés sur le port
-// des agents et authentifiés par le jeton d'agent.
+// TestRoutesJalon5: download of the signed scripts and of the agent's
+// packages, drop of the files produced by the scripts, mounted on the
+// agents' port and authenticated by the agent token.
 func TestRoutesJalon5(t *testing.T) {
 	h := hubAgents(t)
 	for _, c := range []struct{ methode, chemin string }{

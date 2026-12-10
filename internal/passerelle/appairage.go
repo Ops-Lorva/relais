@@ -25,18 +25,18 @@ import (
 )
 
 const (
-	// reseauTunnelDefaut sert tant que le réglage tunnel_reseau est absent ;
-	// la première adresse (.1) est réservée au hub.
+	// reseauTunnelDefaut serves as long as the tunnel_reseau setting is
+	// absent; the first address (.1) is reserved for the hub.
 	reseauTunnelDefaut = "10.77.0.0/24"
 
-	// tailleMaxDemande borne le corps de POST /api/v1/pairing.
+	// tailleMaxDemande bounds the body of POST /api/v1/pairing.
 	tailleMaxDemande = 4 << 10
 
-	// Limite de débit de l'appairage, par adresse source.
+	// Pairing rate limit, per source address.
 	appairagesParFenetre = 10
 	fenetreAppairage     = time.Minute
-	// adressesSuiviesMax borne la mémoire du limiteur : au-delà, les
-	// nouvelles adresses sont refusées jusqu'à expiration des fenêtres.
+	// adressesSuiviesMax bounds the limiter's memory: beyond it, new
+	// addresses are refused until the windows expire.
 	adressesSuiviesMax = 10000
 )
 
@@ -46,7 +46,7 @@ var (
 	errReseauTunnel = errors.New("réseau du tunnel invalide")
 )
 
-// appairage sert POST /api/v1/pairing.
+// appairage serves POST /api/v1/pairing.
 func (p *Passerelle) appairage(w http.ResponseWriter, r *http.Request) {
 	source := app.CleLimite(app.AdresseClient(r, p.d.Cfg.ProxiesFiables))
 	if !p.limiteur.autoriser(source, p.maintenant()) {
@@ -79,8 +79,8 @@ func (p *Passerelle) appairage(w http.ResponseWriter, r *http.Request) {
 	json.NewEncoder(w).Encode(rep)
 }
 
-// appairer consomme le code et crée le boîtier, en une transaction : un
-// code ne sert qu'une fois même sous demandes simultanées.
+// appairer consumes the code and creates the box, in one transaction: a
+// code only serves once even under simultaneous requests.
 func (p *Passerelle) appairer(ctx context.Context, dem agentproto.DemandeAppairage) (agentproto.ReponseAppairage, error) {
 	var rep agentproto.ReponseAppairage
 	maintenant := p.maintenant().Unix()
@@ -120,7 +120,7 @@ func (p *Passerelle) appairer(ctx context.Context, dem agentproto.DemandeAppaira
 	if n, _ := res.RowsAffected(); n != 1 {
 		return rep, errCodeRefuse
 	}
-	// Code sans site : le boîtier arrive au site par défaut.
+	// Code without a site: the box arrives at the default site.
 	if !siteID.Valid {
 		if id, err := store.SiteParDefaut(ctx, tx); err == nil {
 			siteID = sql.NullInt64{Int64: id, Valid: true}
@@ -129,7 +129,7 @@ func (p *Passerelle) appairer(ctx context.Context, dem agentproto.DemandeAppaira
 		}
 	}
 
-	// Tunnel actif : il attribue l'adresse ; sinon, comportement du J1.
+	// Tunnel active: it assigns the address; otherwise, J1 behaviour.
 	actif := p.d.Tunnel != nil && p.d.Tunnel.Actif()
 	var ip netip.Addr
 	if actif {
@@ -163,7 +163,7 @@ func (p *Passerelle) appairer(ctx context.Context, dem agentproto.DemandeAppaira
 		return rep, err
 	}
 
-	// Après la transaction : la base n'a qu'une connexion.
+	// After the transaction: the database has only one connection.
 	detail := strings.TrimSpace(dem.NomHote + " " + dem.Arch + " " + dem.VersionAgent)
 	if err := journal.Ecrire(ctx, p.d.DB, nil, nom, &id, "gateway.audit.paired", detail); err != nil {
 		log.Printf("passerelle: journal : %v", err)
@@ -186,10 +186,10 @@ func (p *Passerelle) appairer(ctx context.Context, dem agentproto.DemandeAppaira
 	return rep, nil
 }
 
-// configTunnel déclare le pair du boîtier appairé et complète la réponse
-// de sa configuration de tunnel. Un échec est seulement logué : le boîtier
-// est appairé et joint le hub par l'URL de secours ; il recevra sa
-// configuration à sa connexion.
+// configTunnel declares the paired box's peer and completes the response
+// with its tunnel configuration. A failure is only logged: the box is
+// paired and reaches the hub through the fallback URL; it will receive
+// its configuration at its connection.
 func (p *Passerelle) configTunnel(ctx context.Context, rep *agentproto.ReponseAppairage, cle string, ip netip.Addr) {
 	if err := p.d.Tunnel.AjouterPair(ctx, rep.BoitierID, cle, ip); err != nil {
 		log.Printf("passerelle: pair WireGuard de %s : %v", rep.Nom, err)
@@ -203,15 +203,15 @@ func (p *Passerelle) configTunnel(ctx context.Context, rep *agentproto.ReponseAp
 	rep.ReseauTunnel = cfg.Reseau
 	rep.URLAgent = cfg.URLAgent
 	rep.WireGuard = &cfg.WireGuard
-	// Le boîtier part avec la configuration de la version courante : à sa
-	// connexion, le hub n'a rien à lui renvoyer (pas de message tunnel ni
-	// de reconnexion).
+	// The box leaves with the configuration of the current version: at its
+	// connection, the hub has nothing to send it again (no tunnel message nor
+	// reconnection).
 	if _, err := p.d.DB.ExecContext(ctx, `UPDATE boitiers SET tunnel_version = ? WHERE id = ?`, cfg.Version, rep.BoitierID); err != nil {
 		log.Printf("passerelle: version de tunnel de %s : %v", rep.Nom, err)
 	}
 }
 
-// reseauTunnel lit le réglage tunnel_reseau, ou le réseau par défaut.
+// reseauTunnel reads the tunnel_reseau setting, or the default network.
 func (p *Passerelle) reseauTunnel(ctx context.Context) (netip.Prefix, error) {
 	valeur, _, err := store.LireReglage(ctx, p.d.DB, "tunnel_reseau")
 	if err != nil {
@@ -228,8 +228,8 @@ func (p *Passerelle) reseauTunnel(ctx context.Context) (netip.Prefix, error) {
 	return reseau.Masked(), nil
 }
 
-// ipLibre rend la première adresse du réseau, à partir de .2, qu'aucun
-// boîtier n'a jamais reçue (révoqués compris : une adresse ne resert pas).
+// ipLibre returns the first address of the network, from .2, that no box
+// has ever received (revoked ones included: an address is not reused).
 func ipLibre(ctx context.Context, tx *sql.Tx, reseau netip.Prefix) (netip.Addr, error) {
 	lignes, err := tx.QueryContext(ctx, `SELECT ip_tunnel FROM boitiers WHERE ip_tunnel IS NOT NULL`)
 	if err != nil {
@@ -254,7 +254,7 @@ func ipLibre(ctx context.Context, tx *sql.Tx, reseau netip.Prefix) (netip.Addr, 
 	base := reseau.Addr().As4()
 	debut := binary.BigEndian.Uint32(base[:])
 	taille := uint32(1) << (32 - reseau.Bits())
-	// .0 = réseau, .1 = hub, dernière = diffusion.
+	// .0 = network, .1 = hub, last = broadcast.
 	for i := uint32(2); i < taille-1; i++ {
 		var b [4]byte
 		binary.BigEndian.PutUint32(b[:], debut+i)
@@ -266,7 +266,7 @@ func ipLibre(ctx context.Context, tx *sql.Tx, reseau netip.Prefix) (netip.Addr, 
 	return netip.Addr{}, fmt.Errorf("%w : %s", errReseauPlein, reseau)
 }
 
-// demandeValide borne les champs libres envoyés par le boîtier.
+// demandeValide bounds the free fields sent by the box.
 func demandeValide(d agentproto.DemandeAppairage) bool {
 	if d.Code == "" || len(d.Code) > 64 || len(d.NomHote) > 253 || len(d.VersionAgent) > 64 || len(d.Arch) > 32 {
 		return false
@@ -280,7 +280,7 @@ func demandeValide(d agentproto.DemandeAppairage) bool {
 	return true
 }
 
-// nouveauJeton rend un jeton d'agent : 32 octets aléatoires en base64url.
+// nouveauJeton returns an agent token: 32 random bytes in base64url.
 func nouveauJeton() (string, error) {
 	b := make([]byte, 32)
 	if _, err := rand.Read(b); err != nil {
@@ -295,7 +295,7 @@ func repondreErreur(w http.ResponseWriter, code int, message string) {
 	json.NewEncoder(w).Encode(map[string]string{"erreur": message})
 }
 
-// limiteur compte les demandes par adresse sur une fenêtre fixe.
+// limiteur counts the requests per address over a fixed window.
 type limiteur struct {
 	mu       sync.Mutex
 	max      int

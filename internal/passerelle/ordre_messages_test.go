@@ -12,11 +12,11 @@ import (
 	"github.com/Ops-Lorva/relais/internal/agentproto"
 )
 
-// TestOrdreMessagesExecution : un boîtier envoie les dernières lignes de
-// sortie d'une exécution, puis sa fin, l'un derrière l'autre. Le hub doit
-// traiter la sortie avant la fin : après la fin, executions.recevoirSortie
-// ignore les lignes (e.fini). Un crochet lent sur la sortie suffit à
-// révéler un dispatch en parallèle (une goroutine par message).
+// TestOrdreMessagesExecution: a box sends the last output lines of an
+// execution, then its end, one behind the other. The hub must handle the
+// output before the end: after the end, executions.recevoirSortie ignores
+// the lines (e.fini). A slow hook on the output is enough to reveal a
+// parallel dispatch (one goroutine per message).
 func TestOrdreMessagesExecution(t *testing.T) {
 	h := hubAgents(t)
 	_, jeton := h.boitier(t, "Relais-06")
@@ -48,8 +48,8 @@ func TestOrdreMessagesExecution(t *testing.T) {
 	}
 }
 
-// TestOrdreMessagesApresDeconnexion : les messages reçus juste avant la
-// déconnexion sont encore traités, dans l'ordre.
+// TestOrdreMessagesApresDeconnexion: the messages received just before
+// the disconnection are still handled, in order.
 func TestOrdreMessagesApresDeconnexion(t *testing.T) {
 	h := hubAgents(t)
 	id, jeton := h.boitier(t, "Relais-06")
@@ -88,9 +88,9 @@ func TestOrdreMessagesApresDeconnexion(t *testing.T) {
 	}
 }
 
-// TestFileMessagesPleine : un crochet bloqué ne bloque pas la lecture ;
-// quand la file du boîtier déborde, le hub coupe la connexion plutôt que
-// de perdre un message en silence.
+// TestFileMessagesPleine: a blocked hook does not block the read; when
+// the box's queue overflows, the hub cuts the connection rather than
+// losing a message silently.
 func TestFileMessagesPleine(t *testing.T) {
 	h := hubAgents(t)
 	id, jeton := h.boitier(t, "Relais-06")

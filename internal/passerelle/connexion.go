@@ -23,35 +23,35 @@ import (
 	"github.com/Ops-Lorva/relais/internal/tunnel"
 )
 
-// catalogues traduisent les actions écrites au journal par la passerelle.
+// catalogues translate the actions written to the log by the gateway.
 //
 //go:embed i18n
 var catalogues embed.FS
 
 func init() { i18n.Enregistrer(catalogues, "i18n") }
 
-// connexion est le lien WebSocket d'un boîtier authentifié.
+// connexion is the WebSocket link of an authenticated box.
 type connexion struct {
 	p         *Passerelle
 	ws        *websocket.Conn
 	boitierID int64
 	nom       string
-	adresse   netip.Addr // IP source de la connexion
-	viaTunnel bool       // arrivée par le tunnel, pas par l'URL publique
+	adresse   netip.Addr // source IP of the connection
+	viaTunnel bool       // arrived through the tunnel, not through the public URL
 
-	// retiree est posé par Passerelle.Fermer, sous p.mu.
+	// retiree is set by Passerelle.Fermer, under p.mu.
 	retiree bool
 
 	ctx     context.Context
 	annuler context.CancelFunc
 
-	// vu n'est lu et écrit que par la boucle de lecture.
+	// vu is only read and written by the read loop.
 	vu time.Time
 
-	// messages porte, dans l'ordre d'arrivée, les messages destinés aux
-	// crochets SurMessage vers un unique consommateur : la sortie d'une
-	// exécution passe avant sa fin. sature (boucle de lecture seule) est posé
-	// quand la file a débordé.
+	// messages carries, in arrival order, the messages meant for the
+	// SurMessage hooks to a single consumer: an execution's output goes
+	// before its end. sature (read loop only) is set when the queue has
+	// overflowed.
 	messages chan messageRecu
 	sature   bool
 
@@ -61,8 +61,8 @@ type connexion struct {
 	prochainCanal uint32
 }
 
-// servirAgent authentifie le boîtier par son jeton, avant toute ouverture
-// du WebSocket, puis tient la connexion jusqu'à sa fin.
+// servirAgent authenticates the box by its token, before any opening of
+// the WebSocket, then holds the connection until its end.
 func (p *Passerelle) servirAgent(w http.ResponseWriter, r *http.Request) {
 	jeton, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
 	if !ok || jeton == "" || len(jeton) > 256 {
@@ -88,8 +88,8 @@ func (p *Passerelle) servirAgent(w http.ResponseWriter, r *http.Request) {
 		agentproto.RefuserRevoque(w)
 		return
 	}
-	// Par le tunnel, RemoteAddr est l'adresse de tunnel du pair : elle doit
-	// être celle du boîtier du jeton.
+	// Through the tunnel, RemoteAddr is the peer's tunnel address: it must be
+	// that of the token's box.
 	adresse, admise := tunnel.SourceAdmise(r.Context(), r.RemoteAddr, ip, cible)
 	if !admise {
 		if err := journal.Ecrire(r.Context(), p.d.DB, nil, nom, &id, "gateway.audit.tunnel_source_refused", adresse.String()); err != nil {
@@ -101,7 +101,7 @@ func (p *Passerelle) servirAgent(w http.ResponseWriter, r *http.Request) {
 
 	ws, err := websocket.Accept(w, r, &websocket.AcceptOptions{CompressionMode: websocket.CompressionDisabled})
 	if err != nil {
-		return // Accept a déjà répondu
+		return // Accept has already answered
 	}
 	ws.SetReadLimit(tailleMaxMessage)
 	ctx, annuler := context.WithCancel(r.Context())
@@ -120,7 +120,8 @@ func refuserJeton(w http.ResponseWriter) {
 	http.Error(w, "jeton refusé", http.StatusUnauthorized)
 }
 
-// executer attend bonjour, inscrit la connexion, puis lit jusqu'à la fin.
+// executer waits for bonjour, registers the connection, then reads until
+// the end.
 func (c *connexion) executer() {
 	p := c.p
 	bonjour, ok := c.attendreBonjour()
@@ -149,8 +150,8 @@ func (c *connexion) executer() {
 		log.Printf("passerelle: journal : %v", err)
 	}
 	p.publier(evenements.BoitierEnLigne, c.boitierID, c.nom)
-	// Hors de la boucle de lecture : un crochet peut ouvrir un flux, dont la
-	// réponse doit être lue.
+	// Outside the read loop: a hook can open a stream, whose response must be
+	// read.
 	go func() {
 		for _, f := range crochets {
 			f(c.boitierID)
@@ -160,7 +161,7 @@ func (c *connexion) executer() {
 	go c.pinger()
 	go c.traiterMessages()
 	c.lire()
-	// Le consommateur finit la file puis s'arrête.
+	// The consumer finishes the queue then stops.
 	close(c.messages)
 }
 
@@ -184,8 +185,8 @@ func (c *connexion) attendreBonjour() (agentproto.Bonjour, bool) {
 	return b, true
 }
 
-// lire traite les messages du boîtier. Un silence plus long que
-// delaiInactivite ferme la connexion.
+// lire handles the box's messages. A silence longer than delaiInactivite
+// closes the connection.
 func (c *connexion) lire() {
 	for {
 		ctx, annuler := context.WithTimeout(c.ctx, c.p.delaiInactivite)
@@ -247,24 +248,23 @@ func (c *connexion) recevoir(m agentproto.Message) {
 		var e agentproto.Erreur
 		m.Lire(&e)
 		log.Printf("passerelle: erreur signalée par %s (%.64s) : %.256s", c.nom, e.Ref, e.Message)
-		// Aussi aux crochets : certaines erreurs se montrent sur la fiche.
+		// Also to the hooks: some errors are shown on the sheet.
 		c.confier(m)
 	default:
-		// Les autres types vont aux crochets SurMessage, hors de la boucle
-		// de lecture ; sans crochet, ils sont ignorés : un agent plus récent
-		// reste accepté.
+		// The other types go to the SurMessage hooks, outside the read loop;
+		// without a hook, they are ignored: a more recent agent stays accepted.
 		c.confier(m)
 	}
 }
 
-// messageRecu est un message en attente de ses crochets.
+// messageRecu is a message waiting for its hooks.
 type messageRecu struct {
 	m        agentproto.Message
 	crochets []func(int64, agentproto.Message)
 }
 
-// confier met m dans la file des crochets, sans attendre : une file pleine
-// coupe la connexion, le boîtier se reconnecte et se resynchronise.
+// confier puts m into the hooks' queue, without waiting: a full queue
+// cuts the connection, the box reconnects and resynchronises.
 func (c *connexion) confier(m agentproto.Message) {
 	crochets := c.p.crochetsMessage(m.Type)
 	if len(crochets) == 0 || c.sature {
@@ -279,8 +279,8 @@ func (c *connexion) confier(m agentproto.Message) {
 	}
 }
 
-// traiterMessages appelle les crochets SurMessage dans l'ordre d'arrivée,
-// jusqu'à la fermeture de la file en fin de lecture.
+// traiterMessages calls the SurMessage hooks in arrival order, until the
+// queue is closed at the end of the read.
 func (c *connexion) traiterMessages() {
 	for r := range c.messages {
 		for _, f := range r.crochets {
@@ -299,7 +299,7 @@ func (c *connexion) recevoirTrame(b []byte) {
 	}
 }
 
-// toucher met à jour vu_le, au plus toutes les intervalleVu.
+// toucher updates vu_le, at most every intervalleVu.
 func (c *connexion) toucher() {
 	maintenant := c.p.maintenant()
 	if maintenant.Sub(c.vu) < intervalleVu {
@@ -330,7 +330,8 @@ func (c *connexion) pinger() {
 	}
 }
 
-// fin ferme les flux et retire la connexion, si elle n'a pas été remplacée.
+// fin closes the streams and removes the connection, if it has not been
+// replaced.
 func (c *connexion) fin() {
 	c.annuler()
 	c.ws.CloseNow()
@@ -347,7 +348,7 @@ func (c *connexion) fin() {
 	if !c.p.desinscrire(c) {
 		return
 	}
-	// c.ctx est annulé : les écritures finales passent par un contexte neuf.
+	// c.ctx is cancelled: the final writes go through a fresh context.
 	ctx, annuler := context.WithTimeout(context.Background(), 5*time.Second)
 	defer annuler()
 	if _, err := c.p.d.DB.ExecContext(ctx, `UPDATE boitiers SET vu_le = ? WHERE id = ?`, c.p.maintenant().Unix(), c.boitierID); err != nil {
@@ -367,8 +368,8 @@ func (c *connexion) envoyer(m agentproto.Message) error {
 	return c.ecrireTexte(b)
 }
 
-// ecrireTexte et ecrireTrame bornent chaque écriture à delaiEcriture : un
-// boîtier qui ne lit plus est déconnecté, il ne bloque pas le hub.
+// ecrireTexte and ecrireTrame bound each write to delaiEcriture: a box
+// that no longer reads is disconnected, it does not block the hub.
 func (c *connexion) ecrireTexte(b []byte) error {
 	ctx, annuler := context.WithTimeout(c.ctx, c.p.delaiEcriture)
 	defer annuler()

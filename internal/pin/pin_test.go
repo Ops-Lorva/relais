@@ -122,8 +122,8 @@ func BenchmarkEmpreinte(b *testing.B) {
 	}
 }
 
-// TestValideNouveau : un nouveau PIN fait 8 à 12 chiffres (E1 de l'audit
-// v1) ; un PIN existant de 6 ou 7 chiffres reste vérifiable (Valide).
+// TestValideNouveau: a new PIN has 8 to 12 digits (E1 of the v1 audit); an
+// existing PIN of 6 or 7 digits stays verifiable (Valide).
 func TestValideNouveau(t *testing.T) {
 	for _, p := range []string{"583920", "5839201", "", "5839201a", "1234567890123"} {
 		if ValideNouveau(p) {
@@ -140,8 +140,8 @@ func TestValideNouveau(t *testing.T) {
 	}
 }
 
-// TestEnvelopper : l'empreinte enveloppée dépend de la clé du boîtier ;
-// sans la clé, rien ne se compare (E1 de l'audit v1).
+// TestEnvelopper: the wrapped hash depends on the box's key; without the
+// key, nothing compares (E1 of the v1 audit).
 func TestEnvelopper(t *testing.T) {
 	e := bytes.Repeat([]byte{7}, 32)
 	a, b := bytes.Repeat([]byte{1}, TailleCleBoitier), bytes.Repeat([]byte{2}, TailleCleBoitier)

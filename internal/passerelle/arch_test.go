@@ -6,9 +6,9 @@ import (
 	"github.com/Ops-Lorva/relais/internal/agentproto"
 )
 
-// TestBonjourArch : l'architecture annoncée dans bonjour est enregistrée
-// à chaque connexion ; absente (agent ancien) ou inconnue, la valeur
-// connue (journal d'appairage, lu par majagent) reste.
+// TestBonjourArch: the architecture announced in bonjour is recorded at
+// each connection; absent (old agent) or unknown, the known value
+// (pairing log, read by majagent) stays.
 func TestBonjourArch(t *testing.T) {
 	h := hubAgents(t)
 	id, jeton := h.boitier(t, "Relais-06")

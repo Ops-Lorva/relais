@@ -1,5 +1,5 @@
-// Package passerelle accepte les boîtiers : appairage par l'API publique,
-// connexion WebSocket authentifiée, flux vers les boîtiers.
+// Package passerelle accepts the boxes: pairing through the public API,
+// authenticated WebSocket connection, streams to the boxes.
 package passerelle
 
 import (
@@ -26,35 +26,36 @@ import (
 )
 
 const (
-	// tailleMaxMessage borne chaque message reçu d'un boîtier, texte ou binaire.
+	// tailleMaxMessage bounds each message received from a box, text or
+	// binary.
 	tailleMaxMessage = 512 << 10
-	// fileFluxMax est le nombre de trames en attente de lecture sur un flux ;
-	// au-delà, le flux est fermé (raison « débordement »).
+	// fileFluxMax is the number of frames waiting to be read on a stream;
+	// beyond it, the stream is closed (reason "débordement").
 	fileFluxMax = 256
-	// fileMessagesMax est le nombre de messages d'un boîtier en attente de
-	// leurs crochets SurMessage ; au-delà, la connexion est coupée.
+	// fileMessagesMax is the number of a box's messages waiting for their
+	// SurMessage hooks; beyond it, the connection is cut.
 	fileMessagesMax = 256
-	// tailleMaxTrame découpe les écritures vers le boîtier.
+	// tailleMaxTrame splits the writes to the box.
 	tailleMaxTrame = 32 << 10
-	// intervalleVu espace les mises à jour de boitiers.vu_le.
+	// intervalleVu spaces the updates of boitiers.vu_le.
 	intervalleVu = 10 * time.Second
 )
 
-// ErrHorsLigne est rendue pour un boîtier sans connexion d'agent.
+// ErrHorsLigne is returned for a box without an agent connection.
 var ErrHorsLigne = errors.New("passerelle: boîtier hors ligne")
 
-// Passerelle tient les connexions des boîtiers et implémente app.Agents.
+// Passerelle holds the boxes' connections and implements app.Agents.
 type Passerelle struct {
 	d *app.Deps
 
-	// maintenant est l'horloge, remplaçable dans les tests.
+	// maintenant is the clock, replaceable in the tests.
 	maintenant func() time.Time
 	limiteur   *limiteur
 
-	// Délais du protocole, réduits dans les tests.
-	delaiBonjour    time.Duration // bonjour attendu après l'ouverture
-	delaiInactivite time.Duration // silence toléré du boîtier
-	delaiEcriture   time.Duration // écriture d'un message vers le boîtier
+	// Protocol timeouts, reduced in the tests.
+	delaiBonjour    time.Duration // bonjour expected after the opening
+	delaiInactivite time.Duration // silence tolerated from the box
+	delaiEcriture   time.Duration // writing a message to the box
 	intervallePing  time.Duration
 
 	mu         sync.Mutex
@@ -66,14 +67,14 @@ type Passerelle struct {
 
 var _ app.Agents = (*Passerelle)(nil)
 
-// New rend la passerelle du hub.
+// New returns the hub's gateway.
 func New(d *app.Deps) *Passerelle {
 	return &Passerelle{
 		d:               d,
 		maintenant:      time.Now,
 		limiteur:        nouveauLimiteur(appairagesParFenetre, fenetreAppairage),
 		delaiBonjour:    10 * time.Second,
-		delaiInactivite: 90 * time.Second, // trois etat manqués
+		delaiInactivite: 90 * time.Second, // three missed etat
 		delaiEcriture:   10 * time.Second,
 		intervallePing:  20 * time.Second,
 		connexions:      map[int64]*connexion{},
@@ -81,16 +82,16 @@ func New(d *app.Deps) *Passerelle {
 	}
 }
 
-// Register monte POST /api/v1/pairing sur le routeur web.
+// Register mounts POST /api/v1/pairing on the web router.
 func (p *Passerelle) Register(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/v1/pairing", p.appairage)
 }
 
-// HandlerAgents sert tout /agent/v1 : la connexion WebSocket des boîtiers,
-// le téléchargement des fichiers préparés, des scripts signés et des
-// paquets de l'agent, le dépôt des sessions locales, des captures et des
-// fichiers produits par les scripts. Chaque route authentifie le boîtier
-// par son jeton.
+// HandlerAgents serves all of /agent/v1: the boxes' WebSocket
+// connection, the download of the prepared files, of the signed scripts
+// and of the agent's packages, the drop of the local sessions, of the
+// captures and of the files produced by the scripts. Each route
+// authenticates the box by its token.
 func (p *Passerelle) HandlerAgents() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/agent/v1", p.servirAgent)
@@ -103,9 +104,9 @@ func (p *Passerelle) HandlerAgents() http.Handler {
 	return mux
 }
 
-// depots sert POST /agent/v1/depots : un dépôt TFTP remonté
-// (?origine=tftp, sans exécution) va aux configurations, les autres aux
-// dépôts des exécutions.
+// depots serves POST /agent/v1/depots: a reported TFTP drop
+// (?origine=tftp, without an execution) goes to the configurations, the
+// others to the executions' drops.
 func depots(d *app.Deps) http.Handler {
 	execution, tftp := executions.HandlerDepots(d), configs.HandlerTFTP(d)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -135,8 +136,8 @@ func (p *Passerelle) Envoyer(boitierID int64, m agentproto.Message) error {
 	return c.envoyer(m)
 }
 
-// Diffuser envoie le message à tous les boîtiers connectés, en parallèle :
-// un boîtier lent ne retarde pas les autres.
+// Diffuser sends the message to all connected boxes, in parallel: a slow
+// box does not delay the others.
 func (p *Passerelle) Diffuser(m agentproto.Message) int {
 	b, err := json.Marshal(m)
 	if err != nil {
@@ -179,16 +180,16 @@ func (p *Passerelle) SurMessage(t string, f func(boitierID int64, m agentproto.M
 	p.messages[t] = append(p.messages[t], f)
 }
 
-// SurEtat enregistre un crochet appelé pour chaque état reçu (bonjour puis
-// etat), après son enregistrement, dans la boucle de lecture : les états
-// d'un boîtier arrivent dans l'ordre ; le crochet ne doit pas bloquer.
+// SurEtat registers a hook called for each state received (bonjour then
+// etat), after its recording, in the read loop: a box's states arrive in
+// order; the hook must not block.
 func (p *Passerelle) SurEtat(f func(boitierID int64, e agentproto.Etat)) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	p.etats = append(p.etats, f)
 }
 
-// signalerEtat appelle les crochets SurEtat.
+// signalerEtat calls the SurEtat hooks.
 func (p *Passerelle) signalerEtat(boitierID int64, e agentproto.Etat) {
 	p.mu.Lock()
 	crochets := append([]func(int64, agentproto.Etat){}, p.etats...)
@@ -204,8 +205,8 @@ func (p *Passerelle) crochetsMessage(t string) []func(int64, agentproto.Message)
 	return append([]func(int64, agentproto.Message){}, p.messages[t]...)
 }
 
-// Fermer retire tout de suite la connexion du boîtier, puis la ferme avec
-// la raison donnée. Le boîtier est hors ligne dès le retour.
+// Fermer removes the box's connection at once, then closes it with the
+// given reason. The box is offline as soon as it returns.
 func (p *Passerelle) Fermer(boitierID int64, raison string) {
 	p.mu.Lock()
 	c := p.connexions[boitierID]
@@ -231,15 +232,15 @@ func (p *Passerelle) ViaTunnel(boitierID int64) bool {
 	return c != nil && c.viaTunnel
 }
 
-// publier publie un événement du boîtier sur le bus.
+// publier publishes an event of the box on the bus.
 func (p *Passerelle) publier(t evenements.Type, boitierID int64, nom string) {
 	p.d.Evenements.Publier(evenements.Evenement{
 		Type: t, Quand: p.maintenant(), BoitierID: &boitierID, Detail: map[string]string{"nom": nom},
 	})
 }
 
-// OuvrirFlux ouvre un flux sur le boîtier et attend sa réponse. Le canal
-// demandé est ignoré : la passerelle l'attribue.
+// OuvrirFlux opens a stream on the box and waits for its answer. The
+// requested channel is ignored: the gateway assigns it.
 func (p *Passerelle) OuvrirFlux(ctx context.Context, boitierID int64, o agentproto.OuvrirFlux) (agentproto.Flux, error) {
 	c := p.connexion(boitierID)
 	if c == nil {
@@ -248,7 +249,7 @@ func (p *Passerelle) OuvrirFlux(ctx context.Context, boitierID int64, o agentpro
 	return c.ouvrirFlux(ctx, o)
 }
 
-// inscrire fait de c la connexion du boîtier et rend celle qu'elle remplace.
+// inscrire makes c the box's connection and returns the one it replaces.
 func (p *Passerelle) inscrire(c *connexion) (ancienne *connexion, crochets []func(int64)) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -257,8 +258,8 @@ func (p *Passerelle) inscrire(c *connexion) (ancienne *connexion, crochets []fun
 	return ancienne, append([]func(int64){}, p.crochets...)
 }
 
-// desinscrire retire c si elle est encore la connexion du boîtier, ou si
-// Fermer l'a déjà retirée : dans les deux cas, c'est une vraie déconnexion.
+// desinscrire removes c if it is still the box's connection, or if Fermer
+// has already removed it: in both cases, it is a real disconnection.
 func (p *Passerelle) desinscrire(c *connexion) bool {
 	p.mu.Lock()
 	defer p.mu.Unlock()

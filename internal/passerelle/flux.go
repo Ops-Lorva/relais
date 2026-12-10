@@ -10,18 +10,18 @@ import (
 	"github.com/Ops-Lorva/relais/internal/agentproto"
 )
 
-// flux est un flux de terminal multiplexé sur la connexion d'un boîtier.
-// Il implémente agentproto.Flux.
+// flux is a terminal stream multiplexed over a box's connection. It
+// implements agentproto.Flux.
 type flux struct {
 	c     *connexion
 	canal uint32
 
-	accepte    chan struct{} // fermé à flux.ouvert
+	accepte    chan struct{} // closed at flux.ouvert
 	accepteUne sync.Once
-	fini       chan struct{} // fermé à la fin du flux, raison posée avant
+	fini       chan struct{} // closed at the end of the stream, reason set before
 	finiUne    sync.Once
 	raison     string
-	recu       chan []byte // trames reçues, jamais fermé
+	recu       chan []byte // frames received, never closed
 
 	lecture sync.Mutex
 	reste   []byte
@@ -29,8 +29,8 @@ type flux struct {
 
 var _ agentproto.Flux = (*flux)(nil)
 
-// ouvrirFlux attribue un canal, envoie flux.ouvrir et attend flux.ouvert
-// (ou flux.ferme, qui vaut refus).
+// ouvrirFlux assigns a channel, sends flux.ouvrir and waits for
+// flux.ouvert (or flux.ferme, which counts as a refusal).
 func (c *connexion) ouvrirFlux(ctx context.Context, o agentproto.OuvrirFlux) (agentproto.Flux, error) {
 	c.mu.Lock()
 	if c.ferme {
@@ -66,7 +66,7 @@ func (c *connexion) ouvrirFlux(ctx context.Context, o agentproto.OuvrirFlux) (ag
 		return f, nil
 	case <-f.fini:
 		select {
-		case <-f.accepte: // accepté puis déjà refermé : les données restent lisibles
+		case <-f.accepte: // accepted then already closed again: the data stays readable
 			return f, nil
 		default:
 		}
@@ -84,7 +84,8 @@ func (f *flux) accepter() {
 	f.accepteUne.Do(func() { close(f.accepte) })
 }
 
-// terminer marque le flux fini ; rend vrai pour le premier appel seulement.
+// terminer marks the stream finished; returns true for the first call
+// only.
 func (f *flux) terminer(raison string) bool {
 	premier := false
 	f.finiUne.Do(func() {
@@ -104,8 +105,8 @@ func (f *flux) estFini() bool {
 	}
 }
 
-// livrer est appelé par la boucle de lecture de la connexion : il ne
-// bloque jamais. File pleine → le flux est fermé pour débordement.
+// livrer is called by the connection's read loop: it never blocks. Queue
+// full → the stream is closed for overflow.
 func (f *flux) livrer(p []byte) {
 	if f.estFini() || len(p) == 0 {
 		return
@@ -120,7 +121,8 @@ func (f *flux) livrer(p []byte) {
 	}
 }
 
-// Raison rend la raison de la fin du flux, vide tant qu'il est ouvert.
+// Raison returns the reason for the end of the stream, empty while it is
+// open.
 func (f *flux) Raison() string {
 	if !f.estFini() {
 		return ""
@@ -128,8 +130,8 @@ func (f *flux) Raison() string {
 	return f.raison
 }
 
-// Read rend les données reçues du boîtier, puis io.EOF une fois le flux
-// fini et les trames en attente lues.
+// Read returns the data received from the box, then io.EOF once the
+// stream is finished and the pending frames read.
 func (f *flux) Read(b []byte) (int, error) {
 	f.lecture.Lock()
 	defer f.lecture.Unlock()
@@ -183,8 +185,8 @@ func (f *flux) envoyer(typ string, v any) error {
 	return f.c.envoyer(m)
 }
 
-// Close ferme le flux et demande au boîtier de le fermer. Sans effet
-// sur un flux déjà fini.
+// Close closes the stream and asks the box to close it. No effect on an
+// already finished stream.
 func (f *flux) Close() error {
 	if f.terminer("fermé par le hub") {
 		f.c.retirerFlux(f.canal)
@@ -196,6 +198,6 @@ func (f *flux) Close() error {
 func (f *flux) envoyerFermer() {
 	m, err := agentproto.Nouveau(agentproto.TFluxFermer, agentproto.FluxCanal{Canal: f.canal})
 	if err == nil {
-		f.c.envoyer(m) // connexion peut-être déjà close : rien à faire de plus
+		f.c.envoyer(m) // connection maybe already closed: nothing more to do
 	}
 }

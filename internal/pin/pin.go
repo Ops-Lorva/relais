@@ -1,6 +1,7 @@
-// Package pin tire, valide et condense les codes PIN des techniciens. Il est
-// commun au hub, qui calcule l'empreinte, et à l'agent, qui la vérifie.
-// Aucun PIN en clair ne sort de ce paquet autrement que par Generer.
+// Package pin draws, validates and hashes the technicians' PIN codes. It
+// is shared by the hub, which computes the hash, and the agent, which
+// verifies it. No PIN in clear leaves this package other than through
+// Generer.
 package pin
 
 import (
@@ -15,26 +16,26 @@ import (
 	"golang.org/x/crypto/argon2"
 )
 
-// Algorithme et coûts par défaut de l'empreinte.
+// Default algorithm and costs of the hash.
 const (
 	AlgoArgon2id = "argon2id"
 
-	memoire      = 19456 // Kio
+	memoire      = 19456 // KiB
 	temps        = 2
 	parallele    = 1
 	tailleSel    = 16
 	tailleSortie = 32
 
 	longueurTiree = 8
-	longueurMin   = 6 // PIN existant, d'avant la règle des 8 chiffres
-	longueurNeuf  = 8 // tout nouveau PIN (E1 de l'audit v1)
+	longueurMin   = 6 // existing PIN, from before the 8-digit rule
+	longueurNeuf  = 8 // any new PIN (E1 of the v1 audit)
 	longueurMax   = 12
 )
 
-// ErrFormat signale un PIN qui n'a pas 6 à 12 chiffres ASCII.
+// ErrFormat signals a PIN that does not have 6 to 12 ASCII digits.
 var ErrFormat = errors.New("pin: 6 à 12 chiffres attendus")
 
-// Parametres décrivent le calcul d'une empreinte, sel compris.
+// Parametres describe the computation of a hash, salt included.
 type Parametres struct {
 	Algo      string `json:"algo"`
 	Sel       []byte `json:"sel"`
@@ -43,8 +44,8 @@ type Parametres struct {
 	Parallele uint8  `json:"p"`
 }
 
-// Nouveaux rend les paramètres par défaut avec un sel aléatoire neuf, à
-// tirer pour chaque nouveau PIN.
+// Nouveaux returns the default parameters with a fresh random salt, to be
+// drawn for each new PIN.
 func Nouveaux() (Parametres, error) {
 	sel := make([]byte, tailleSel)
 	if _, err := rand.Read(sel); err != nil {
@@ -53,14 +54,14 @@ func Nouveaux() (Parametres, error) {
 	return Parametres{Algo: AlgoArgon2id, Sel: sel, Memoire: memoire, Temps: temps, Parallele: parallele}, nil
 }
 
-// Valide dit si pin a 6 à 12 chiffres ASCII : la règle de vérification,
-// qui accepte encore un PIN choisi avant la règle des 8 chiffres.
+// Valide says whether pin has 6 to 12 ASCII digits: the verification
+// rule, which still accepts a PIN chosen before the 8-digit rule.
 func Valide(pin string) bool {
 	return chiffres(pin, longueurMin)
 }
 
-// ValideNouveau dit si pin a 8 à 12 chiffres ASCII : la règle d'un PIN
-// tiré, choisi ou changé.
+// ValideNouveau says whether pin has 8 to 12 ASCII digits: the rule for a
+// drawn, chosen or changed PIN.
 func ValideNouveau(pin string) bool {
 	return chiffres(pin, longueurNeuf)
 }
@@ -77,16 +78,16 @@ func chiffres(pin string, min int) bool {
 	return true
 }
 
-// courants sont des PIN fréquents qu'aucune autre règle n'attrape.
+// courants are frequent PINs no other rule catches.
 var courants = map[string]bool{
 	"112233": true, "159753": true, "147258": true, "258369": true,
 	"369258": true, "852456": true, "789456": true, "102030": true,
 	"121314": true, "131415": true, "100200": true, "198520": true,
 }
 
-// Trivial dit si pin est trop facile à deviner : un seul chiffre répété,
-// suite croissante ou décroissante (cyclique : 890123), motif répété de
-// période 2 ou 3, ou PIN courant.
+// Trivial says whether pin is too easy to guess: a single repeated digit,
+// increasing or decreasing sequence (cyclic: 890123), repeated pattern of
+// period 2 or 3, or common PIN.
 func Trivial(pin string) bool {
 	if courants[pin] {
 		return true
@@ -111,7 +112,7 @@ func periodique(pin string, periode int) bool {
 	return true
 }
 
-// suite dit si chaque chiffre vaut le précédent plus pas, modulo 10.
+// suite says whether each digit is the previous one plus pas, modulo 10.
 func suite(pin string, pas byte) bool {
 	if len(pin) < 2 {
 		return false
@@ -124,10 +125,10 @@ func suite(pin string, pas byte) bool {
 	return true
 }
 
-// Generer tire un PIN de 8 chiffres uniformes, jamais Trivial.
+// Generer draws a PIN of 8 uniform digits, never Trivial.
 func Generer() (string, error) {
 	const n = 100000000
-	const plafond = (1 << 32) / n * n // rejet du biais modulo
+	const plafond = (1 << 32) / n * n // modulo bias rejection
 	var b [4]byte
 	for {
 		if _, err := rand.Read(b[:]); err != nil {
@@ -144,7 +145,7 @@ func Generer() (string, error) {
 	}
 }
 
-// Empreinte rend l'empreinte de 32 octets de pin selon p.
+// Empreinte returns the 32-byte hash of pin according to p.
 func Empreinte(pin string, p Parametres) ([]byte, error) {
 	if !Valide(pin) {
 		return nil, ErrFormat
@@ -158,19 +159,19 @@ func Empreinte(pin string, p Parametres) ([]byte, error) {
 	return argon2.IDKey([]byte(pin), p.Sel, p.Temps, p.Memoire, p.Parallele, tailleSortie), nil
 }
 
-// Egal compare deux empreintes en temps constant.
+// Egal compares two hashes in constant time.
 func Egal(a, b []byte) bool {
 	return subtle.ConstantTimeCompare(a, b) == 1
 }
 
-// TailleCleBoitier est la taille de la clé propre à un boîtier.
+// TailleCleBoitier is the size of a box's own key.
 const TailleCleBoitier = 32
 
-// Envelopper rend l'empreinte e liée à la clé cle d'un boîtier
-// (HMAC-SHA256) : le hub envoie à chaque boîtier ses propres empreintes,
-// et le boîtier ne vérifie un PIN qu'avec sa clé, gardée à part (E1 de
-// l'audit v1). Sans la clé, l'empreinte enveloppée ne permet aucune
-// recherche du PIN ; copiée sur un autre boîtier, elle n'y vaut rien.
+// Envelopper returns hash e bound to a box's key cle (HMAC-SHA256): the
+// hub sends each box its own hashes, and the box only verifies a PIN with
+// its key, kept apart (E1 of the v1 audit). Without the key, the wrapped
+// hash allows no search for the PIN; copied onto another box, it is
+// worthless there.
 func Envelopper(cle, e []byte) []byte {
 	h := hmac.New(sha256.New, cle)
 	h.Write(e)

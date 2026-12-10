@@ -22,11 +22,11 @@ import (
 	"github.com/Ops-Lorva/relais/internal/store"
 )
 
-// cleWG est une clé publique WireGuard de forme valide (32 octets en base64).
+// cleWG is a WireGuard public key of valid form (32 bytes in base64).
 const cleWG = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
 
-// hubAppairage monte la passerelle sur un serveur de test, avec le site 1
-// (Clinique Nord) et le code K7Q4-9MZT pour Relais-06, valable 24 h.
+// hubAppairage mounts the gateway on a test server, with site 1 (Clinique
+// Nord) and code K7Q4-9MZT for Relais-06, valid 24 h.
 func hubAppairage(t *testing.T) (*app.Deps, *httptest.Server) {
 	t.Helper()
 	d := apptest.Deps(t)
@@ -269,8 +269,8 @@ func TestAppairageCleInvalide(t *testing.T) {
 	}
 }
 
-// appairerDepuis poste un code inconnu sur le gestionnaire depuis distante,
-// avec xff en X-Forwarded-For, et rend le statut.
+// appairerDepuis posts an unknown code to the handler from distante, with
+// xff as X-Forwarded-For, and returns the status.
 func appairerDepuis(h http.Handler, distante, xff string) int {
 	corps, _ := json.Marshal(agentproto.DemandeAppairage{Code: "ZZZZ-ZZZZ", NomHote: "relais-06", VersionAgent: "0.1.0", Arch: "arm64"})
 	r := httptest.NewRequest("POST", "/api/v1/pairing", bytes.NewReader(corps))
@@ -344,8 +344,9 @@ func TestEvenementAppaire(t *testing.T) {
 	}
 }
 
-// TestAppairageAvecTunnel : tunnel actif, l'adresse vient du tunnel, le
-// pair est déclaré et la réponse porte la configuration WireGuard.
+// TestAppairageAvecTunnel: tunnel active, the address comes from the
+// tunnel, the peer is declared and the response carries the WireGuard
+// configuration.
 func TestAppairageAvecTunnel(t *testing.T) {
 	d, srv := hubAppairage(t)
 	tun := d.Tunnel.(*apptest.FauxTunnel)
@@ -381,8 +382,8 @@ func TestAppairageAvecTunnel(t *testing.T) {
 	if enBase != "10.88.0.9" {
 		t.Fatalf("ip_tunnel en base %q", enBase)
 	}
-	// La configuration remise à l'appairage est celle de la version
-	// courante : pas de message tunnel ni de reconnexion à la connexion.
+	// The configuration handed over at pairing is that of the current
+	// version: no tunnel message nor reconnection at connection.
 	var version int64
 	d.DB.QueryRow(`SELECT tunnel_version FROM boitiers WHERE id = 1`).Scan(&version)
 	if version != 3 {
@@ -390,7 +391,7 @@ func TestAppairageAvecTunnel(t *testing.T) {
 	}
 }
 
-// TestAppairageSansTunnel : tunnel inactif, réponse du J1.
+// TestAppairageSansTunnel: tunnel inactive, J1 response.
 func TestAppairageSansTunnel(t *testing.T) {
 	d, srv := hubAppairage(t)
 	code, corps := appairer(t, srv, "K7Q4-9MZT")
@@ -407,9 +408,9 @@ func TestAppairageSansTunnel(t *testing.T) {
 	}
 }
 
-// TestAppairageAuBureau : un code sans site (émis avant le site par
-// défaut, ou sans choix) fait arriver le boîtier au site par défaut,
-// historique compris.
+// TestAppairageAuBureau: a code without a site (issued before the default
+// site, or without a choice) makes the box arrive at the default site,
+// history included.
 func TestAppairageAuBureau(t *testing.T) {
 	d, srv := hubAppairage(t)
 	apptest.SiteParDefaut(t, d.DB, 7, "Bureau")

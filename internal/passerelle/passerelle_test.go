@@ -25,9 +25,9 @@ import (
 	"github.com/Ops-Lorva/relais/internal/tunnel"
 )
 
-// hubAgents rend une passerelle servant /agent/v1 sur un serveur de test,
-// avec le site 1 (Clinique Nord). Les délais se règlent avant le premier
-// appel par reglerDelais.
+// hubAgents returns a gateway serving /agent/v1 on a test server, with
+// site 1 (Clinique Nord). The timeouts are set before the first call by
+// reglerDelais.
 type hubTest struct {
 	d   *app.Deps
 	p   *Passerelle
@@ -49,7 +49,8 @@ func hubAgents(t *testing.T, reglerDelais ...func(*Passerelle)) *hubTest {
 	return &hubTest{d: d, p: p, srv: srv}
 }
 
-// boitier crée un boîtier appairé sur le site 1 et rend son id et son jeton.
+// boitier creates a paired box on site 1 and returns its id and its
+// token.
 func (h *hubTest) boitier(t *testing.T, nom string) (int64, string) {
 	t.Helper()
 	jeton, err := nouveauJeton()
@@ -64,7 +65,7 @@ func (h *hubTest) boitier(t *testing.T, nom string) (int64, string) {
 	return id, jeton
 }
 
-// fauxAgent est l'agent de test, côté boîtier.
+// fauxAgent is the test agent, on the box side.
 type fauxAgent struct {
 	t *testing.T
 	c *websocket.Conn
@@ -112,14 +113,14 @@ func (a *fauxAgent) envoyerTrame(canal uint32, p string) {
 	}
 }
 
-// lire rend le prochain message, texte ou binaire.
+// lire returns the next message, text or binary.
 func (a *fauxAgent) lire() (websocket.MessageType, []byte, error) {
 	ctx, annuler := context.WithTimeout(context.Background(), echeance(a.t))
 	defer annuler()
 	return a.c.Read(ctx)
 }
 
-// attendre lit jusqu'au message texte du type donné.
+// attendre reads until the text message of the given type.
 func (a *fauxAgent) attendre(typ string) agentproto.Message {
 	a.t.Helper()
 	for {
@@ -140,7 +141,7 @@ func (a *fauxAgent) attendre(typ string) agentproto.Message {
 	}
 }
 
-// attendreTrame lit jusqu'à la prochaine trame binaire.
+// attendreTrame reads until the next binary frame.
 func (a *fauxAgent) attendreTrame() (uint32, string) {
 	a.t.Helper()
 	for {
@@ -158,8 +159,8 @@ func (a *fauxAgent) attendreTrame() (uint32, string) {
 	}
 }
 
-// lireEnFond lit en continu pour que les pings et les fermetures soient
-// traités, et rend les messages texte reçus sur un canal.
+// lireEnFond reads continuously so that the pings and the closings are
+// handled, and returns the text messages received on a channel.
 func (a *fauxAgent) lireEnFond() <-chan agentproto.Message {
 	sortie := make(chan agentproto.Message, 64)
 	go func() {
@@ -201,7 +202,7 @@ func etatTest() agentproto.Etat {
 	}
 }
 
-// saluer envoie bonjour et attend bienvenue.
+// saluer sends bonjour and waits for bienvenue.
 func (a *fauxAgent) saluer() agentproto.Bienvenue {
 	a.t.Helper()
 	a.envoyer(agentproto.TBonjour, agentproto.Bonjour{
@@ -214,10 +215,10 @@ func (a *fauxAgent) saluer() agentproto.Bienvenue {
 	return b
 }
 
-// echeance borne l'attente d'un événement par l'échéance du binaire de test
-// (go test -timeout) plutôt que par une durée fixe, trop courte sous -race
-// sur un runner chargé. Le dixième restant laisse un échec lisible et le
-// temps aux nettoyages.
+// echeance bounds the wait for an event by the test binary's deadline (go
+// test -timeout) rather than by a fixed duration, too short under -race
+// on a loaded runner. The remaining tenth leaves a readable failure and
+// time for cleanups.
 func echeance(t *testing.T) time.Duration {
 	t.Helper()
 	d, ok := t.Deadline()
@@ -227,7 +228,8 @@ func echeance(t *testing.T) time.Duration {
 	return time.Until(d) * 9 / 10
 }
 
-// sousPeu attend que cond devienne vraie, au plus jusqu'à l'échéance du test.
+// sousPeu waits for cond to become true, at most until the test's
+// deadline.
 func sousPeu(t *testing.T, quoi string, cond func() bool) {
 	t.Helper()
 	limite := time.Now().Add(echeance(t))
@@ -258,7 +260,7 @@ func TestBoitierRevoque(t *testing.T) {
 	if err == nil || rep == nil || rep.StatusCode != http.StatusUnauthorized {
 		t.Fatalf("err=%v rep=%v", err, rep)
 	}
-	// L'agent ne se déprovisionne que sur ce corps-là.
+	// The agent only deprovisions itself on that body.
 	if ct := rep.Header.Get("Content-Type"); ct != "application/json" {
 		t.Errorf("Content-Type %q", ct)
 	}
@@ -267,8 +269,8 @@ func TestBoitierRevoque(t *testing.T) {
 	}
 }
 
-// TestRefusNonRevoque : jeton inconnu ou source de tunnel usurpée, le
-// 401 ne dit pas « revoque » : l'agent garde son état.
+// TestRefusNonRevoque: unknown token or spoofed tunnel source, the 401
+// does not say "revoque": the agent keeps its state.
 func TestRefusNonRevoque(t *testing.T) {
 	h := hubAgents(t)
 	id, jeton := h.boitier(t, "Relais-06")
@@ -351,7 +353,7 @@ func TestEtatPortAbsent(t *testing.T) {
 	a := h.connecter(t, jeton)
 	a.saluer()
 	e := etatTest()
-	e.Ports = e.Ports[1:] // console1 n'est plus signalé
+	e.Ports = e.Ports[1:] // console1 is no longer reported
 	a.envoyer(agentproto.TEtat, e)
 	sousPeu(t, "console1 absent", func() bool {
 		var adaptateur, repond int
@@ -360,15 +362,15 @@ func TestEtatPortAbsent(t *testing.T) {
 	})
 }
 
-// TestEtatEquipementsIgnores (refonte 0.7) : un agent 0.6.1 envoie encore
-// ses équipements dans bonjour et etat ; le hub les ignore sans erreur :
-// rien n'est écrit dans l'inventaire archivé, la session reste ouverte et
-// le reste de l'état (ports, réseau) est enregistré.
+// TestEtatEquipementsIgnores (0.7 redesign): a 0.6.1 agent still sends
+// its devices in bonjour and etat; the hub ignores them without error:
+// nothing is written into the archived inventory, the session stays open
+// and the rest of the state (ports, network) is recorded.
 func TestEtatEquipementsIgnores(t *testing.T) {
 	h := hubAgents(t)
 	id, jeton := h.boitier(t, "Relais-06")
 	a := h.connecter(t, jeton)
-	a.saluer() // bonjour porte un équipement
+	a.saluer() // bonjour carries a device
 	e := etatTest()
 	e.Ports = e.Ports[1:]
 	e.Equipements = append(e.Equipements, agentproto.Equipement{Serie: "FOC0000Z999", Nom: "sw-autre", Connexions: []string{"console:console2"}})
@@ -385,7 +387,7 @@ func TestEtatEquipementsIgnores(t *testing.T) {
 	if !h.p.EnLigne(id) {
 		t.Fatal("session fermée par un état d'agent 0.6.1")
 	}
-	// La session répond encore : un nouvel état passe.
+	// The session still answers: a new state goes through.
 	a.envoyer(agentproto.TEtat, etatTest())
 	sousPeu(t, "second état reçu", func() bool {
 		var adaptateur int
@@ -394,10 +396,10 @@ func TestEtatEquipementsIgnores(t *testing.T) {
 	})
 }
 
-// TestEtatHostname : le nom lu par un agent 0.7.0 (Port.Hostname) devient
-// le nom lu de la console, à côté du nom de l'adaptateur ; un nom choisi
-// reste ; un nom qui n'est pas un nom d'hôte propre est ignoré sans
-// perdre le reste de l'état.
+// TestEtatHostname: the name read by a 0.7.0 agent (Port.Hostname)
+// becomes the console's read name, next to the adapter's name; a chosen
+// name stays; a name that is not a clean host name is ignored without
+// losing the rest of the state.
 func TestEtatHostname(t *testing.T) {
 	h := hubAgents(t)
 	id, jeton := h.boitier(t, "Relais-06")
@@ -433,8 +435,8 @@ func TestEtatHostname(t *testing.T) {
 	}
 }
 
-// TestEtatSansHostnameGardeLeNom : un agent 0.6.1 n'envoie pas de nom ;
-// le nom lu (sur la console, ou par un agent 0.7.0 auparavant) reste.
+// TestEtatSansHostnameGardeLeNom: a 0.6.1 agent sends no name; the read
+// name (on the console, or by a 0.7.0 agent before) stays.
 func TestEtatSansHostnameGardeLeNom(t *testing.T) {
 	h := hubAgents(t)
 	id, jeton := h.boitier(t, "Relais-06")
@@ -653,7 +655,7 @@ func TestFluxFermeParLeBoitier(t *testing.T) {
 	}
 }
 
-// ouvrirFluxTest ouvre un flux console1 sur le boîtier et l'accepte côté agent.
+// ouvrirFluxTest opens a console1 stream on the box and accepts it on the agent side.
 func ouvrirFluxTest(t *testing.T, h *hubTest, a *fauxAgent, id int64) (agentproto.Flux, agentproto.OuvrirFlux) {
 	t.Helper()
 	type resultat struct {
@@ -791,7 +793,7 @@ func TestDiffuser(t *testing.T) {
 	h := hubAgents(t)
 	_, j1 := h.boitier(t, "Relais-06")
 	_, j2 := h.boitier(t, "Relais-07")
-	_, _ = h.boitier(t, "Relais-08") // jamais connecté
+	_, _ = h.boitier(t, "Relais-08") // never connected
 	a1, a2 := h.connecter(t, j1), h.connecter(t, j2)
 	a1.saluer()
 	a2.saluer()
@@ -898,7 +900,7 @@ func TestSurMessage(t *testing.T) {
 	h.p.SurMessage(agentproto.TReglagesOK, func(b int64, m agentproto.Message) { recus <- recu{b, m} })
 	a := h.connecter(t, jeton)
 	a.saluer()
-	a.envoyer(agentproto.TReglagesOK, agentproto.ReglagesOK{Version: 2}) // traité par la passerelle
+	a.envoyer(agentproto.TReglagesOK, agentproto.ReglagesOK{Version: 2}) // handled by the gateway
 	a.envoyer(agentproto.TTunnelOK, agentproto.TunnelOK{Version: 3, IP: "10.77.0.4"})
 	select {
 	case r := <-recus:
@@ -961,7 +963,7 @@ func TestFermer(t *testing.T) {
 		h.d.DB.QueryRow(`SELECT COUNT(*) FROM journal WHERE action = 'gateway.audit.disconnected' AND boitier_id = ?`, id).Scan(&n)
 		return n == 1
 	})
-	h.p.Fermer(id, "deux fois") // sans effet
+	h.p.Fermer(id, "deux fois") // no effect
 }
 
 func TestEvenementsConnexion(t *testing.T) {
@@ -987,7 +989,7 @@ func TestEvenementsConnexion(t *testing.T) {
 	if e := attendre(evenements.BoitierEnLigne); e.Detail["nom"] != "Relais-06" {
 		t.Errorf("détail %v", e.Detail)
 	}
-	// Connexion remplacée : en ligne de nouveau, jamais hors ligne.
+	// Connection replaced: online again, never offline.
 	second := h.connecter(t, jeton)
 	second.saluer()
 	attendre(evenements.BoitierEnLigne)
@@ -1000,8 +1002,8 @@ func TestEvenementsConnexion(t *testing.T) {
 	}
 }
 
-// TestJournalTraduit : les actions écrites au journal par la passerelle
-// sont des clés connues dans toutes les langues.
+// TestJournalTraduit: the actions written to the log by the gateway are
+// keys known in all languages.
 func TestJournalTraduit(t *testing.T) {
 	for _, cle := range []string{"gateway.audit.paired", "gateway.audit.connected", "gateway.audit.disconnected"} {
 		for _, langue := range i18n.Langues {
@@ -1012,8 +1014,8 @@ func TestJournalTraduit(t *testing.T) {
 	}
 }
 
-// parLeTunnel sert /agent/v1 comme le ferait le tunnel : requête marquée
-// ViaTunnel, venue de l'adresse source donnée.
+// parLeTunnel serves /agent/v1 as the tunnel would: request marked
+// ViaTunnel, coming from the given source address.
 func (h *hubTest) parLeTunnel(t *testing.T, source string) {
 	t.Helper()
 	agents := h.p.HandlerAgents()
@@ -1026,9 +1028,9 @@ func (h *hubTest) parLeTunnel(t *testing.T, source string) {
 	h.srv = srv
 }
 
-// TestSourceTunnelUsurpee : par le tunnel, le jeton d'un boîtier n'est
-// accepté que depuis son adresse de tunnel (ou sa cible) ; le refus est
-// journalisé, pas une simple requête sans jeton.
+// TestSourceTunnelUsurpee: through the tunnel, a box's token is only
+// accepted from its tunnel address (or its target); the refusal is
+// logged, not a mere request without a token.
 func TestSourceTunnelUsurpee(t *testing.T) {
 	h := hubAgents(t)
 	id, jeton := h.boitier(t, "Relais-06")
@@ -1047,7 +1049,7 @@ func TestSourceTunnelUsurpee(t *testing.T) {
 	if refuses() != 1 {
 		t.Fatalf("refus journalisé %d fois", refuses())
 	}
-	// Sans jeton (sonde de l'agent en secours) : 401 sans journal.
+	// Without a token (agent's probe on fallback): 401 without a log.
 	if _, rep, _ := h.composer(t, ""); rep == nil || rep.StatusCode != http.StatusUnauthorized {
 		t.Fatalf("sans jeton : rep=%v", rep)
 	}
@@ -1067,8 +1069,8 @@ func TestSourceTunnelUsurpee(t *testing.T) {
 	}
 }
 
-// TestHorsTunnelSansControleDeSource : par l'URL publique, l'adresse
-// source n'est pas contrôlée (J1).
+// TestHorsTunnelSansControleDeSource: through the public URL, the source
+// address is not checked (J1).
 func TestHorsTunnelSansControleDeSource(t *testing.T) {
 	h := hubAgents(t)
 	id, jeton := h.boitier(t, "Relais-06")
@@ -1081,8 +1083,8 @@ func TestHorsTunnelSansControleDeSource(t *testing.T) {
 	}
 }
 
-// TestRouteDepotSessions : le dépôt des sessions locales est monté sur le
-// port des agents (bouchon : 501 jusqu'à la tâche 9).
+// TestRouteDepotSessions: the drop of the local sessions is mounted on the
+// agents' port (stub: 501 until task 9).
 func TestRouteDepotSessions(t *testing.T) {
 	h := hubAgents(t)
 	rep, err := http.Post(h.srv.URL+"/agent/v1/sessions", "multipart/form-data", nil)
@@ -1095,8 +1097,8 @@ func TestRouteDepotSessions(t *testing.T) {
 	}
 }
 
-// TestRouteDepotCaptures : le dépôt des captures est monté sur le port des
-// agents (bouchon : 501 jusqu'à la tâche 5 du jalon 4).
+// TestRouteDepotCaptures: the drop of the captures is mounted on the
+// agents' port (stub: 501 until task 5 of milestone 4).
 func TestRouteDepotCaptures(t *testing.T) {
 	h := hubAgents(t)
 	rep, err := http.Post(h.srv.URL+"/agent/v1/captures?outil=o-1", "application/octet-stream", nil)
@@ -1109,9 +1111,9 @@ func TestRouteDepotCaptures(t *testing.T) {
 	}
 }
 
-// TestErreurAuxCrochets : erreur, toujours journalisée par la passerelle,
-// va aussi aux crochets SurMessage (isolement réseau des scripts signalé
-// par le boîtier, red team J5).
+// TestErreurAuxCrochets: erreur, always logged by the gateway, also goes
+// to the SurMessage hooks (network isolation of the scripts reported by
+// the box, red team J5).
 func TestErreurAuxCrochets(t *testing.T) {
 	h := hubAgents(t)
 	id, jeton := h.boitier(t, "Relais-06")

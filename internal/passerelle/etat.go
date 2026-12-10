@@ -10,11 +10,11 @@ import (
 	"github.com/Ops-Lorva/relais/internal/connexions"
 )
 
-// archPaquets : architectures des paquets de l'agent (scripts/paquet.sh).
+// archPaquets: architectures of the agent's packages (scripts/paquet.sh).
 var archPaquets = map[string]bool{"amd64": true, "arm64": true, "armhf": true}
 
-// majBonjour enregistre la version, le nom d'hôte, l'architecture et l'état
-// reçus dans bonjour.
+// majBonjour records the version, the host name, the architecture and the
+// state received in bonjour.
 func (p *Passerelle) majBonjour(ctx context.Context, boitierID int64, b agentproto.Bonjour, vu int64) error {
 	tx, err := p.d.DB.BeginTx(ctx, nil)
 	if err != nil {
@@ -25,8 +25,8 @@ func (p *Passerelle) majBonjour(ctx context.Context, boitierID int64, b agentpro
 		b.VersionAgent, b.NomHote, vu, boitierID); err != nil {
 		return err
 	}
-	// Architecture du paquet (agent 0.5.0 et suivants) ; sinon, celle du
-	// journal d'appairage (majagent) reste.
+	// Package architecture (agent 0.5.0 and later); otherwise, that of the
+	// pairing log (majagent) stays.
 	if archPaquets[b.Arch] {
 		if _, err := tx.ExecContext(ctx, `UPDATE boitiers SET arch = ? WHERE id = ?`, b.Arch, boitierID); err != nil {
 			return err
@@ -38,7 +38,7 @@ func (p *Passerelle) majBonjour(ctx context.Context, boitierID int64, b agentpro
 	return tx.Commit()
 }
 
-// majEtat enregistre un message etat.
+// majEtat records an etat message.
 func (p *Passerelle) majEtat(ctx context.Context, boitierID int64, e agentproto.Etat) error {
 	tx, err := p.d.DB.BeginTx(ctx, nil)
 	if err != nil {
@@ -51,10 +51,10 @@ func (p *Passerelle) majEtat(ctx context.Context, boitierID int64, e agentproto.
 	return tx.Commit()
 }
 
-// ecrireEtat reflète l'état du boîtier : réseau, ports (un port non signalé
-// passe sans adaptateur ni réponse, il garde son nom et son nom lu ; nom
-// lu par la sonde noté). Les équipements qu'un agent 0.6.1 envoie encore
-// sont ignorés sans erreur.
+// ecrireEtat mirrors the box's state: network, ports (an unreported port
+// goes to without an adapter or an answer, it keeps its name and its read
+// name; name read by the probe recorded). The devices a 0.6.1 agent still
+// sends are ignored without error.
 func ecrireEtat(ctx context.Context, tx *sql.Tx, boitierID int64, e agentproto.Etat, maintenant int64) error {
 	reseau, err := json.Marshal(e.Reseau)
 	if err != nil {
@@ -80,9 +80,9 @@ func ecrireEtat(ctx context.Context, tx *sql.Tx, boitierID int64, e agentproto.E
 			boitierID, port.ID, port.Nom, port.Adaptateur, port.Repond, port.Vitesse, port.Serie, maintenant); err != nil {
 			return err
 		}
-		// Nom lu par la sonde (agent 0.7.0) ; absent (agent 0.6.1, rien de
-		// lu), le nom lu reste. Un nom qui n'est pas un nom d'hôte propre
-		// est ignoré.
+		// Name read by the probe (agent 0.7.0); absent (agent 0.6.1, nothing
+		// read), the read name stays. A name that is not a clean host name is
+		// ignored.
 		if port.Hostname != "" {
 			err := connexions.NoterNomLuDans(ctx, tx, boitierID, "console:"+port.ID, port.Hostname)
 			if err != nil && !errors.Is(err, connexions.ErrNom) && !errors.Is(err, connexions.ErrInconnue) {
@@ -91,7 +91,7 @@ func ecrireEtat(ctx context.Context, tx *sql.Tx, boitierID int64, e agentproto.E
 		}
 	}
 
-	// Équipements (agent 0.6.1, e.Equipements) : ignorés, le hub ne tient
-	// plus d'inventaire (refonte 0.7).
+	// Devices (agent 0.6.1, e.Equipements): ignored, the hub no longer keeps
+	// an inventory (0.7 redesign).
 	return nil
 }
