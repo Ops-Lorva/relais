@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -202,6 +203,7 @@ func TestLiteOuvrirFluxAllowsDeviceTCP(t *testing.T) {
 
 func TestLitePairingRecordsMode(t *testing.T) {
 	d, srv := hubAppairage(t)
+	d.DB.Exec(`UPDATE codes_appairage SET mode = 'lite'`)
 	code, corps := pairWithMode(t, srv, "K7Q4-9MZT", agentproto.ModeLite)
 	if code != http.StatusOK {
 		t.Fatalf("code %d : %s", code, corps)
@@ -233,4 +235,38 @@ func pairWithMode(t *testing.T, srv *httptest.Server, code, mode string) (int, [
 	defer rep.Body.Close()
 	b, _ := io.ReadAll(rep.Body)
 	return rep.StatusCode, b
+}
+
+// TestPairingCodeModeMustMatch: a code created for a lite agent is refused
+// to a full agent and the other way round, with a clear error, and stays
+// usable by the right agent.
+func TestPairingCodeModeMustMatch(t *testing.T) {
+	d, srv := hubAppairage(t)
+	creerCode(t, d.DB, "LITE-CODE", "Unifi-01", time.Now().Add(time.Hour))
+	d.DB.Exec(`UPDATE codes_appairage SET mode = 'lite' WHERE nom = 'Unifi-01'`)
+
+	code, corps := appairer(t, srv, "LITE-CODE")
+	if code != http.StatusForbidden || !strings.Contains(string(corps), "lite agent") {
+		t.Fatalf("full agent with a lite code: %d %s", code, corps)
+	}
+	code, corps = pairWithMode(t, srv, "K7Q4-9MZT", agentproto.ModeLite)
+	if code != http.StatusForbidden || !strings.Contains(string(corps), "full agent") {
+		t.Fatalf("lite agent with a box code: %d %s", code, corps)
+	}
+	var used int
+	d.DB.QueryRow(`SELECT COUNT(*) FROM codes_appairage WHERE utilise_le IS NOT NULL`).Scan(&used)
+	if used != 0 {
+		t.Fatalf("%d code(s) consumed by a refused pairing", used)
+	}
+	var audit int
+	d.DB.QueryRow(`SELECT COUNT(*) FROM journal WHERE action = 'gateway.audit.pairing_mode_refused'`).Scan(&audit)
+	if audit != 2 {
+		t.Fatalf("%d audit entries for the refused pairings", audit)
+	}
+	if code, corps := pairWithMode(t, srv, "LITE-CODE", agentproto.ModeLite); code != http.StatusOK {
+		t.Fatalf("lite agent with its code: %d %s", code, corps)
+	}
+	if code, corps := appairer(t, srv, "K7Q4-9MZT"); code != http.StatusOK {
+		t.Fatalf("full agent with its code: %d %s", code, corps)
+	}
 }

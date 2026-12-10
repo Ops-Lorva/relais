@@ -7,6 +7,7 @@
 <label>{{t "devices.col.site"}}<select class="sel" name="site_id">
 {{- $courant := .SiteID}}{{range .Sites}}<option value="{{.ID}}"{{if eq .ID $courant}} selected{{end}}>{{.Nom}}</option>{{end -}}
 </select></label>
+<label>{{t "devices.add.mode"}}<select class="sel" name="mode"><option value=""{{if ne .Mode "lite"}} selected{{end}}>{{t "devices.add.mode.box"}}</option><option value="lite"{{if eq .Mode "lite"}} selected{{end}}>{{t "devices.add.mode.lite"}}</option></select></label>
 </div><div class="side-acts"><button class="btn pri" type="submit">{{t "devices.add.generate"}}</button></div></form>
 <div class="card"><h2>{{t "devices.add.code"}}</h2>
 {{- if .Code}}<div class="code">{{.Code}}</div>
@@ -14,7 +15,7 @@
 {{- else}}<div class="empty">—</div>{{end}}
 <h2 style="margin-top:16px">{{t "devices.add.issued"}}</h2>
 {{- if .Codes}}<div class="rows">
-{{- range .Codes}}<div><span><span class="dot {{if .BoitierID.Valid}}ok{{else}}off{{end}}"></span> {{.Nom}}{{with .Site}} · {{.}}{{end}}</span><span>{{if .BoitierID.Valid}}<a href="/devices/{{.BoitierID.Int64}}">{{t "devices.add.paired"}}</a>{{else}}{{t "devices.add.pending" (date .Expire)}}{{end}}</span></div>{{end -}}
+{{- range .Codes}}<div><span><span class="dot {{if .BoitierID.Valid}}ok{{else}}off{{end}}"></span> {{.Nom}}{{if .Lite}} <span class="badge">{{t "ui.device.lite"}}</span>{{end}}{{with .Site}} · {{.}}{{end}}</span><span>{{if .BoitierID.Valid}}<a href="/devices/{{.BoitierID.Int64}}">{{t "devices.add.paired"}}</a>{{else}}{{t "devices.add.pending" (date .Expire)}}{{end}}</span></div>{{end -}}
 </div>{{else}}<div class="empty">—</div>{{end}}
 </div>
 </div>{{end}}{{end}}

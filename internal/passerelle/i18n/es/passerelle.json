@@ -1,4 +1,5 @@
 {
+  "gateway.audit.pairing_mode_refused": "Emparejamiento rechazado: el código es para otro tipo de agente (equipo o lite)",
   "gateway.audit.paired": "Equipo emparejado",
   "gateway.audit.connected": "Equipo conectado",
   "gateway.audit.disconnected": "Equipo desconectado",

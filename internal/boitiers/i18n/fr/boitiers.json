@@ -1,6 +1,9 @@
 {
   "devices.list.title": "Boîtiers",
   "devices.add.title": "Ajouter un boîtier",
+  "devices.add.mode": "Type",
+  "devices.add.mode.box": "Boîtier",
+  "devices.add.mode.lite": "Agent lite",
   "devices.add.name": "Nom",
   "devices.add.generate": "Générer le code d'appairage",
   "devices.add.code": "Code d'appairage",
@@ -19,6 +22,7 @@
   "devices.error.name_taken": "Ce nom existe déjà",
   "devices.error.name_required": "Nom obligatoire",
   "devices.error.unknown_site": "Site inconnu",
+  "devices.error.unknown_mode": "Type d'agent inconnu",
   "devices.error.not_found": "Introuvable",
   "devices.audit.pairing_code_created": "Crée un code d'appairage",
   "devices.audit.moved": "Déplace le boîtier",

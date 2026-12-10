@@ -1,4 +1,5 @@
 {
+  "gateway.audit.pairing_mode_refused": "Appairage refusé : le code est destiné à un autre type d'agent (boîtier ou lite)",
   "gateway.audit.paired": "Boîtier appairé",
   "gateway.audit.connected": "Boîtier connecté",
   "gateway.audit.disconnected": "Boîtier déconnecté",

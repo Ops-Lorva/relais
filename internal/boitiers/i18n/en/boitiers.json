@@ -1,6 +1,9 @@
 {
   "devices.list.title": "Devices",
   "devices.add.title": "Add a device",
+  "devices.add.mode": "Type",
+  "devices.add.mode.box": "Box",
+  "devices.add.mode.lite": "Lite agent",
   "devices.add.name": "Name",
   "devices.add.generate": "Generate the pairing code",
   "devices.add.code": "Pairing code",
@@ -19,6 +22,7 @@
   "devices.error.name_taken": "This name already exists",
   "devices.error.name_required": "Name required",
   "devices.error.unknown_site": "Unknown site",
+  "devices.error.unknown_mode": "Unknown agent type",
   "devices.error.not_found": "Not found",
   "devices.audit.pairing_code_created": "Creates a pairing code",
   "devices.audit.moved": "Moves the device",

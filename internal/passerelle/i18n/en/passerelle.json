@@ -1,4 +1,5 @@
 {
+  "gateway.audit.pairing_mode_refused": "Pairing refused: the code is for another kind of agent (box or lite)",
   "gateway.audit.paired": "Device paired",
   "gateway.audit.connected": "Device connected",
   "gateway.audit.disconnected": "Device disconnected",

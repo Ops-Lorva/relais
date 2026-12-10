@@ -41,7 +41,11 @@ const (
 )
 
 var (
-	errCodeRefuse   = errors.New("code refusé")
+	errCodeRefuse = errors.New("code refusé")
+	// errCodeLite, errCodeFull: the code is for an agent of the other mode;
+	// the message reaches the agent's operator.
+	errCodeLite     = errors.New("this pairing code is for a lite agent (install-lite.sh)")
+	errCodeFull     = errors.New("this pairing code is for a box with the full agent, not a lite agent")
 	errReseauPlein  = errors.New("réseau du tunnel plein")
 	errReseauTunnel = errors.New("réseau du tunnel invalide")
 )
@@ -64,6 +68,9 @@ func (p *Passerelle) appairage(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case errors.Is(err, errCodeRefuse):
 		repondreErreur(w, http.StatusForbidden, "code refusé")
+		return
+	case errors.Is(err, errCodeLite), errors.Is(err, errCodeFull):
+		repondreErreur(w, http.StatusForbidden, err.Error())
 		return
 	case errors.Is(err, errReseauPlein):
 		log.Printf("passerelle: appairage impossible : %v", err)
@@ -101,16 +108,29 @@ func (p *Passerelle) appairer(ctx context.Context, dem agentproto.DemandeAppaira
 	}
 	defer tx.Rollback()
 
-	var nom string
+	var nom, mode string
 	var siteID sql.NullInt64
 	err = tx.QueryRowContext(ctx,
-		`SELECT nom, site_id FROM codes_appairage WHERE code_hash = ? AND utilise_le IS NULL AND expire_le > ?`,
-		codeHash, maintenant).Scan(&nom, &siteID)
+		`SELECT nom, site_id, mode FROM codes_appairage WHERE code_hash = ? AND utilise_le IS NULL AND expire_le > ?`,
+		codeHash, maintenant).Scan(&nom, &siteID, &mode)
 	if errors.Is(err, sql.ErrNoRows) {
 		return rep, errCodeRefuse
 	}
 	if err != nil {
 		return rep, err
+	}
+	// A code is for one mode: refused to the other, without consuming it.
+	if mode != dem.Mode {
+		tx.Rollback()
+		refus := errCodeFull
+		if mode == agentproto.ModeLite {
+			refus = errCodeLite
+		}
+		detail := strings.TrimSpace(dem.NomHote + " " + dem.Mode)
+		if err := journal.Ecrire(ctx, p.d.DB, nil, nom, nil, "gateway.audit.pairing_mode_refused", detail); err != nil {
+			log.Printf("passerelle: journal : %v", err)
+		}
+		return rep, refus
 	}
 	res, err := tx.ExecContext(ctx,
 		`UPDATE codes_appairage SET utilise_le = ? WHERE code_hash = ? AND utilise_le IS NULL`, maintenant, codeHash)

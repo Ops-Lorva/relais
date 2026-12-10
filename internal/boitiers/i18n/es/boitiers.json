@@ -1,6 +1,9 @@
 {
   "devices.list.title": "Equipos",
   "devices.add.title": "Añadir un equipo",
+  "devices.add.mode": "Tipo",
+  "devices.add.mode.box": "Equipo",
+  "devices.add.mode.lite": "Agente lite",
   "devices.add.name": "Nombre",
   "devices.add.generate": "Generar el código de emparejamiento",
   "devices.add.code": "Código de emparejamiento",
@@ -19,6 +22,7 @@
   "devices.error.name_taken": "Este nombre ya existe",
   "devices.error.name_required": "Nombre obligatorio",
   "devices.error.unknown_site": "Sitio desconocido",
+  "devices.error.unknown_mode": "Tipo de agente desconocido",
   "devices.error.not_found": "No encontrado",
   "devices.audit.pairing_code_created": "Crea un código de emparejamiento",
   "devices.audit.moved": "Mueve el equipo",

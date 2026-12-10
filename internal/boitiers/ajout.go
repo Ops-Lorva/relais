@@ -32,6 +32,8 @@ var (
 	ErrNomVide = errors.New("boitiers: nom obligatoire")
 	// ErrSiteInconnu: the chosen site does not exist.
 	ErrSiteInconnu = errors.New("boitiers: site inconnu")
+	// ErrUnknownMode: the agent mode is neither a box ("") nor lite.
+	ErrUnknownMode = errors.New("boitiers: unknown agent mode")
 )
 
 // messageErreur returns the text displayed for an input error, in ctx's
@@ -44,6 +46,8 @@ func messageErreur(ctx context.Context, err error) string {
 		return i18n.TC(ctx, "devices.error.name_required")
 	case errors.Is(err, ErrSiteInconnu):
 		return i18n.TC(ctx, "devices.error.unknown_site")
+	case errors.Is(err, ErrUnknownMode):
+		return i18n.TC(ctx, "devices.error.unknown_mode")
 	}
 	return i18n.TC(ctx, "ui.error.internal")
 }
@@ -52,9 +56,19 @@ func messageErreur(ctx context.Context, err error) string {
 // attached to siteID (nil: the default site), and returns the code in
 // clear (XXXX-XXXX) and its expiry. Only its hash is kept.
 func CreerCodeAppairage(ctx context.Context, d *app.Deps, nom string, siteID *int64, parID int64) (clair string, expire time.Time, err error) {
+	return CreatePairingCode(ctx, d, nom, siteID, parID, "")
+}
+
+// CreatePairingCode is CreerCodeAppairage for an agent of the given mode:
+// "" (a box) or agentproto.ModeLite; the gateway refuses the code to an
+// agent of the other mode.
+func CreatePairingCode(ctx context.Context, d *app.Deps, nom string, siteID *int64, parID int64, mode string) (clair string, expire time.Time, err error) {
 	nom = strings.TrimSpace(nom)
 	if nom == "" {
 		return "", time.Time{}, ErrNomVide
+	}
+	if mode != "" && mode != agentproto.ModeLite {
+		return "", time.Time{}, ErrUnknownMode
 	}
 	maintenant := time.Now()
 	expire = maintenant.Add(dureeCode)
@@ -89,8 +103,8 @@ func CreerCodeAppairage(ctx context.Context, d *app.Deps, nom string, siteID *in
 		}
 	}
 	clair = genererCode()
-	if _, err := tx.ExecContext(ctx, `INSERT INTO codes_appairage (code_hash, nom, site_id, cree_par, cree_le, expire_le) VALUES (?, ?, ?, ?, ?, ?)`,
-		store.HashJeton(agentproto.NormaliserCode(clair)), nom, siteID, parID, maintenant.Unix(), expire.Unix()); err != nil {
+	if _, err := tx.ExecContext(ctx, `INSERT INTO codes_appairage (code_hash, nom, site_id, cree_par, cree_le, expire_le, mode) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+		store.HashJeton(agentproto.NormaliserCode(clair)), nom, siteID, parID, maintenant.Unix(), expire.Unix(), mode); err != nil {
 		return "", time.Time{}, err
 	}
 	var acteur string
@@ -120,7 +134,8 @@ func genererCode() string {
 // ajout is the data of the ajouter template.
 type ajout struct {
 	Nom      string
-	SiteID   int64 // preselected: the default site
+	Mode     string // "" (box) or agentproto.ModeLite
+	SiteID   int64  // preselected: the default site
 	Sites    []site
 	Code     string // displayed only once, right after generation
 	Expire   time.Time
@@ -130,6 +145,7 @@ type ajout struct {
 
 type codeAttente struct {
 	Nom, Site string
+	Lite      bool
 	Expire    int64
 	BoitierID sql.NullInt64 // filled in once the code is used
 }
@@ -139,7 +155,7 @@ func pageAjouter(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 }
 
 func ajouter(w http.ResponseWriter, r *http.Request, d *app.Deps) {
-	a := ajout{Nom: strings.TrimSpace(r.PostFormValue("nom"))}
+	a := ajout{Nom: strings.TrimSpace(r.PostFormValue("nom")), Mode: r.PostFormValue("mode")}
 	// Without a chosen site: the default site (CreerCodeAppairage).
 	var siteID *int64
 	if r.PostFormValue("site_id") != "" {
@@ -158,8 +174,8 @@ func ajouter(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	}
 	u := app.UtilisateurDe(r.Context())
 	var err error
-	a.Code, a.Expire, err = CreerCodeAppairage(r.Context(), d, a.Nom, siteID, u.ID)
-	if errors.Is(err, ErrNomPris) || errors.Is(err, ErrNomVide) || errors.Is(err, ErrSiteInconnu) {
+	a.Code, a.Expire, err = CreatePairingCode(r.Context(), d, a.Nom, siteID, u.ID, a.Mode)
+	if errors.Is(err, ErrNomPris) || errors.Is(err, ErrNomVide) || errors.Is(err, ErrSiteInconnu) || errors.Is(err, ErrUnknownMode) {
 		afficherAjout(w, r, d, a, messageErreur(r.Context(), err))
 		return
 	}
@@ -173,13 +189,19 @@ func ajouter(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	if hub == "" {
 		hub = urlHub(r, d.Cfg.ProxiesFiables)
 	}
-	a.Commande = "relais-agent appairer --hub " + hub
+	insecure := ""
 	if strings.HasPrefix(hub, "http://") {
 		// Test bench: without the option, the agent refuses a hub in clear.
-		a.Commande += " --insecure-http"
+		insecure = " --insecure-http"
 	}
-	a.Commande += " --code " + a.Code
-	a.Nom, a.SiteID = "", 0
+	if a.Mode == agentproto.ModeLite {
+		// The code reaches install-lite.sh through the environment, never
+		// on a command line that ps shows.
+		a.Commande = "sudo RELAIS_PAIRING_CODE=" + a.Code + " sh install-lite.sh --hub " + hub + insecure
+	} else {
+		a.Commande = "relais-agent appairer --hub " + hub + insecure + " --code " + a.Code
+	}
+	a.Nom, a.SiteID, a.Mode = "", 0, ""
 	afficherAjout(w, r, d, a, "")
 }
 
@@ -197,10 +219,10 @@ func afficherAjout(w http.ResponseWriter, r *http.Request, d *app.Deps, a ajout,
 		}
 	}
 	maintenant := time.Now().Unix()
-	rows, err := d.DB.QueryContext(r.Context(), `SELECT c.nom, IFNULL(s.nom, ''), c.expire_le, c.boitier_id
+	rows, err := d.DB.QueryContext(r.Context(), `SELECT c.nom, IFNULL(s.nom, ''), c.expire_le, c.boitier_id, c.mode = ?
 		FROM codes_appairage c LEFT JOIN sites s ON s.id = c.site_id
 		WHERE (c.utilise_le IS NULL AND c.expire_le > ?) OR c.utilise_le > ?
-		ORDER BY c.cree_le DESC`, maintenant, maintenant-int64(dureeCode/time.Second))
+		ORDER BY c.cree_le DESC`, agentproto.ModeLite, maintenant, maintenant-int64(dureeCode/time.Second))
 	if err != nil {
 		erreurInterne(w, r, err)
 		return
@@ -208,7 +230,7 @@ func afficherAjout(w http.ResponseWriter, r *http.Request, d *app.Deps, a ajout,
 	defer rows.Close()
 	for rows.Next() {
 		var c codeAttente
-		if err := rows.Scan(&c.Nom, &c.Site, &c.Expire, &c.BoitierID); err != nil {
+		if err := rows.Scan(&c.Nom, &c.Site, &c.Expire, &c.BoitierID, &c.Lite); err != nil {
 			erreurInterne(w, r, err)
 			return
 		}
