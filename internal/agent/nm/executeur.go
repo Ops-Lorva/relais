@@ -14,25 +14,25 @@ import (
 	"time"
 )
 
-// attenteActivation borne nmcli connection up (secondes) : sans câble,
-// l'activation échoue au lieu d'attendre.
+// attenteActivation bounds nmcli connection up (seconds): without a
+// cable, the activation fails instead of waiting.
 const attenteActivation = "15"
 
-// pasRadio sépare deux lectures de l'état de wlan0 après l'allumage de la
-// radio ; une variable pour les tests.
+// pasRadio separates two reads of wlan0's state after the radio is
+// switched on; a variable for the tests.
 var pasRadio = 500 * time.Millisecond
 
-// États de périphérique NetworkManager (GENERAL.STATE, valeur numérique,
-// la même dans toutes les langues).
+// NetworkManager device states (GENERAL.STATE, numeric value, the same in
+// every language).
 const (
-	etatIndisponible = 20 // ethernet sans porteuse
+	etatIndisponible = 20 // ethernet without carrier
 	etatDeconnecte   = 30
 )
 
-// PrioriteAuto est la priorité de montage automatique des connexions
-// relais-*, la plus haute de NetworkManager : au démarrage, le profil
-// confirmé passe devant une connexion étrangère (installateur) restée
-// automatique sur la même interface, sans qu'on touche à celle-ci.
+// PrioriteAuto is the autoconnect priority of the relais-* connections,
+// NetworkManager's highest: at boot, the confirmed profile goes before a
+// foreign connection (installer) left automatic on the same interface,
+// without touching that one.
 const PrioriteAuto = "999"
 
 func horsPrefixe(nom string) bool { return !strings.HasPrefix(nom, Prefixe) }
@@ -96,10 +96,10 @@ func (n *nmcli) Poser(ctx context.Context, s Spec) error {
 	if err != nil {
 		return err
 	}
-	// Clé d'un point d'accès : NetworkManager garde le secret déjà
-	// enregistré quand une modification n'en apporte pas, et ne redemande
-	// alors rien à l'activation (le passwd-file est ignoré). Une clé qui
-	// change ne s'applique donc qu'en recréant la connexion.
+	// Access point key: NetworkManager keeps the already recorded secret when
+	// a modification brings none, and then asks for nothing at activation
+	// (the passwd-file is ignored). A key that changes therefore only applies
+	// by recreating the connection.
 	if existe && s.Type == "wifi-ap" && !n.cleEnregistree(ctx, s.Nom, s.MotDePasse) {
 		if _, err = n.x.Lancer(ctx, "nmcli", "connection", "delete", s.Nom); err != nil {
 			return err
@@ -117,15 +117,15 @@ func (n *nmcli) Poser(ctx context.Context, s Spec) error {
 	return nil
 }
 
-// cleEnregistree dit si NetworkManager tient déjà la clé cle pour la
-// connexion nom. La clé lue ne passe que par la sortie de nmcli, jamais
-// par ses arguments ; une lecture impossible vaut « non ».
+// cleEnregistree says whether NetworkManager already holds key cle for
+// connection nom. The key read only goes through nmcli's output, never
+// through its arguments; an impossible read counts as "no".
 func (n *nmcli) cleEnregistree(ctx context.Context, nom, cle string) bool {
 	sortie, err := n.x.Lancer(ctx, "nmcli", "-s", "-g", "802-11-wireless-security.psk", "connection", "show", nom)
 	if err != nil {
 		return false
 	}
-	// -g échappe « : » et « \ » par une barre oblique inverse.
+	// -g escapes ":" and "\" with a backslash.
 	lue := strings.NewReplacer(`\:`, ":", `\\`, `\`).Replace(strings.TrimRight(string(sortie), "\r\n"))
 	return lue == cle
 }
@@ -160,7 +160,7 @@ func (n *nmcli) Activer(ctx context.Context, nom string) error {
 	return nil
 }
 
-// service D-Bus de wpa_supplicant et son objet racine.
+// wpa_supplicant's D-Bus service and its root object.
 const (
 	supplicant       = "fi.w1.wpa_supplicant1"
 	objetSupplicant  = "/fi/w1/wpa_supplicant1"
@@ -172,13 +172,13 @@ var (
 	gestionCles = regexp.MustCompile(`"key_mgmt" s "([^"]*)"`)
 )
 
-// wpa2Seul fait annoncer au point d'accès la seule gestion de clés
-// WPA-PSK. NetworkManager y ajoute toujours WPA-PSK-SHA256, même sans
-// protection des trames (pmf disable) ; sur une puce qui ne la gère pas
-// (brcmfmac du Pi 3), iOS abandonne l'échange WPA au troisième message
-// et affiche « mot de passe incorrect ». NetworkManager n'a pas de réglage
-// pour l'enlever : le réseau est corrigé chez wpa_supplicant, par D-Bus
-// (groupe netdev), puis repris. Sans effet si l'annonce est déjà bonne.
+// wpa2Seul makes the access point advertise WPA-PSK key management only.
+// NetworkManager always adds WPA-PSK-SHA256, even without frame protection
+// (pmf disable); on a chip that does not support it (the Pi 3's
+// brcmfmac), iOS abandons the WPA exchange at the third message and shows
+// "incorrect password". NetworkManager has no setting to remove it: the
+// network is fixed in wpa_supplicant, through D-Bus (netdev group), then
+// resumed. No effect if the advertisement is already right.
 func (n *nmcli) wpa2Seul(ctx context.Context) error {
 	bus := func(args ...string) (string, error) {
 		sortie, err := n.x.Lancer(ctx, "busctl", args...)
@@ -221,10 +221,10 @@ func (n *nmcli) wpa2Seul(ctx context.Context) error {
 	return err
 }
 
-// allumerWifi allume la radio Wi‑Fi avant un point d'accès : éteinte
-// (image fraîche, nmcli radio wifi off), NetworkManager ne trouve aucun
-// appareil pour lui. wlan0 reste indisponible un instant après : attendu
-// jusqu'à 10 s ; un état illisible n'est pas attendu.
+// allumerWifi switches the Wi‑Fi radio on before an access point: when
+// off (fresh image, nmcli radio wifi off), NetworkManager finds no device
+// for it. wlan0 stays unavailable for a moment afterwards: waited for up
+// to 10 s; an unreadable state is not waited for.
 func (n *nmcli) allumerWifi(ctx context.Context) error {
 	if _, err := n.x.Lancer(ctx, "nmcli", "radio", "wifi", "on"); err != nil {
 		return err
@@ -252,10 +252,10 @@ func (n *nmcli) EteindreRadio(ctx context.Context) error {
 	return err
 }
 
-// ecrireCle écrit la clé WPA d'un point d'accès dans un passwd-file
-// (0600, dossier privé 0700) pour nmcli connection up ; effacer l'écrase
-// puis le retire. NetworkManager garde la clé reçue ainsi (secret du
-// système, utilisateur autorisé à modifier les connexions).
+// ecrireCle writes an access point's WPA key into a passwd-file (0600,
+// private 0700 folder) for nmcli connection up; effacer overwrites then
+// removes it. NetworkManager keeps the key received this way (system
+// secret, user allowed to modify connections).
 func ecrireCle(cle string) (fichier string, effacer func(), err error) {
 	dossier, err := os.MkdirTemp("", "relais-nm-")
 	if err != nil {
@@ -272,8 +272,8 @@ func ecrireCle(cle string) (fichier string, effacer func(), err error) {
 		os.RemoveAll(dossier)
 	}
 	fichier = filepath.Join(dossier, "cle")
-	// nmcli lit « \\ » comme une barre oblique inverse et retire les
-	// espaces non échappés en début et fin de valeur.
+	// nmcli reads "\\" as a backslash and strips unescaped spaces at the
+	// start and end of a value.
 	echappee := strings.NewReplacer(`\`, `\\`, " ", `\ `).Replace(cle)
 	if err := os.WriteFile(fichier, []byte("802-11-wireless-security.psk:"+echappee+"\n"), 0o600); err != nil {
 		effacer()
@@ -343,8 +343,8 @@ func (n *nmcli) Joindre(ctx context.Context, iface, adresse string) (bool, error
 	if _, err := n.x.Lancer(ctx, "ping", "-n", "-q", "-c", "1", "-W", "1", "-I", iface, adresse); err == nil {
 		return true, nil
 	}
-	// Une passerelle qui ne répond pas au ping répond quand même à l'ARP
-	// que le ping a déclenché.
+	// A gateway that does not answer ping still answers the ARP the ping
+	// triggered.
 	sortie, err := n.x.Lancer(ctx, "ip", "neigh", "show", "to", adresse, "dev", iface)
 	if err != nil {
 		return false, err
@@ -368,10 +368,10 @@ func (n *nmcli) Clients(ctx context.Context, iface string) (int, error) {
 	return c, sc.Err()
 }
 
-// argumentsPoser rend les arguments de nmcli connection add (existe faux)
-// ou modify. Toutes les propriétés sont reposées : une modification
-// n'hérite de rien. La clé d'un point d'accès est vidée : elle ne passe
-// jamais en argument, Activer la remet par passwd-file.
+// argumentsPoser returns the arguments of nmcli connection add (existe
+// false) or modify. All properties are set again: a modification
+// inherits nothing. An access point's key is emptied: it never goes as an
+// argument, Activer puts it back through passwd-file.
 func argumentsPoser(s Spec, existe bool) []string {
 	var a []string
 	switch {
@@ -407,7 +407,7 @@ func argumentsPoser(s Spec, existe bool) []string {
 		a = append(a, "ipv6.method", "disabled",
 			"wifi-sec.key-mgmt", "wpa-psk", "wifi-sec.proto", "rsn",
 			"wifi-sec.pairwise", "ccmp", "wifi-sec.group", "ccmp",
-			// brcmfmac (Raspberry Pi) refuse PMF en point d'accès.
+			// brcmfmac (Raspberry Pi) refuses PMF in access point mode.
 			"wifi-sec.pmf", "disable",
 			"wifi-sec.psk-flags", "0", "wifi-sec.psk", "")
 	case "vlan":
@@ -430,8 +430,8 @@ func oui(b bool) string {
 	return "no"
 }
 
-// lignesTerse découpe la sortie de nmcli -t : champs séparés par « : »,
-// « \: » et « \\ » échappés.
+// lignesTerse splits the output of nmcli -t: fields separated by ":",
+// "\:" and "\\" escaped.
 func lignesTerse(sortie []byte) [][]string {
 	var l [][]string
 	sc := bufio.NewScanner(bytes.NewReader(sortie))

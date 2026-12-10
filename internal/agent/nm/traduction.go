@@ -14,18 +14,18 @@ import (
 	"github.com/Ops-Lorva/relais/internal/agentproto"
 )
 
-// ErrProfilInvalide : le profil est refusé avant d'écrire quoi que ce soit.
+// ErrProfilInvalide: the profile is refused before writing anything.
 var ErrProfilInvalide = errors.New("profil invalide")
 
-// Wi‑Fi de gestion : point d'accès WPA2 sur wlan0, 10.42.0.1/24, DHCP et
-// DNS fournis aux clients par NetworkManager (mode shared).
+// Management Wi‑Fi: WPA2 access point on wlan0, 10.42.0.1/24, DHCP and
+// DNS provided to clients by NetworkManager (shared mode).
 const (
 	NomWifi       = Prefixe + "wifi"
 	InterfaceWifi = "wlan0"
 	AdresseWifi   = "10.42.0.1/24"
 )
 
-// Limites d'un profil.
+// Limits of a profile.
 const (
 	longueurNomMax = 48
 	mtuMin, mtuMax = 576, 9000
@@ -33,8 +33,8 @@ const (
 	vlanMax        = 4094
 )
 
-// nomInterface : nom d'interface Linux (15 caractères au plus), sans rien
-// qu'un outil puisse lire comme une option.
+// nomInterface: Linux interface name (15 characters at most), without
+// anything a tool could read as an option.
 var nomInterface = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9_-]{0,14}$`)
 
 var vitesses = []int{10, 100, 1000, 2500, 5000, 10000}
@@ -43,13 +43,13 @@ func invalide(format string, args ...any) error {
 	return fmt.Errorf("%w : %s", ErrProfilInvalide, fmt.Sprintf(format, args...))
 }
 
-// Traduire rend les connexions d'un profil : une par interface
-// (relais-<profil>-<iface>) puis une par VLAN (relais-<profil>-vlan<id>,
-// relais-<profil>-<parent>-vlan<id> si l'ID sert sur plusieurs parents).
-// La passerelle, les DNS du profil puis dnsSecours (réglage du hub, les
-// invalides écartés) vont à la connexion de la passerelle, à défaut à la
-// première qui a une adresse. Tout est vérifié avant : un profil invalide
-// rend ErrProfilInvalide et aucune connexion.
+// Traduire returns the connections of a profile: one per interface
+// (relais-<profil>-<iface>) then one per VLAN (relais-<profil>-vlan<id>,
+// relais-<profil>-<parent>-vlan<id> if the ID is used on several
+// parents). The gateway, the profile's DNS then dnsSecours (hub setting,
+// invalid ones discarded) go to the gateway's connection, failing that to
+// the first one that has an address. Everything is checked beforehand: an
+// invalid profile returns ErrProfilInvalide and no connection.
 func Traduire(p agentproto.Profil, dnsSecours []string) ([]Spec, error) {
 	if err := validerNom(p.Nom); err != nil {
 		return nil, err
@@ -75,7 +75,7 @@ func Traduire(p agentproto.Profil, dnsSecours []string) ([]Spec, error) {
 		}
 		specs = append(specs, s)
 	}
-	parents := map[int]int{} // ID → nombre de parents
+	parents := map[int]int{} // ID → number of parents
 	for _, v := range p.VLANs {
 		parents[v.ID]++
 	}
@@ -108,8 +108,8 @@ func Traduire(p agentproto.Profil, dnsSecours []string) ([]Spec, error) {
 		return slices.IndexFunc(specs, func(s Spec) bool { return s.Interface == iface })
 	}
 
-	// Passerelle : une seule, sur une interface du profil qui a une
-	// adresse, dans un de ses réseaux si l'adresse est fixe.
+	// Gateway: a single one, on an interface of the profile that has an
+	// address, in one of its networks if the address is static.
 	porteuse := -1
 	if g := p.Passerelle; g != nil {
 		a, err := netip.ParseAddr(g.Adresse)
@@ -181,13 +181,13 @@ func Traduire(p agentproto.Profil, dnsSecours []string) ([]Spec, error) {
 	return specs, nil
 }
 
-// PointDAcces rend la connexion du Wi‑Fi de gestion.
+// PointDAcces returns the management Wi‑Fi connection.
 func PointDAcces(ssid, mdp string) Spec {
 	return Spec{Nom: NomWifi, Type: "wifi-ap", Interface: InterfaceWifi, Mode: "partage",
 		Adresses: []string{AdresseWifi}, SSID: ssid, MotDePasse: mdp, Auto: true, SansDefaut: true}
 }
 
-// DHCP rend la connexion de repli relais-dhcp-<iface>.
+// DHCP returns the fallback connection relais-dhcp-<iface>.
 func DHCP(iface string) Spec {
 	return Spec{Nom: Prefixe + "dhcp-" + iface, Type: "ethernet", Interface: iface, Mode: "dhcp"}
 }
@@ -222,7 +222,7 @@ func validerAdressage(iface, mode string, adresses []string, mtu int) error {
 		if len(adresses) == 0 {
 			return invalide("%s : adresse fixe sans adresse", iface)
 		}
-	case "dhcp": // adresses secondaires permises
+	case "dhcp": // secondary addresses allowed
 	case "aucun":
 		if len(adresses) > 0 {
 			return invalide("%s : adresses sans adressage", iface)

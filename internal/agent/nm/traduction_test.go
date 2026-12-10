@@ -12,7 +12,8 @@ import (
 	"github.com/Ops-Lorva/relais/internal/agentproto"
 )
 
-// faux est un Executeur qui note les commandes et répond par repondre.
+// faux is an Executeur that records the commands and answers with
+// repondre.
 type faux struct {
 	appels   [][]string
 	repondre func(nom string, args []string) ([]byte, error)
@@ -26,7 +27,7 @@ func (f *faux) Lancer(_ context.Context, nom string, args ...string) ([]byte, er
 	return nil, nil
 }
 
-// lignes rend les appels, un par ligne, arguments entre guillemets.
+// lignes returns the calls, one per line, arguments in quotes.
 func (f *faux) lignes() string {
 	var b strings.Builder
 	for _, a := range f.appels {
@@ -41,7 +42,7 @@ func (f *faux) lignes() string {
 	return b.String()
 }
 
-// poserTout pose les specs par nmcli, aucune connexion n'existant encore.
+// poserTout sets the specs through nmcli, no connection existing yet.
 func poserTout(t *testing.T, specs []Spec) *faux {
 	t.Helper()
 	x := &faux{}
@@ -65,8 +66,8 @@ func comparerAvec(t *testing.T, fichier, obtenu string) {
 	}
 }
 
-// profilCahier est le profil du cahier §5.1 : trois adresses sur eth0 et
-// une passerelle.
+// profilCahier is the profile of the specification §5.1: three addresses
+// on eth0 and a gateway.
 func profilCahier() agentproto.Profil {
 	return agentproto.Profil{
 		Nom: "Clinique Nord", Version: 3,
@@ -146,7 +147,7 @@ func TestRoutesEtDNS(t *testing.T) {
 		},
 		Routes: []agentproto.Route{
 			{Reseau: "198.51.100.0/24", Via: "192.0.2.254", Interface: "eth1"},
-			{Reseau: "203.0.113.0/24", Via: "192.0.2.253"}, // interface déduite du réseau de via
+			{Reseau: "203.0.113.0/24", Via: "192.0.2.253"}, // interface deduced from via's network
 		},
 		Passerelle: &agentproto.Passerelle{Adresse: "192.0.2.1", Interface: "eth1"},
 		DNS:        []string{"192.0.2.53"},
@@ -162,7 +163,7 @@ func TestRoutesEtDNS(t *testing.T) {
 	if len(eth1.Routes) != 2 || eth1.SansDefaut || eth1.Passerelle != "192.0.2.1" {
 		t.Fatalf("eth1 %+v", eth1)
 	}
-	// DNS du profil d'abord, secours ensuite, sans doublon.
+	// Profile DNS first, fallback next, without duplicates.
 	if strings.Join(eth1.DNS, ",") != "192.0.2.53,198.51.100.53" {
 		t.Fatalf("DNS %v", eth1.DNS)
 	}
@@ -249,7 +250,7 @@ func TestProfilInvalide(t *testing.T) {
 			}
 		})
 	}
-	// DNS de secours invalides : écartés, pas d'erreur (réglage du hub).
+	// Invalid fallback DNS: discarded, no error (hub setting).
 	if s, err := Traduire(ok(), []string{"x", "198.51.100.53"}); err != nil || strings.Join(s[0].DNS, ",") != "198.51.100.53" {
 		t.Fatalf("secours %v %v", s, err)
 	}
@@ -265,7 +266,7 @@ func TestNomsPrefixes(t *testing.T) {
 			t.Errorf("%q hors préfixe", s.Nom)
 		}
 	}
-	// Aucune connexion hors relais- n'est jamais touchée.
+	// No connection outside relais- is ever touched.
 	x := &faux{}
 	n := Nmcli(x)
 	ctx := context.Background()

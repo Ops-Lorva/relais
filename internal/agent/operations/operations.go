@@ -1,13 +1,13 @@
-// Package operations garde sur le boîtier les opérations préparées par le
-// hub (operation, operation.annuler) et les lance au bouton du client :
-// operation.demarrer, puis execution.lancer du hub, secrets compris
-// (jalon 6, décision 6, tâche 5).
+// Package operations keeps on the box the operations prepared by the hub
+// (operation, operation.annuler) and starts them at the client's button:
+// operation.demarrer, then the hub's execution.lancer, secrets included
+// (milestone 6, decision 6, task 5).
 //
-// Une opération gardée ne porte jamais de secret (operations.json, sans
-// champ prévu pour) et 7 jours au plus. Le client ne choisit rien : il
-// démarre l'opération telle que préparée, et le boîtier refuse toute
-// exécution « client » qui n'est pas exactement celle qu'il attend. Sans
-// hub au lancement, rien ne démarre (« hub injoignable »).
+// A kept operation never carries a secret (operations.json, with no field
+// for one) and lasts 7 days at most. The client chooses nothing: it
+// starts the operation as prepared, and the box refuses any "client"
+// execution that is not exactly the one it expects. Without a hub at
+// start, nothing starts ("hub injoignable").
 package operations
 
 import (
@@ -30,84 +30,85 @@ import (
 	"github.com/Ops-Lorva/relais/internal/agentproto"
 )
 
-// fichierOperations garde les opérations, dans le dossier d'état.
+// fichierOperations keeps the operations, in the state folder.
 const fichierOperations = "operations.json"
 
-// États d'une opération.
+// States of an operation.
 const (
-	EtatPreparation = "preparation" // fichiers en cours de préparation
-	EtatPrete       = "prete"       // le client peut appuyer sur « Démarrer »
-	EtatDemarrage   = "demarrage"   // operation.demarrer parti, réponse du hub attendue
-	EtatEnCours     = "encours"     // exécution liée en cours
+	EtatPreparation = "preparation" // files being prepared
+	EtatPrete       = "prete"       // the client can press "Démarrer"
+	EtatDemarrage   = "demarrage"   // operation.demarrer sent, hub's answer expected
+	EtatEnCours     = "encours"     // linked execution in progress
 	EtatTerminee    = "terminee"
 	EtatEchec       = "echec"
 	EtatAnnulee     = "annulee"
 )
 
-// Erreurs dites au client (Vue.Erreur).
+// Errors told to the client (Vue.Erreur).
 const (
-	ErreurHub      = "hub"      // hub injoignable au dernier essai
-	ErreurFichiers = "fichiers" // un fichier n'a pas pu être préparé
-	// ErreurSansReponse : aucun execution.lancer dans delaiReponse
-	// (refus passager du hub) ; le client peut réessayer.
+	ErreurHub      = "hub"      // hub unreachable at the last attempt
+	ErreurFichiers = "fichiers" // a file could not be prepared
+	// ErreurSansReponse: no execution.lancer within delaiReponse (temporary
+	// refusal from the hub); the client can retry.
 	ErreurSansReponse = "reponse"
-	// ErreurRefusee : operation.annuler reçu après le bouton (expirée,
-	// annulée, refus définitif du hub).
+	// ErreurRefusee: operation.annuler received after the button (expired,
+	// cancelled, final refusal from the hub).
 	ErreurRefusee = "refusee"
 )
 
-// Bornes.
+// Bounds.
 const (
-	dureeMax = 7 * 24 * time.Hour // décision 6
-	// delaiReponse : sans execution.lancer du hub dans ce délai après le
-	// bouton, l'opération redevient prête (hub injoignable).
+	dureeMax = 7 * 24 * time.Hour // decision 6
+	// delaiReponse: without an execution.lancer from the hub within this
+	// delay after the button, the operation becomes ready again (hub
+	// unreachable).
 	delaiReponse = time.Minute
-	// delaiLancement : exécution acceptée mais jamais vue au moteur
-	// (lancement impossible) : échec.
+	// delaiLancement: execution accepted but never seen by the engine (start
+	// impossible): failure.
 	delaiLancement = 2 * time.Minute
-	// finVisible : une opération finie reste affichée ce temps.
+	// finVisible: a finished operation stays displayed for this long.
 	finVisible = 24 * time.Hour
 	titreMax   = 200
 	etapesMax  = 50
 )
 
-// Erreurs de Demarrer.
+// Errors of Demarrer.
 var (
 	ErrIndisponible   = errors.New("opération inconnue, expirée, annulée ou déjà lancée")
 	ErrHubInjoignable = errors.New("hub injoignable")
 	ErrOccupe         = errors.New("une opération est déjà en cours")
 )
 
-// Preparer prépare un fichier servi aux équipements (agent.Fichiers.Preparer).
+// Preparer prepares a file served to devices (agent.Fichiers.Preparer).
 type Preparer func(ctx context.Context, f agentproto.FichierPreparer) error
 
-// Composants sont ce dont le service a besoin.
+// Composants are what the service needs.
 type Composants struct {
-	Dossier string // état de l'agent
-	// Moteur suit l'exécution liée à une opération (étapes, fin).
+	Dossier string // agent state
+	// Moteur follows the execution linked to an operation (steps, end).
 	Moteur scripts.Moteur
-	// Maintenant : horloge ; nil : time.Now.
+	// Maintenant: clock; nil: time.Now.
 	Maintenant func() time.Time
 }
 
-// gardee est une opération sur disque. agentproto.Operation n'a aucun
-// champ de secret ; un champ inattendu du hub est perdu à la lecture.
+// gardee is an operation on disk. agentproto.Operation has no secret
+// field; an unexpected field from the hub is lost on reading.
 type gardee struct {
 	agentproto.Operation
 	Etat    string   `json:"etat"`
 	Erreur  string   `json:"erreur,omitempty"`
-	Depuis  int64    `json:"depuis"` // entrée dans l'état
+	Depuis  int64    `json:"depuis"` // entry into the state
 	Exec    string   `json:"exec,omitempty"`
-	Statuts []string `json:"statuts,omitempty"` // par étape
+	Statuts []string `json:"statuts,omitempty"` // per step
 }
 
-// Etape est une étape vue par le client.
+// Etape is a step as seen by the client.
 type Etape struct {
 	Libelle string
-	Statut  string // "" à venir, agentproto.StatutEnCours, StatutOK, StatutKO
+	Statut  string // "" upcoming, agentproto.StatutEnCours, StatutOK, StatutKO
 }
 
-// Vue est l'opération montrée au client : ni paramètre ni fichier.
+// Vue is the operation shown to the client: neither parameter nor file.
 type Vue struct {
 	ID     int64
 	Titre  string
@@ -117,7 +118,7 @@ type Vue struct {
 	Etapes []Etape
 }
 
-// Service tient les opérations préparées du boîtier.
+// Service holds the box's prepared operations.
 type Service struct {
 	c Composants
 
@@ -128,9 +129,9 @@ type Service struct {
 	preparer Preparer
 }
 
-// Nouveau rend le service des opérations, relues du dossier d'état :
-// démarrée sans réponse, une opération redevient prête ; en cours, elle a
-// été interrompue par l'arrêt de l'agent.
+// Nouveau returns the operations service, reread from the state folder:
+// started without an answer, an operation becomes ready again; in
+// progress, it was interrupted by the agent's stop.
 func Nouveau(c Composants) *Service {
 	if c.Maintenant == nil {
 		c.Maintenant = time.Now
@@ -162,8 +163,8 @@ func Nouveau(c Composants) *Service {
 	return s
 }
 
-// Relier donne au service le hub : envoyer (connexion courante, sans file :
-// ErrHorsLigne hors ligne) et la préparation des fichiers.
+// Relier gives the service the hub: envoyer (current connection, no
+// queue: ErrHorsLigne offline) and the preparation of the files.
 func (s *Service) Relier(ctx context.Context, envoyer func(agentproto.Message) error, preparer Preparer) {
 	s.mu.Lock()
 	s.ctx, s.envoyer, s.preparer = ctx, envoyer, preparer
@@ -174,15 +175,15 @@ func (s *Service) Relier(ctx context.Context, envoyer func(agentproto.Message) e
 		}
 	}
 	s.mu.Unlock()
-	// Préparation interrompue (coupure, redémarrage) : reprise.
+	// Preparation interrupted (cut, restart): resumed.
 	for _, g := range aPreparer {
 		go s.preparerFichiers(g.ID, g.Fichiers)
 	}
 }
 
-// Brancher ajoute à c.Gestionnaires (déjà posé, avant c.Executer, après
-// scripts.Brancher) le traitement de operation et operation.annuler, et
-// le contrôle des execution.lancer d'origine client (Accepter).
+// Brancher adds to c.Gestionnaires (already set, before c.Executer, after
+// scripts.Brancher) the handling of operation and operation.annuler, and
+// the check of client-origin execution.lancer (Accepter).
 func Brancher(ctx context.Context, c *agentclient.Client, s *Service, preparer Preparer) {
 	s.Relier(ctx, c.Envoyer, preparer)
 	if c.Gestionnaires == nil {
@@ -203,7 +204,7 @@ func Brancher(ctx context.Context, c *agentclient.Client, s *Service, preparer P
 	}
 }
 
-// Gerer traite operation et operation.annuler.
+// Gerer handles operation and operation.annuler.
 func (s *Service) Gerer(m agentproto.Message) error {
 	switch m.Type {
 	case agentproto.TOperation:
@@ -222,8 +223,8 @@ func (s *Service) Gerer(m agentproto.Message) error {
 	return nil
 }
 
-// recevoir garde o, bornée à 7 jours, et prépare ses fichiers. Une
-// opération déjà démarrée, finie ou annulée n'est pas remplacée.
+// recevoir keeps o, bounded to 7 days, and prepares its files. An
+// operation already started, finished or cancelled is not replaced.
 func (s *Service) recevoir(o agentproto.Operation) error {
 	maintenant := s.c.Maintenant()
 	switch {
@@ -256,7 +257,7 @@ func (s *Service) recevoir(o agentproto.Operation) error {
 			s.mu.Unlock()
 			return nil
 		case g.Etat == EtatPrete && slices.Equal(g.Fichiers, o.Fichiers):
-			// Renvoi à la connexion : mêmes fichiers, déjà prêts.
+			// Resent on connection: same files, already ready.
 			g.Operation = o
 			s.ecrire()
 			s.mu.Unlock()
@@ -284,15 +285,15 @@ func tronquer(t string) string {
 	return string([]rune(t)[:titreMax])
 }
 
-// preparerFichiers prépare les fichiers de l'opération id comme
-// fichier.preparer (fichier.pret ou fichier.erreur au hub) ; tous prêts,
-// l'opération l'est.
+// preparerFichiers prepares the files of operation id like
+// fichier.preparer (fichier.pret or fichier.erreur to the hub); once all
+// are ready, the operation is.
 func (s *Service) preparerFichiers(id int64, fichiers []agentproto.FichierPreparer) {
 	s.mu.Lock()
 	ctx, preparer := s.ctx, s.preparer
 	s.mu.Unlock()
 	if preparer == nil {
-		return // reprise à la prochaine connexion (Relier)
+		return // resumed at the next connection (Relier)
 	}
 	erreur := ""
 	for _, f := range fichiers {
@@ -317,22 +318,23 @@ func (s *Service) preparerFichiers(id int64, fichiers []agentproto.FichierPrepar
 	s.ecrire()
 }
 
-// annuler retire l'opération id du choix du client ; une exécution déjà
-// lancée se gère depuis le hub (execution.annuler).
+// annuler removes operation id from the client's choice; an execution
+// already started is handled from the hub (execution.annuler).
 func (s *Service) annuler(id int64) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	g, ok := s.ops[id]
 	if !ok {
-		// Annulée avant d'arriver : notée, pour ne jamais la proposer.
+		// Cancelled before arriving: recorded, so as never to offer it.
 		s.ops[id] = &gardee{Operation: agentproto.Operation{ID: id, Jusqua: s.c.Maintenant().Add(dureeMax).Unix()}, Etat: EtatAnnulee, Depuis: s.c.Maintenant().Unix()}
 		s.ecrire()
 		return
 	}
 	switch {
 	case g.Etat == EtatDemarrage, g.Etat == EtatPrete && g.Erreur == ErreurSansReponse:
-		// Réponse du hub au bouton, même après le délai (execution.lancer
-		// tardif refusé, opération close au hub) : le client voit le refus.
+		// The hub's answer to the button, even after the delay (late
+		// execution.lancer refused, operation closed at the hub): the client sees
+		// the refusal.
 		g.Erreur = ErreurRefusee
 		fallthrough
 	case g.Etat == EtatPreparation, g.Etat == EtatPrete:
@@ -342,9 +344,9 @@ func (s *Service) annuler(id int64) {
 	}
 }
 
-// Demarrer lance l'opération id au bouton du client : prête, ni expirée
-// ni annulée, aucune autre en cours, hub joignable ; operation.demarrer
-// part au hub, qui répond par execution.lancer.
+// Demarrer starts operation id at the client's button: ready, neither
+// expired nor cancelled, no other one in progress, hub reachable;
+// operation.demarrer goes to the hub, which answers with execution.lancer.
 func (s *Service) Demarrer(id int64) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -376,10 +378,10 @@ func (s *Service) Demarrer(id int64) error {
 	return nil
 }
 
-// Accepter dit si l'exécution l peut se lancer. Une exécution d'origine
-// client n'est acceptée que si elle est exactement l'opération démarrée
-// (script, version, connexion, paramètres), qui est alors liée à elle et
-// suivie ; refusée, le hub reçoit execution.fin (lancement impossible).
+// Accepter says whether execution l may start. A client-origin execution
+// is only accepted if it is exactly the started operation (script,
+// version, connection, parameters), which is then linked to it and
+// followed; refused, the hub receives execution.fin (start impossible).
 func (s *Service) Accepter(l agentproto.ExecutionLancer) bool {
 	if l.Origine != agentproto.OrigineClient {
 		return true
@@ -412,8 +414,8 @@ func (s *Service) Accepter(l agentproto.ExecutionLancer) bool {
 	return true
 }
 
-// suivre relève les étapes et la fin de l'exécution exec, liée à
-// l'opération id.
+// suivre picks up the steps and the end of execution exec, linked to
+// operation id.
 func (s *Service) suivre(id int64, exec string) {
 	debut := time.Now()
 	for {
@@ -436,8 +438,7 @@ func (s *Service) suivre(id int64, exec string) {
 			s.finir(id, fin().Code == 0)
 			return
 		}
-		// Pas encore au moteur (script téléchargé à la demande) ou jamais
-		// lancé.
+		// Not yet at the engine (script downloaded on demand) or never started.
 		if time.Since(debut) > delaiLancement {
 			s.finir(id, false)
 			return
@@ -473,8 +474,8 @@ func (s *Service) finir(id int64, ok bool) {
 	log.Printf("opération %d : %s", id, g.Etat)
 }
 
-// Occupe dit si une opération est démarrée ou en cours : aucune autre
-// action du client pendant.
+// Occupe says whether an operation is started or in progress: no other
+// client action meanwhile.
 func (s *Service) Occupe() bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -491,9 +492,9 @@ func (s *Service) occupe() bool {
 	return false
 }
 
-// Courante rend l'opération à montrer au client : celle en cours, sinon
-// la plus ancienne prête (ou en préparation), sinon la dernière finie
-// depuis moins de finVisible.
+// Courante returns the operation to show to the client: the one in
+// progress, otherwise the oldest ready one (or being prepared), otherwise
+// the last one finished less than finVisible ago.
 func (s *Service) Courante() (Vue, bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -543,8 +544,9 @@ func (s *Service) Courante() (Vue, bool) {
 	return v, true
 }
 
-// rafraichir : démarrée sans réponse du hub dans delaiReponse (hub
-// coupé, refus passager), l'opération redevient prête. s.mu tenu.
+// rafraichir: started without an answer from the hub within delaiReponse
+// (hub cut, temporary refusal), the operation becomes ready again. s.mu
+// held.
 func (s *Service) rafraichir(maintenant time.Time) {
 	change := false
 	for _, g := range s.ops {
@@ -558,8 +560,8 @@ func (s *Service) rafraichir(maintenant time.Time) {
 	}
 }
 
-// envoyerAuHub envoie un message sur la connexion courante ; hors ligne,
-// il est perdu (le hub relit l'état à la reconnexion).
+// envoyerAuHub sends a message on the current connection; offline, it is
+// lost (the hub rereads the state on reconnection).
 func (s *Service) envoyerAuHub(typ string, v any) {
 	s.mu.Lock()
 	envoyer := s.envoyer
@@ -576,8 +578,7 @@ func (s *Service) envoyerAuHub(typ string, v any) {
 	}
 }
 
-// ecrire garde les opérations non expirées dans operations.json. s.mu
-// tenu.
+// ecrire keeps the non-expired operations in operations.json. s.mu held.
 func (s *Service) ecrire() {
 	maintenant := s.c.Maintenant().Unix()
 	l := make([]*gardee, 0, len(s.ops))

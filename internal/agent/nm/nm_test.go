@@ -38,9 +38,9 @@ func TestConnexions(t *testing.T) {
 	}
 }
 
-// TestEtrangeres : les connexions actives hors relais-* (posées par
-// l'installateur) sont lues avec leur UUID, pour être remises telles
-// quelles après un essai de profil.
+// TestEtrangeres: the active connections outside relais-* (set by the
+// installer) are read with their UUID, to be restored as is after a
+// profile trial.
 func TestEtrangeres(t *testing.T) {
 	x := &faux{repondre: func(string, []string) ([]byte, error) {
 		return []byte("galleria-static:2b1c0e5e-7a52-4c4a-9d1e-0f0e6c1a2b3c:802-3-ethernet:eth0\n" +
@@ -63,8 +63,8 @@ func TestEtrangeres(t *testing.T) {
 	}
 }
 
-// TestReprendre : une connexion étrangère est réactivée par son UUID, sans
-// autre commande (ni modify, ni delete).
+// TestReprendre: a foreign connection is reactivated by its UUID, without
+// any other command (neither modify nor delete).
 func TestReprendre(t *testing.T) {
 	x := &faux{}
 	if err := Nmcli(x).Reprendre(context.Background(), "2b1c0e5e-7a52-4c4a-9d1e-0f0e6c1a2b3c"); err != nil {
@@ -133,10 +133,10 @@ func TestActiverDesactiver(t *testing.T) {
 	}
 }
 
-// TestPointDAccesAllumeLeWifi : la radio Wi‑Fi éteinte dans
-// NetworkManager (nmcli radio wifi off, image fraîche) empêche le point
-// d'accès de monter ; l'agent la rallume et attend que wlan0 sorte de
-// l'état « indisponible » avant de l'activer.
+// TestPointDAccesAllumeLeWifi: the Wi‑Fi radio switched off in
+// NetworkManager (nmcli radio wifi off, fresh image) prevents the access
+// point from coming up; the agent switches it back on and waits for wlan0
+// to leave the "unavailable" state before activating it.
 func TestPointDAccesAllumeLeWifi(t *testing.T) {
 	avant := pasRadio
 	pasRadio = time.Millisecond
@@ -175,10 +175,11 @@ func TestPointDAccesAllumeLeWifi(t *testing.T) {
 	}
 }
 
-// TestPointDAccesCleChangee : NetworkManager garde la clé déjà enregistrée
-// d'une connexion modifiée sans secret et ignore alors le passwd-file ;
-// quand la clé change, la connexion est supprimée puis recréée. Même clé :
-// simple modification, le point d'accès n'est pas recréé.
+// TestPointDAccesCleChangee: NetworkManager keeps the already recorded
+// key of a connection modified without a secret and then ignores the
+// passwd-file; when the key changes, the connection is deleted then
+// recreated. Same key: simple modification, the access point is not
+// recreated.
 func TestPointDAccesCleChangee(t *testing.T) {
 	enregistree := `ancienne\:cle\\1`
 	x := &faux{repondre: func(nom string, args []string) ([]byte, error) {
@@ -215,10 +216,10 @@ func TestPointDAccesCleChangee(t *testing.T) {
 	}
 }
 
-// TestPointDAccesWPA2Seul : après l'activation, le réseau de
-// wpa_supplicant est ramené à la seule gestion WPA-PSK puis repris ; déjà
-// bon, rien n'est touché ; un refus de D-Bus ne fait pas échouer
-// l'activation.
+// TestPointDAccesWPA2Seul: after activation, wpa_supplicant's network is
+// brought back to WPA-PSK key management only then resumed; already
+// right, nothing is touched; a D-Bus refusal does not make the activation
+// fail.
 func TestPointDAccesWPA2Seul(t *testing.T) {
 	const iface, reseau = "/fi/w1/wpa_supplicant1/Interfaces/0", "/fi/w1/wpa_supplicant1/Interfaces/0/Networks/0"
 	for cas, c := range map[string]struct {
@@ -274,8 +275,8 @@ func TestPointDAccesWPA2Seul(t *testing.T) {
 	}
 }
 
-// TestEteindreRadio : le Wi‑Fi de gestion coupé, la radio s'éteint par
-// nmcli radio wifi off, sans toucher aux connexions.
+// TestEteindreRadio: management Wi‑Fi off, the radio is switched off by
+// nmcli radio wifi off, without touching the connections.
 func TestEteindreRadio(t *testing.T) {
 	x := &faux{}
 	if err := Nmcli(x).EteindreRadio(context.Background()); err != nil {
@@ -330,8 +331,8 @@ func TestClients(t *testing.T) {
 	}
 }
 
-// TestNMReel pose, active et relit une connexion sur un vrai
-// NetworkManager (Pi, root ou utilisateur relais avec la règle polkit).
+// TestNMReel sets, activates and reads back a connection on a real
+// NetworkManager (Pi, root or relais user with the polkit rule).
 func TestNMReel(t *testing.T) {
 	if os.Getenv("RELAIS_TEST_SYSTEME") != "1" {
 		t.Skip("RELAIS_TEST_SYSTEME=1 pour toucher le vrai NetworkManager")
@@ -374,8 +375,8 @@ func TestAutomatique(t *testing.T) {
 	if err := n.Automatique(context.Background(), "Wired connection 1", false); !errors.Is(err, ErrHorsPrefixe) {
 		t.Fatal(err)
 	}
-	// Monté au démarrage, un profil relais-* passe devant une connexion
-	// étrangère (installateur) restée automatique sur la même interface.
+	// Brought up at boot, a relais-* profile goes before a foreign connection
+	// (installer) left automatic on the same interface.
 	attendu := `"nmcli" "connection" "modify" "relais-a-eth0" "connection.autoconnect" "yes" "connection.autoconnect-priority" "999"` + "\n" +
 		`"nmcli" "connection" "modify" "relais-a-eth0" "connection.autoconnect" "no"` + "\n"
 	if got := x.lignes(); got != attendu {
@@ -383,9 +384,9 @@ func TestAutomatique(t *testing.T) {
 	}
 }
 
-// TestCleWifiHorsDesArguments : la clé du point d'accès n'apparaît dans
-// aucun argument (visible de tous dans /proc) ; elle passe par un
-// passwd-file privé, effacé après nmcli connection up.
+// TestCleWifiHorsDesArguments: the access point's key appears in no
+// argument (visible by all in /proc); it goes through a private
+// passwd-file, erased after nmcli connection up.
 func TestCleWifiHorsDesArguments(t *testing.T) {
 	const cle = ` cle\secrete:du hub `
 	for _, existe := range []bool{false, true} {
@@ -435,8 +436,8 @@ func TestCleWifiHorsDesArguments(t *testing.T) {
 		if i := slices.Index(poser, "wifi-sec.psk"); i < 0 || poser[i+1] != "" {
 			t.Fatalf("ancienne clé non effacée : %q", poser)
 		}
-		// Le pilote du Pi (brcmfmac) refuse la clé de gestion (PMF) en mode
-		// point d'accès : « key setting validation failed ».
+		// The Pi's driver (brcmfmac) refuses the management key (PMF) in access
+		// point mode: "key setting validation failed".
 		if i := slices.Index(poser, "wifi-sec.pmf"); i < 0 || poser[i+1] != "disable" {
 			t.Fatalf("PMF non désactivé : %q", poser)
 		}

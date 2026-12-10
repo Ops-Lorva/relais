@@ -17,7 +17,7 @@ import (
 	"github.com/Ops-Lorva/relais/internal/agentproto"
 )
 
-// horloge est une heure réglable.
+// horloge is an adjustable time.
 type horloge struct {
 	mu sync.Mutex
 	t  time.Time
@@ -26,7 +26,7 @@ type horloge struct {
 func (h *horloge) maintenant() time.Time   { h.mu.Lock(); defer h.mu.Unlock(); return h.t }
 func (h *horloge) avancer(d time.Duration) { h.mu.Lock(); h.t = h.t.Add(d); h.mu.Unlock() }
 
-// fauxMoteur joue une exécution : deux étapes, puis la fin.
+// fauxMoteur plays an execution: two steps, then the end.
 type fauxMoteur struct {
 	scripts.Indisponible
 	mu    sync.Mutex
@@ -62,7 +62,7 @@ func (m *fauxMoteur) Suivre(id string) (<-chan agentproto.ExecutionEtat, <-chan 
 	return etapes, lignes, func() agentproto.ExecutionFin { return fin }, nil
 }
 
-// hub note les messages envoyés ; horsLigne : ErrHorsLigne.
+// hub records the messages sent; horsLigne: ErrHorsLigne.
 type hub struct {
 	mu        sync.Mutex
 	horsLigne bool
@@ -144,7 +144,7 @@ func lancement(o agentproto.Operation, id string) agentproto.ExecutionLancer {
 		Origine: agentproto.OrigineClient, Secrets: map[string]string{"RELAIS_ID_ADMIN_MDP": "s3cret-du-lancement"}}
 }
 
-// attendre attend que la vue courante soit dans l'état etat.
+// attendre waits for the current view to be in state etat.
 func attendre(t *testing.T, s *Service, etat string) Vue {
 	t.Helper()
 	for i := 0; i < 300; i++ {
@@ -158,8 +158,8 @@ func attendre(t *testing.T, s *Service, etat string) Vue {
 	return Vue{}
 }
 
-// TestCycleOperation : reçue, prête, démarrée par le client, liée à
-// l'exécution du hub, suivie jusqu'à la fin.
+// TestCycleOperation: received, ready, started by the client, linked to
+// the hub's execution, followed until the end.
 func TestCycleOperation(t *testing.T) {
 	b := nouveauBanc(t)
 	if _, ok := b.s.Courante(); ok || b.s.Occupe() {
@@ -184,7 +184,7 @@ func TestCycleOperation(t *testing.T) {
 	if !b.s.Occupe() {
 		t.Fatal("pas occupé pendant le démarrage")
 	}
-	// Une seconde pression ne relance rien.
+	// A second press starts nothing again.
 	if err := b.s.Demarrer(42); !errors.Is(err, ErrIndisponible) {
 		t.Fatalf("relancée : %v", err)
 	}
@@ -196,11 +196,11 @@ func TestCycleOperation(t *testing.T) {
 	if v.Etapes[0].Statut != agentproto.StatutOK || v.Etapes[1].Statut != agentproto.StatutOK || b.s.Occupe() {
 		t.Fatalf("%+v", v)
 	}
-	// Terminée : ne se relance pas.
+	// Finished: does not start again.
 	if err := b.s.Demarrer(42); !errors.Is(err, ErrIndisponible) {
 		t.Fatalf("relancée : %v", err)
 	}
-	// Un échec se lit aussi.
+	// A failure can be read too.
 	o2 := operationTest(b)
 	o2.ID = 43
 	b.s.Gerer(message(t, agentproto.TOperation, o2))
@@ -214,13 +214,13 @@ func TestCycleOperation(t *testing.T) {
 	}
 }
 
-// TestClientNeChoisitPas : le boîtier ne lance que l'opération démarrée,
-// telle que préparée : ni autre script, ni autres paramètres, ni autre
-// connexion, ni script réservé aux techniciens.
+// TestClientNeChoisitPas: the box only starts the started operation, as
+// prepared: no other script, no other parameters, no other connection,
+// no script reserved for technicians.
 func TestClientNeChoisitPas(t *testing.T) {
 	b := nouveauBanc(t)
 	o := operationTest(b)
-	// Une exécution « client » sans opération démarrée est refusée.
+	// A "client" execution without a started operation is refused.
 	if b.s.Accepter(lancement(o, "h-0001")) {
 		t.Fatal("exécution client acceptée sans opération")
 	}
@@ -252,17 +252,17 @@ func TestClientNeChoisitPas(t *testing.T) {
 			t.Fatalf("lancement %d accepté : %+v", i, l)
 		}
 	}
-	// Chaque refus est dit au hub (lancement impossible).
+	// Each refusal is told to the hub (start impossible).
 	fins := b.h.types(agentproto.TExecutionFin)
 	var f agentproto.ExecutionFin
 	if len(fins) != len(autres)+2 || fins[0].Lire(&f) != nil || f.Code != agentproto.CodeLancement || f.ID != "h-0001" {
 		t.Fatalf("fins %d : %+v", len(fins), f)
 	}
-	// Une exécution hors mode client n'est pas l'affaire des opérations.
+	// An execution outside client mode is none of the operations' business.
 	if !b.s.Accepter(agentproto.ExecutionLancer{ID: "h-0004", Origine: agentproto.OrigineHub}) {
 		t.Fatal("exécution du hub refusée")
 	}
-	// Un script réservé aux techniciens n'est jamais gardé.
+	// A script reserved for technicians is never kept.
 	o2 := operationTest(b)
 	o2.ID, o2.Script.Public = 44, "technicien"
 	if err := b.s.Gerer(message(t, agentproto.TOperation, o2)); err == nil {
@@ -273,8 +273,8 @@ func TestClientNeChoisitPas(t *testing.T) {
 	}
 }
 
-// TestOperationExpiree : 7 jours au plus ; expirée ou annulée, elle ne se
-// propose ni ne se lance.
+// TestOperationExpiree: 7 days at most; expired or cancelled, it is
+// neither offered nor started.
 func TestOperationExpiree(t *testing.T) {
 	b := nouveauBanc(t)
 	o := operationTest(b)
@@ -300,7 +300,7 @@ func TestOperationExpiree(t *testing.T) {
 	if err := b.s.Demarrer(42); !errors.Is(err, ErrIndisponible) {
 		t.Fatalf("expirée lancée : %v", err)
 	}
-	// Déjà expirée à la réception : ignorée.
+	// Already expired on reception: ignored.
 	o.ID, o.Jusqua = 45, b.clock.maintenant().Unix()-1
 	if err := b.s.Gerer(message(t, agentproto.TOperation, o)); err == nil {
 		t.Fatal("expirée gardée")
@@ -324,14 +324,13 @@ func TestOperationAnnulee(t *testing.T) {
 	if err := b.s.Demarrer(42); !errors.Is(err, ErrIndisponible) {
 		t.Fatalf("annulée lancée : %v", err)
 	}
-	// Renvoyée par le hub après l'annulation : reste annulée.
+	// Resent by the hub after the cancellation: stays cancelled.
 	b.s.Gerer(message(t, agentproto.TOperation, o))
 	if _, ok := b.s.Courante(); ok {
 		t.Fatal("annulée ressuscitée")
 	}
-	// Refusée par le hub après le bouton (expirée, annulée, refus
-	// définitif : operation.annuler) : rien ne se lance, et le client le
-	// voit.
+	// Refused by the hub after the button (expired, cancelled, final refusal:
+	// operation.annuler): nothing starts, and the client sees it.
 	o.ID = 46
 	b.s.Gerer(message(t, agentproto.TOperation, o))
 	attendre(t, b.s, EtatPrete)
@@ -346,12 +345,12 @@ func TestOperationAnnulee(t *testing.T) {
 	if err := b.s.Demarrer(46); !errors.Is(err, ErrIndisponible) {
 		t.Fatalf("refusée relancée : %v", err)
 	}
-	// Relue au redémarrage : toujours annulée.
+	// Reread on restart: still cancelled.
 	if v, _ := b.ouvrir().Courante(); v.Etat != EtatAnnulee {
 		t.Fatalf("relue %+v", v)
 	}
-	// operation.annuler renvoyé à chaque connexion, même pour un id
-	// inconnu : accepté sans erreur.
+	// operation.annuler resent at each connection, even for an unknown id:
+	// accepted without error.
 	for _, id := range []int64{42, 46, 99} {
 		if err := b.s.Gerer(message(t, agentproto.TOperationAnnuler, agentproto.OperationAnnuler{ID: id})); err != nil {
 			t.Fatalf("annuler %d : %v", id, err)
@@ -364,8 +363,8 @@ func TestOperationAnnulee(t *testing.T) {
 	}
 }
 
-// TestRenvoiParID : la même opération renvoyée à chaque connexion
-// remplace la précédente, sans la repréparer ni la faire disparaître.
+// TestRenvoiParID: the same operation resent at each connection replaces
+// the previous one, without preparing it again or making it disappear.
 func TestRenvoiParID(t *testing.T) {
 	b := nouveauBanc(t)
 	o := operationTest(b)
@@ -385,7 +384,7 @@ func TestRenvoiParID(t *testing.T) {
 	if n != 1 {
 		t.Fatalf("fichier préparé %d fois", n)
 	}
-	// Un autre fichier : repréparé.
+	// Another file: prepared again.
 	o.Fichiers[0].ID = 8
 	b.s.Gerer(message(t, agentproto.TOperation, o))
 	attendre(t, b.s, EtatPrete)
@@ -397,9 +396,9 @@ func TestRenvoiParID(t *testing.T) {
 	}
 }
 
-// TestSansHubAuLancement : hub injoignable au bouton, rien ne démarre et
-// le client le voit ; hub muet après le bouton, l'opération redevient
-// prête.
+// TestSansHubAuLancement: hub unreachable at the button, nothing starts
+// and the client sees it; hub silent after the button, the operation
+// becomes ready again.
 func TestSansHubAuLancement(t *testing.T) {
 	b := nouveauBanc(t)
 	o := operationTest(b)
@@ -414,15 +413,16 @@ func TestSansHubAuLancement(t *testing.T) {
 	if v, _ := b.s.Courante(); v.Etat != EtatPrete || v.Erreur != ErreurHub || b.s.Occupe() {
 		t.Fatalf("%+v", v)
 	}
-	// Rien n'est gardé pour plus tard : le hub revenu, rien ne part seul.
+	// Nothing is kept for later: once the hub is back, nothing goes out on
+	// its own.
 	b.h.mu.Lock()
 	b.h.horsLigne = false
 	b.h.mu.Unlock()
 	if len(b.h.types(agentproto.TOperationDemarrer)) != 0 {
 		t.Fatal("operation.demarrer gardé")
 	}
-	// Bouton, puis aucune réponse du hub (refus passager) : prête à
-	// nouveau, le client peut réessayer.
+	// Button, then no answer from the hub (temporary refusal): ready again,
+	// the client can retry.
 	if err := b.s.Demarrer(42); err != nil {
 		t.Fatal(err)
 	}
@@ -433,7 +433,7 @@ func TestSansHubAuLancement(t *testing.T) {
 	if b.s.Accepter(lancement(o, "h-0a1e")) {
 		t.Fatal("lancement tardif accepté")
 	}
-	// Sans lien au hub du tout (boîtier jamais connecté) : pareil.
+	// Without any link to the hub (box never connected): the same.
 	s := Nouveau(Composants{Dossier: t.TempDir(), Moteur: b.m, Maintenant: b.clock.maintenant})
 	s.Gerer(message(t, agentproto.TOperation, operationTest(b)))
 	if err := s.Demarrer(42); !errors.Is(err, ErrHubInjoignable) {
@@ -441,10 +441,10 @@ func TestSansHubAuLancement(t *testing.T) {
 	}
 }
 
-// TestReponseTardiveRefusee : execution.lancer arrivé après le délai est
-// refusé ; le hub, qui a clos l'opération, renvoie operation.annuler (au
-// refus ou au nouvel appui) : le client voit « annulée, refusée », pas
-// « pas de réponse » jusqu'à l'expiration.
+// TestReponseTardiveRefusee: execution.lancer arriving after the delay is
+// refused; the hub, which closed the operation, sends operation.annuler
+// again (on the refusal or on the next press): the client sees "cancelled,
+// refused", not "no answer" until expiry.
 func TestReponseTardiveRefusee(t *testing.T) {
 	for _, nouvelAppui := range []bool{false, true} {
 		b := nouveauBanc(t)
@@ -473,7 +473,7 @@ func TestReponseTardiveRefusee(t *testing.T) {
 	}
 }
 
-// TestUneSeuleALaFois : une opération en cours, aucune autre ne démarre.
+// TestUneSeuleALaFois: one operation in progress, no other starts.
 func TestUneSeuleALaFois(t *testing.T) {
 	b := nouveauBanc(t)
 	o := operationTest(b)
@@ -492,8 +492,8 @@ func TestUneSeuleALaFois(t *testing.T) {
 	}
 }
 
-// TestSecretsJamaisSurDisque : ni les champs inattendus d'une opération,
-// ni les secrets du lancement ne sont écrits sur le boîtier.
+// TestSecretsJamaisSurDisque: neither the unexpected fields of an
+// operation nor the start's secrets are written on the box.
 func TestSecretsJamaisSurDisque(t *testing.T) {
 	b := nouveauBanc(t)
 	o := operationTest(b)
@@ -526,8 +526,8 @@ func TestSecretsJamaisSurDisque(t *testing.T) {
 	})
 }
 
-// TestRelueAuRedemarrage : gardée sur disque ; démarrée sans réponse,
-// elle redevient prête ; en cours, l'agent arrêté l'a interrompue.
+// TestRelueAuRedemarrage: kept on disk; started without an answer, it
+// becomes ready again; in progress, the stopped agent interrupted it.
 func TestRelueAuRedemarrage(t *testing.T) {
 	b := nouveauBanc(t)
 	o := operationTest(b)
@@ -537,7 +537,7 @@ func TestRelueAuRedemarrage(t *testing.T) {
 	if v, ok := b.ouvrir().Courante(); !ok || v.Etat != EtatPrete || v.Titre != o.Titre {
 		t.Fatalf("%+v %v", v, ok)
 	}
-	b.s.Accepter(lancement(o, "h-0b00")) // jamais lancée par le moteur
+	b.s.Accepter(lancement(o, "h-0b00")) // never started by the engine
 	if v, _ := b.ouvrir().Courante(); v.Etat != EtatEchec {
 		t.Fatalf("%+v", v)
 	}
