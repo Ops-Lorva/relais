@@ -13,8 +13,9 @@
 {{- if .Amont}}<div class="amont">{{range .Amont}}<div class="noeud nomme"><span class="nom">{{.Texte}}</span>{{template "topo-lien" .Lien}}</div>{{end}}</div>{{end}}
 {{- if .Texte}}<div class="noeud nomme">{{template "topo-lien" .Lien}}<span class="nom">{{.Texte}}</span></div>
 {{- else}}<a class="noeud t-{{.Type}}" href="{{.Chemin}}">{{template "topo-lien" .Lien}}{{template "topo-fiche" .Equipement}}
-{{- with .Clients}}<span class="clients">{{tn "sitedoc.topology.clients" .}}</span>{{end}}
-{{- range .Aussi}}<span class="aussi">{{t "sitedoc.topology.also" .Vers}} <span class="mono">{{.Ports}}</span></span>{{end}}</a>{{end}}
+{{- if and .Clients (not .Branches)}}<span class="clients">{{tn "sitedoc.topology.clients" .Clients}}</span>{{end}}
+{{- range .Aussi}}<span class="aussi">{{t "sitedoc.topology.also" .Vers}} <span class="mono">{{.Ports}}</span></span>{{end}}</a>
+{{- with .Branches}}<details class="branches"><summary>{{tn "sitedoc.topology.clients" (len .)}}</summary><ul>{{range .}}<li><span class="mono">{{.Port}}</span><a href="{{.Chemin}}" title="{{.Nom}}">{{.Nom}}</a></li>{{end}}</ul></details>{{end}}{{end}}
 {{- with .Enfants}}<ul{{if $.Pile}} class="empile"{{end}}>{{range .}}<li>{{template "topo-noeud" .}}</li>{{end}}</ul>{{end}}
 {{- end}}
 

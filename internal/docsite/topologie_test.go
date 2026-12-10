@@ -317,8 +317,10 @@ func TestPageTopologie(t *testing.T) {
 	}
 	corps := envoyer("GET", "/sites/1/topology", nil, "zoe").Body.String()
 	contient(t, "arbre", corps, `href="/sites/1/equipment/1"`, `href="/sites/1/equipment/2"`, `href="/sites/1/equipment/4"`, "192.0.2.1",
-		`<span class="mono">2 ↔ 24</span>`, "1 client", "Sans lien", `href="/sites/1/equipment/5"`)
-	exclut(t, "arbre", corps, "CAM-01", `href="/sites/1/equipment/3"`, `<p class="muted">`)
+		`<span class="mono">2 ↔ 24</span>`, "1 client", "Sans lien", `href="/sites/1/equipment/5"`,
+		// Le client se lit sous son switch, avec son port.
+		`<li><span class="mono">1</span><a href="/sites/1/equipment/3" title="CAM-01">CAM-01</a></li>`)
+	exclut(t, "arbre", corps, `<p class="muted">`)
 	// L'onglet sur les autres pages du site.
 	contient(t, "équipements", envoyer("GET", "/sites/1/equipment", nil, "zoe").Body.String(), `href="/sites/1/topology"`)
 	// Site invisible ou inconnu : 404.
