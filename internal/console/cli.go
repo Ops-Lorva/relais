@@ -202,6 +202,14 @@ func OpenCLI(ctx context.Context, d *app.Deps, u *app.Utilisateur, target CLITar
 			s.values = append(s.values, v)
 		}
 	}
+	// The device may print another credential of the box's scope (its
+	// configuration, a neighbour's key): the scrubber knows them all.
+	scope, err := identifiants.ScopeValues(ctx, d, target.BoxID)
+	if err != nil {
+		s.Close(context.Background())
+		return nil, err
+	}
+	s.values = append(s.values, scope...)
 	if kind == "ssh" {
 		s.cli = aide.NewCLI("ssh", transport)
 	} else {
@@ -406,7 +414,8 @@ func (s *CLISession) Run(cmd string, acceptPrompts bool, timeout time.Duration, 
 }
 
 // Scrubber returns a new scrubber of this session's output: it also masks
-// the credential's values. Each output needs its own (a key block spans
+// the values of every credential the hub could use through the box (the
+// session's included). Each output needs its own (a key block spans
 // lines).
 func (s *CLISession) Scrubber() *scrub.Scrubber {
 	s.mu.Lock()

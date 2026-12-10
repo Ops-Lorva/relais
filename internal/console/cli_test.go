@@ -109,6 +109,30 @@ func TestOpenCLIRunsAndRecords(t *testing.T) {
 	attendreQue(t, func() bool { _, _, _, _, _, actives := s.etat(); return actives == 0 })
 }
 
+// TestOpenCLIScrubsScopeSecrets: the session's output is scrubbed of
+// every credential the hub could use through the box, not only the
+// session's: a device may print another one (vault harvesting).
+func TestOpenCLIScrubsScopeSecrets(t *testing.T) {
+	b, s := bancSSH(t)
+	journaux := journalHub(t)
+	trustHostKey(t, b, s)
+	s.reponses = map[string]string{"show leak": "other pas-le-bon-Zt9 end"}
+	cli, err := openCLI(t, b, lea, iosTarget())
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, err := cli.Run("show leak", false, 5*time.Second, 1<<16)
+	if err != nil || len(out.Lines) != 1 {
+		t.Fatalf("%v %q", err, out.Lines)
+	}
+	if l := cli.Scrubber().Line(out.Lines[0]); strings.Contains(l, "pas-le-bon-Zt9") {
+		t.Fatalf("another credential of the site kept: %q", l)
+	}
+	if strings.Contains(journaux.String(), "pas-le-bon-Zt9") || strings.Contains(texteJournal(t, b, "journal.credential_used"), "Mauvais mot de passe") {
+		t.Fatal("scope values logged or journaled as used")
+	}
+}
+
 // TestOpenCLIPasswordPromptStops: a password prompt during a command is
 // never answered.
 func TestOpenCLIPasswordPromptStops(t *testing.T) {
