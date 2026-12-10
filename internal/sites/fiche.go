@@ -64,13 +64,13 @@ type console struct {
 }
 
 type boitierApercu struct {
-	boitierSite
+	BoitierSite
 	Consoles []console
 }
 
 // consolesDe rend les pastilles de console du boîtier b : off pour un
 // boîtier hors ligne dont la console a un adaptateur.
-func consolesDe(ctx context.Context, d *app.Deps, b boitierSite) ([]console, error) {
+func consolesDe(ctx context.Context, d *app.Deps, b BoitierSite) ([]console, error) {
 	l, err := connexions.Liste(ctx, d, b.ID)
 	var cs []console
 	for _, c := range l {
@@ -102,27 +102,21 @@ func voir(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	}
 	ctx := r.Context()
 	v := apercu{Tete: t}
-	if err := d.DB.QueryRowContext(ctx, `SELECT nom, IFNULL(adresse, ''), IFNULL(contact, ''), IFNULL(notes, '') FROM sites WHERE id = ?`, t.ID).
-		Scan(&v.Nom, &v.Adresse, &v.Contact, &v.Notes); err != nil {
-		erreurInterne(w, r, err)
-		return
-	}
-	if err := parcourir(ctx, d, `SELECT b.id, b.nom, (SELECT MAX(du) FROM boitier_sites h WHERE h.boitier_id = b.id AND h.site_id = b.site_id AND h.au IS NULL)
-		FROM boitiers b WHERE b.site_id = ? AND b.revoque_le IS NULL ORDER BY b.nom`, []any{t.ID}, func(rows *sql.Rows) error {
-		var b boitierApercu
-		if err := rows.Scan(&b.ID, &b.Nom, &b.Depuis); err != nil {
-			return err
-		}
-		b.EnLigne = d.Agents.EnLigne(b.ID)
-		v.Boitiers = append(v.Boitiers, b)
-		return nil
-	}); err != nil {
-		erreurInterne(w, r, err)
-		return
-	}
 	var err error
+	if v.Site, err = LireSite(ctx, d, t.ID); err != nil {
+		erreurInterne(w, r, err)
+		return
+	}
+	boitiers, err := BoitiersDuSite(ctx, d, t.ID)
+	if err != nil {
+		erreurInterne(w, r, err)
+		return
+	}
+	for _, b := range boitiers {
+		v.Boitiers = append(v.Boitiers, boitierApercu{BoitierSite: b})
+	}
 	for i := range v.Boitiers {
-		if v.Boitiers[i].Consoles, err = consolesDe(ctx, d, v.Boitiers[i].boitierSite); err != nil {
+		if v.Boitiers[i].Consoles, err = consolesDe(ctx, d, v.Boitiers[i].BoitierSite); err != nil {
 			erreurInterne(w, r, err)
 			return
 		}
@@ -195,7 +189,7 @@ func (f fichierSite) Categorie() string {
 // envoi est le panneau « Envoyer vers… » d'un fichier.
 type envoi struct {
 	Fichier  fichierSite
-	Boitiers []boitierSite
+	Boitiers []BoitierSite
 	Durees   []int
 }
 
@@ -253,6 +247,27 @@ func fichiersDuSite(ctx context.Context, d *app.Deps, site int64) ([]fichierSite
 		l = append(l, f)
 		return nil
 	})
+	return l, err
+}
+
+// Fichier est un fichier de l'arbre d'un site, tel que le liste l'onglet
+// Fichiers : Dossier, le nom affiché de son dossier ("" à la racine du
+// site) ; Le, son dépôt.
+type Fichier struct {
+	ID         int64
+	Nom        string
+	Dossier    string
+	Taille, Le int64
+}
+
+// Fichiers rend les fichiers de l'arbre du site, du plus récent au plus
+// ancien. Le site doit avoir été contrôlé par l'appelant.
+func Fichiers(ctx context.Context, d *app.Deps, siteID int64) ([]Fichier, error) {
+	tous, err := fichiersDuSite(ctx, d, siteID)
+	l := make([]Fichier, len(tous))
+	for k, f := range tous {
+		l[k] = Fichier{ID: f.ID, Nom: f.Nom, Dossier: f.Dossier, Taille: f.Taille, Le: f.Le}
+	}
 	return l, err
 }
 
@@ -330,7 +345,7 @@ func afficherFichiers(w http.ResponseWriter, r *http.Request, d *app.Deps, code 
 		e := &envoi{Durees: durees}
 		e.Fichier = tous[slices.IndexFunc(tous, func(x fichierSite) bool { return x.ID == f })]
 		if err := parcourir(ctx, d, `SELECT id, nom FROM boitiers WHERE site_id = ? AND revoque_le IS NULL ORDER BY nom`, []any{t.ID}, func(rows *sql.Rows) error {
-			var b boitierSite
+			var b BoitierSite
 			if err := rows.Scan(&b.ID, &b.Nom); err != nil {
 				return err
 			}

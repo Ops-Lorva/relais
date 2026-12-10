@@ -2,6 +2,7 @@ package docsite
 
 import (
 	"cmp"
+	"context"
 	"net/http"
 	"slices"
 	"strconv"
@@ -357,6 +358,25 @@ func suivre(l Lien, parID map[int64]Equipement, ports map[int64][]Port) (bout, [
 	}
 }
 
+// TopologieDuSite lit les équipements du site et leurs ports, et en
+// construit la topologie.
+func TopologieDuSite(ctx context.Context, d *app.Deps, siteID int64) (Topologie, error) {
+	l, err := Equipements(ctx, d, siteID)
+	if err != nil {
+		return Topologie{}, err
+	}
+	ports := map[int64][]Port{}
+	for _, e := range l {
+		if e.Ports == 0 {
+			continue
+		}
+		if ports[e.ID], err = PortsDe(ctx, d, e); err != nil {
+			return Topologie{}, err
+		}
+	}
+	return ConstruireTopologie(l, ports), nil
+}
+
 // CheminTopologie rend l'adresse de l'onglet Topologie du site.
 func (s site) CheminTopologie() string {
 	return "/sites/" + strconv.FormatInt(s.ID, 10) + "/topology"
@@ -375,23 +395,12 @@ func topologiePage(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	if !ok {
 		return
 	}
-	ctx := r.Context()
-	l, err := Equipements(ctx, d, s.ID)
+	topo, err := TopologieDuSite(r.Context(), d, s.ID)
 	if err != nil {
 		erreurInterne(w, r, err)
 		return
 	}
-	ports := map[int64][]Port{}
-	for _, e := range l {
-		if e.Ports == 0 {
-			continue
-		}
-		if ports[e.ID], err = PortsDe(ctx, d, e); err != nil {
-			erreurInterne(w, r, err)
-			return
-		}
-	}
-	x := topologieDonnees{Site: s, Topo: ConstruireTopologie(l, ports)}
+	x := topologieDonnees{Site: s, Topo: topo}
 	for k := range x.Topo.Arbres {
 		poserChemins(&x.Topo.Arbres[k], s.CheminEquipements()+"/")
 	}

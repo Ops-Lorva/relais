@@ -289,6 +289,13 @@ func dernierPortDocumente(ctx context.Context, d *app.Deps, id int64) (int, erro
 	return n, err
 }
 
+// LireEquipement rend l'équipement id du site ; ErrIntrouvable s'il est
+// retiré ou d'un autre site. Le site doit avoir été contrôlé par
+// l'appelant.
+func LireEquipement(ctx context.Context, d *app.Deps, siteID, id int64) (Equipement, error) {
+	return lireEquipement(ctx, d, siteID, id)
+}
+
 func lireEquipement(ctx context.Context, d *app.Deps, siteID, id int64) (Equipement, error) {
 	e, err := scannerEquipement(d.DB.QueryRowContext(ctx, selectionEquipements+` AND e.id = ?`, siteID, id))
 	if errors.Is(err, sql.ErrNoRows) {

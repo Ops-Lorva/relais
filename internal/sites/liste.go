@@ -93,21 +93,16 @@ func liste(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 		erreurInterne(w, r, err)
 		return
 	}
-	filtre, args := filtreSites(u)
 	var tous []ligneListe
 	index := map[int64]int{}
-	// Le site par défaut en tête, puis par nom.
-	if err := parcourir(ctx, d, `SELECT s.id, s.nom FROM sites s WHERE `+filtre+` ORDER BY s.par_defaut DESC, s.nom COLLATE NOCASE, s.id`, args, func(rows *sql.Rows) error {
-		var l ligneListe
-		if err := rows.Scan(&l.ID, &l.Nom); err != nil {
-			return err
-		}
-		index[l.ID] = len(tous)
-		tous = append(tous, l)
-		return nil
-	}); err != nil {
+	vus, err := Visibles(ctx, d, u)
+	if err != nil {
 		erreurInterne(w, r, err)
 		return
+	}
+	for _, s := range vus {
+		index[s.ID] = len(tous)
+		tous = append(tous, ligneListe{ID: s.ID, Nom: s.Nom})
 	}
 	// Groupes, boîtiers et fichiers : une requête chacun, pas une par site.
 	if err := parcourir(ctx, d, `SELECT gs.site_id, g.id, g.nom FROM groupe_sites_en_cours gs JOIN groupes_en_cours g ON g.id = gs.groupe_id
@@ -224,7 +219,7 @@ func lirePanneau(ctx context.Context, d *app.Deps, l ligneListe) (*panneauSite, 
 	}
 	for i := range p.Boitiers {
 		var err error
-		if p.Boitiers[i].Consoles, err = consolesDe(ctx, d, p.Boitiers[i].boitierSite); err != nil {
+		if p.Boitiers[i].Consoles, err = consolesDe(ctx, d, p.Boitiers[i].BoitierSite); err != nil {
 			return nil, err
 		}
 	}

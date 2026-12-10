@@ -111,11 +111,62 @@ func filtreSites(u *app.Utilisateur) (string, []any) {
 	return "s.id IN (?" + strings.Repeat(", ?", len(u.Sites)-1) + ")", args
 }
 
-type boitierSite struct {
+// BoitierSite est un boîtier en service d'un site : Depuis, son arrivée
+// sur le site ; EnLigne, son état à la lecture.
+type BoitierSite struct {
 	ID      int64
 	Nom     string
 	Depuis  sql.NullInt64
 	EnLigne bool
+}
+
+// BoitiersDuSite rend les boîtiers en service du site, par nom. Le site
+// doit avoir été contrôlé par l'appelant.
+func BoitiersDuSite(ctx context.Context, d *app.Deps, siteID int64) ([]BoitierSite, error) {
+	var l []BoitierSite
+	err := parcourir(ctx, d, `SELECT b.id, b.nom, (SELECT MAX(du) FROM boitier_sites h WHERE h.boitier_id = b.id AND h.site_id = b.site_id AND h.au IS NULL)
+		FROM boitiers b WHERE b.site_id = ? AND b.revoque_le IS NULL ORDER BY b.nom`, []any{siteID}, func(rows *sql.Rows) error {
+		var b BoitierSite
+		if err := rows.Scan(&b.ID, &b.Nom, &b.Depuis); err != nil {
+			return err
+		}
+		b.EnLigne = d.Agents.EnLigne(b.ID)
+		l = append(l, b)
+		return nil
+	})
+	return l, err
+}
+
+// LireSite rend la fiche du site id ; sql.ErrNoRows s'il n'existe pas. Le
+// site doit avoir été contrôlé par l'appelant.
+func LireSite(ctx context.Context, d *app.Deps, id int64) (Site, error) {
+	var s Site
+	err := d.DB.QueryRowContext(ctx, `SELECT nom, IFNULL(adresse, ''), IFNULL(contact, ''), IFNULL(notes, '') FROM sites WHERE id = ?`, id).
+		Scan(&s.Nom, &s.Adresse, &s.Contact, &s.Notes)
+	return s, err
+}
+
+// SiteVu est un site visible par un compte.
+type SiteVu struct {
+	ID        int64
+	Nom       string
+	ParDefaut bool
+}
+
+// Visibles rend les sites que u voit : le site par défaut en tête, puis
+// par nom.
+func Visibles(ctx context.Context, d *app.Deps, u *app.Utilisateur) ([]SiteVu, error) {
+	filtre, args := filtreSites(u)
+	var l []SiteVu
+	err := parcourir(ctx, d, `SELECT s.id, s.nom, s.par_defaut FROM sites s WHERE `+filtre+` ORDER BY s.par_defaut DESC, s.nom COLLATE NOCASE, s.id`, args, func(rows *sql.Rows) error {
+		var s SiteVu
+		if err := rows.Scan(&s.ID, &s.Nom, &s.ParDefaut); err != nil {
+			return err
+		}
+		l = append(l, s)
+		return nil
+	})
+	return l, err
 }
 
 type passage struct {
@@ -129,9 +180,7 @@ func lireSite(r *http.Request, d *app.Deps) (int64, Site, bool, error) {
 	if err != nil || !auth.PeutVoirSite(app.UtilisateurDe(r.Context()), &id) {
 		return 0, Site{}, false, nil
 	}
-	var s Site
-	err = d.DB.QueryRowContext(r.Context(), `SELECT nom, IFNULL(adresse, ''), IFNULL(contact, ''), IFNULL(notes, '') FROM sites WHERE id = ?`, id).
-		Scan(&s.Nom, &s.Adresse, &s.Contact, &s.Notes)
+	s, err := LireSite(r.Context(), d, id)
 	if errors.Is(err, sql.ErrNoRows) {
 		return 0, Site{}, false, nil
 	}

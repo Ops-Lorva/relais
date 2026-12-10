@@ -118,6 +118,12 @@ func Reseaux(ctx context.Context, d *app.Deps, siteID int64) ([]Reseau, error) {
 	return l, rows.Err()
 }
 
+// LireReseau rend le réseau id du site ; ErrIntrouvable s'il est retiré
+// ou d'un autre site. Le site doit avoir été contrôlé par l'appelant.
+func LireReseau(ctx context.Context, d *app.Deps, siteID, id int64) (Reseau, error) {
+	return lireReseau(ctx, d, siteID, id)
+}
+
 func lireReseau(ctx context.Context, d *app.Deps, siteID, id int64) (Reseau, error) {
 	r, err := scannerReseau(d.DB.QueryRowContext(ctx, selectionReseaux+` AND id = ?`, siteID, id))
 	if errors.Is(err, sql.ErrNoRows) {
