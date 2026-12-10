@@ -341,7 +341,8 @@ func connectionPlatform(c connexions.DeclaredConnection) cliguard.Platform {
 // read-only and may change the switch port the box is plugged into is
 // hard. That port is named by the box's CDP/LLDP neighbour announcing
 // address; when none does, the hub cannot tell, and any such line
-// entering an interface is hard.
+// naming a port, removing a VLAN or shutting one down is hard
+// (cliguard.BoxPortLines).
 func classifyFor(ctx context.Context, d *app.Deps, p cliguard.Platform, cmds []string, box int64, address string) (cliguard.Class, []cliguard.Verdict, error) {
 	class, verdicts, err := cliguard.Classify(p, cmds)
 	if err != nil {
@@ -354,15 +355,10 @@ func classifyFor(ctx context.Context, d *app.Deps, p cliguard.Platform, cmds []s
 	if err != nil {
 		return 0, nil, err
 	}
-	touches := func(line string) bool {
-		if !known {
-			return cliguard.EntersInterface([]string{line})
-		}
-		return slices.ContainsFunc(ports, func(port string) bool { return cliguard.TouchesInterface([]string{line}, port) })
-	}
-	for i, c := range cmds {
+	touches := cliguard.BoxPortLines(cmds, ports, known)
+	for i := range cmds {
 		// A read-only line changes no port, whatever it names.
-		if verdicts[i].Class == cliguard.Approval && touches(c) {
+		if verdicts[i].Class == cliguard.Approval && touches[i] {
 			verdicts[i].Class, verdicts[i].Reason = cliguard.Hard, cliguard.ReasonBoxPort
 			class = cliguard.Hard
 		}

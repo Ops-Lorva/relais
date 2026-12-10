@@ -392,6 +392,13 @@ func TestBoxPortUnknown(t *testing.T) {
 		if r := b.mustSubmit("conf t", "ntp server 10.0.0.1", "end"); r.Status != StatusDone {
 			t.Fatalf("%v: other: %+v", neighbours, r)
 		}
+		// The box's VLAN is not known: removing or shutting a VLAN is hard.
+		if r := b.mustSubmit("conf t", "no vlan 10", "end"); r.Class != cliguard.Hard || r.Classification[1].Reason != cliguard.ReasonBoxPort {
+			t.Fatalf("%v: no vlan: %+v", neighbours, r.Classification)
+		}
+		if r := b.mustSubmit("conf t", "vlan 10", "shutdown", "end"); r.Class != cliguard.Hard || r.Classification[2].Reason != cliguard.ReasonBoxPort {
+			t.Fatalf("%v: vlan shutdown: %+v", neighbours, r.Classification)
+		}
 	}
 }
 
