@@ -50,6 +50,8 @@ type fauxSSHD struct {
 	cle    ssh.Signer // host key
 	config func(*ssh.ServerConfig)
 	muet   bool // sends nothing: the handshake never completes
+	// reponses: output of a command line, before the prompt (OpenCLI).
+	reponses map[string]string
 
 	mu         sync.Mutex
 	autorisee  ssh.PublicKey
@@ -252,6 +254,9 @@ func (s *fauxSSHD) session(ch ssh.Channel, requetes <-chan *ssh.Request) {
 				sansEcho = true
 			default:
 				sansEcho = false
+				if r, ok := s.reponses[l]; ok {
+					io.WriteString(ch, "\r\n"+r)
+				}
 				io.WriteString(ch, "\r\n"+s.invite)
 			}
 		}

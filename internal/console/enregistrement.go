@@ -69,6 +69,8 @@ func (e *enregistrement) creer() error {
 		typ, port = "shell", sql.NullString{}
 	case c.ssh != nil:
 		typ = "ssh" // port_id: "ssh:<adresse>", value of the connection
+	case c.Type == "telnet":
+		typ = "telnet" // port_id: "telnet:<address>" (OpenCLI)
 	}
 	ctx := context.Background()
 	res, err := d.DB.ExecContext(ctx,
