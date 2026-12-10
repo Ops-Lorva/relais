@@ -164,6 +164,8 @@ type DemandeAppairage struct {
 	CleWGPublique string `json:"cle_wg_publique"`
 	VersionAgent  string `json:"version_agent"`
 	Arch          string `json:"arch"`
+	// Mode is ModeLite for a lite agent; absent: full agent.
+	Mode string `json:"mode,omitempty"`
 }
 
 // ReponseAppairage is the 200 response of POST /api/v1/pairing.
@@ -196,6 +198,11 @@ type Bonjour struct {
 	// journal.
 	Arch string `json:"arch,omitempty"`
 	Etat Etat   `json:"etat"`
+	// Mode is ModeLite for a lite agent; absent: full agent.
+	Mode string `json:"mode,omitempty"`
+	// Capabilities lists what a lite agent serves on its host (CapShell,
+	// CapTCP, CapToolPing…); absent from a full agent.
+	Capabilities []string `json:"capabilities,omitempty"`
 }
 
 // Etat is the complete state of the box, sent in bonjour then as etat.
