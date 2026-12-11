@@ -162,7 +162,7 @@ func TestClientPagesLeakNothing(t *testing.T) {
 	for c, corps := range pages {
 		for _, interdit := range []string{"Accès switch", "Clé Wi-Fi invités", "data-reveler", "/credentials", "Relais-01",
 			"/devices", "/files", "/access", "/profiles", "export.xlsx", "Site C", "Bureau", "/library", "/scripts",
-			"/sessions", "/settings", "/account/field", "/sites/groups", "/edit", "/new"} {
+			"/sessions", "/settings", "/account/field", "/sites/groups", "/edit", "/new", "identifiant_nom", `name="identifiant"`} {
 			if strings.Contains(corps, interdit) {
 				t.Errorf("%s shows %q", c, interdit)
 			}
@@ -361,5 +361,25 @@ func TestClientInvitationFromAccessTab(t *testing.T) {
 	}
 	if w := envoyer("POST", "/sites/10/clients/30/enable", url.Values{}, 1); w.Code != http.StatusOK || compter(`SELECT actif FROM utilisateurs WHERE id = 30`) != 1 {
 		t.Errorf("enable: %d", w.Code)
+	}
+}
+
+// A client whose session awaits its second factor reaches the
+// verification page like anyone else, and still nothing of the hub.
+func TestClientSecondFactorStep(t *testing.T) {
+	d, envoyer := clientHub(t)
+	if _, err := d.DB.Exec(`UPDATE sessions_web SET etat = 'deuxfa' WHERE utilisateur_id = 30`); err != nil {
+		t.Fatal(err)
+	}
+	if w := envoyer("GET", "/login/verify", nil, 30); w.Code != http.StatusOK {
+		t.Errorf("client GET /login/verify: %d", w.Code)
+	}
+	if w := envoyer("POST", "/login/verify", url.Values{"code": {"000000"}}, 30); w.Code == http.StatusNotFound {
+		t.Errorf("client POST /login/verify: %d", w.Code)
+	}
+	for _, c := range []string{"/sites/10/networks", "/sites", "/sites/10/credentials"} {
+		if w := envoyer("GET", c, nil, 30); w.Code != http.StatusSeeOther || w.Header().Get("Location") != "/login/verify" {
+			t.Errorf("client awaiting its second factor, GET %s: %d %q", c, w.Code, w.Header().Get("Location"))
+		}
 	}
 }

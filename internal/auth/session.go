@@ -132,8 +132,10 @@ func Middleware(d *app.Deps, suivant http.Handler) http.Handler {
 			http.Redirect(w, r, cible, http.StatusSeeOther)
 			return
 		}
-		// A client account: default deny, outside its allow-list.
-		if !gardeClient(w, r.WithContext(ctx), u) {
+		// A client account: default deny, outside its allow-list. A session
+		// still awaiting its second factor or its enrolment is already held
+		// to cheminsDeuxFA or cheminsInscription above.
+		if s.etat == etatOK && !gardeClient(w, r.WithContext(ctx), u) {
 			return
 		}
 		suivant.ServeHTTP(w, r.WithContext(ctx))

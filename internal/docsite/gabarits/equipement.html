@@ -10,7 +10,7 @@
 <label><span>{{t "sitedoc.field.model"}}</span><input class="in" type="text" name="modele" value="{{$x.Modele}}"{{if .ModelesCatalogue}} list="modeles-catalogue" autocomplete="off" spellcheck="false"{{end}}></label>
 <label><span>{{t "sitedoc.field.serial"}}</span><input class="in mono" type="text" name="numero_serie" value="{{$x.NumeroSerie}}" spellcheck="false"></label>
 <label><span>{{t "sitedoc.field.mac"}}</span><input class="in mono" type="text" name="mac" value="{{$x.MAC}}" spellcheck="false"></label>
-<label class="l2"><span>{{t "sitedoc.field.credential"}}</span><span class="cherche"><svg aria-hidden="true"><use href="#i-search"/></svg><input class="in" type="text" name="identifiant_nom" value="{{$x.Identifiant}}" list="eq-identifiants" placeholder="{{t "sitedoc.search"}}"></span><input type="hidden" name="identifiant" value="{{$x.IdentifiantID}}"></label>
+{{if not $.Utilisateur.IsClient}}<label class="l2"><span>{{t "sitedoc.field.credential"}}</span><span class="cherche"><svg aria-hidden="true"><use href="#i-search"/></svg><input class="in" type="text" name="identifiant_nom" value="{{$x.Identifiant}}" list="eq-identifiants" placeholder="{{t "sitedoc.search"}}"></span><input type="hidden" name="identifiant" value="{{$x.IdentifiantID}}"></label>{{end}}
 {{- if not $x.ID}}
 <label class="l2"><span>{{t "sitedoc.field.address"}}</span><input class="in mono" type="text" name="adresse" value="{{$x.Adresse}}" spellcheck="false"></label>{{end}}
 <label class="lt"><span>{{t "sitedoc.field.note"}}</span><textarea class="in" name="note" rows="2">{{$x.Note}}</textarea></label>

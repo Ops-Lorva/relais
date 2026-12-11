@@ -46,12 +46,12 @@
 <section class="pan"><header><h2>{{t "sitedoc.wifi"}}</h2><span class="badge">{{len .Wifis}}</span>{{if $ecrit}}<div class="r"><a class="btn sm pri" href="{{$s.CheminWifi}}/new" data-ouvre="wifi-0"><span class="plus-i">+</span>{{t "sitedoc.wifi"}}</a></div>{{end}}</header>
 {{- if .Wifis}}
 <div class="tw"><table class="t dense">
-<thead><tr><th>{{t "sitedoc.field.ssid"}}</th><th>{{t "sitedoc.field.network"}}</th><th>{{t "sitedoc.field.security"}}</th><th>{{t "sitedoc.field.credential"}}</th><th>{{t "sitedoc.field.note"}}</th></tr></thead>
+<thead><tr><th>{{t "sitedoc.field.ssid"}}</th><th>{{t "sitedoc.field.network"}}</th><th>{{t "sitedoc.field.security"}}</th>{{if not $.Utilisateur.IsClient}}<th>{{t "sitedoc.field.credential"}}</th>{{end}}<th>{{t "sitedoc.field.note"}}</th></tr></thead>
 <tbody>
 {{- range .Wifis}}
 <tr><td>{{if $ecrit}}<a class="rl" href="{{$s.CheminWifi}}/{{.ID}}" data-ouvre="wifi-{{.ID}}">{{.SSID}}</a>{{else}}<span class="rl">{{.SSID}}</span>{{end}}</td>
 <td>{{or .Reseau "—"}}</td><td>{{if .Securite}}{{t (print "sitedoc.security." .Securite)}}{{else}}—{{end}}</td>
-<td>{{if .Identifiant}}<a href="/sites/{{$s.ID}}/credentials">{{.Identifiant}}</a>{{else}}—{{end}}</td><td class="note">{{or .Note "—"}}</td></tr>
+{{if not $.Utilisateur.IsClient}}<td>{{if .Identifiant}}<a href="/sites/{{$s.ID}}/credentials">{{.Identifiant}}</a>{{else}}—{{end}}</td>{{end}}<td class="note">{{or .Note "—"}}</td></tr>
 {{- end}}
 </tbody></table></div>
 {{- else}}<div class="empty">{{t "sitedoc.wifi.none"}}</div>{{end}}

@@ -28,13 +28,13 @@
 </form>
 {{- if .Lignes}}
 <div class="tw"><table class="t dense">
-<thead><tr><th>{{t "sitedoc.field.name"}}</th><th>{{t "sitedoc.field.type"}}</th><th>{{t "sitedoc.field.model"}}</th><th class="hide-s">{{t "sitedoc.field.serial"}}</th><th>{{t "sitedoc.field.addresses"}}</th><th>{{t "sitedoc.field.ports"}}</th><th>{{t "sitedoc.field.rack"}}</th><th class="hide-s">{{t "sitedoc.field.credential"}}</th></tr></thead>
+<thead><tr><th>{{t "sitedoc.field.name"}}</th><th>{{t "sitedoc.field.type"}}</th><th>{{t "sitedoc.field.model"}}</th><th class="hide-s">{{t "sitedoc.field.serial"}}</th><th>{{t "sitedoc.field.addresses"}}</th><th>{{t "sitedoc.field.ports"}}</th><th>{{t "sitedoc.field.rack"}}</th>{{if not $.Utilisateur.IsClient}}<th class="hide-s">{{t "sitedoc.field.credential"}}</th>{{end}}</tr></thead>
 <tbody>
 {{- range .Lignes}}
 <tr data-href="{{$s.CheminEquipements}}/{{.ID}}" tabindex="0" data-t="{{.Nom}} {{.Marque}} {{.Modele}} {{.NumeroSerie}} {{.Adresse}}{{range .Autres}} {{.Adresse}} {{.Nom}}{{end}} {{.MAC}} {{.Baie}} {{.Identifiant}}" data-type="{{.Genre}}" data-marque="{{.Marque}}" data-reseau="{{range .Reseaux}}{{.}}|{{end}}"><td><a class="rl" href="{{$s.CheminEquipements}}/{{.ID}}">{{.Nom}}</a></td>
 <td>{{t (print "sitedoc.type." .Genre)}}</td><td>{{.Marque}}{{if and .Marque .Modele}} {{end}}{{.Modele}}{{if not (or .Marque .Modele)}}—{{end}}</td><td class="mono hide-s">{{or .NumeroSerie "—"}}</td>
 <td class="adrs">{{range $k, $a := .Lieux}}{{if $k}}<br>{{end}}<span class="mono">{{$a.Adresse}}</span>{{with $a.Lieu}} <span class="muted">{{.}}</span>{{end}}{{else}}—{{end}}</td>
-<td class="mono">{{if .Ports}}{{.Branches}}/{{.Ports}}{{else}}—{{end}}</td><td>{{if .BaieID}}<a href="{{$s.CheminBaies}}/{{.BaieID}}">{{.Baie}}</a> <span class="mono muted">U{{.PositionU}}</span>{{else}}—{{end}}</td><td class="hide-s">{{or .Identifiant "—"}}</td></tr>
+<td class="mono">{{if .Ports}}{{.Branches}}/{{.Ports}}{{else}}—{{end}}</td><td>{{if .BaieID}}<a href="{{$s.CheminBaies}}/{{.BaieID}}">{{.Baie}}</a> <span class="mono muted">U{{.PositionU}}</span>{{else}}—{{end}}</td>{{if not $.Utilisateur.IsClient}}<td class="hide-s">{{or .Identifiant "—"}}</td>{{end}}</tr>
 {{- end}}
 </tbody></table><div class="empty" data-vide hidden>{{t "sitedoc.search.none"}}</div></div>
 {{- else}}<div class="tw"><div class="empty">{{t "sitedoc.equipment.none"}}</div></div>{{end}}{{end}}{{end}}
