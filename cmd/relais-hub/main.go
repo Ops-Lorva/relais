@@ -244,6 +244,10 @@ func restaurerCLI(ctx context.Context, cfg app.Config, args []string, sortie io.
 // ouvrirBase opens the database with the master key of cfg, without
 // changing anything in the state of the hub that may be running (see demarrer).
 func ouvrirBase(ctx context.Context, cfg app.Config) (*app.Deps, error) {
+	// Neither a backup nor anything else on a half-restored data folder.
+	if err := sauvegardes.CheckRestore(cfg.Donnees); err != nil {
+		return nil, err
+	}
 	cles, err := chiffrement.NouveauTrousseau(cfg.Cle)
 	if err != nil {
 		return nil, err
@@ -263,8 +267,12 @@ func ouvrirBase(ctx context.Context, cfg app.Config) (*app.Deps, error) {
 // created on a fresh database, checked otherwise (ErrMauvaiseCle if the key
 // does not match, without writing anything). Terminal sessions left open
 // by an abrupt stop are marked interrupted. Deps.Agents and Deps.Tunnel
-// remain to be wired.
+// remain to be wired. A restore that did not finish makes it refuse, before
+// anything is created: the hub would otherwise start as a fresh install.
 func demarrer(ctx context.Context, cfg app.Config) (*app.Deps, error) {
+	if err := sauvegardes.CheckRestore(cfg.Donnees); err != nil {
+		return nil, err
+	}
 	cles, err := chiffrement.NouveauTrousseau(cfg.Cle)
 	if err != nil {
 		return nil, err

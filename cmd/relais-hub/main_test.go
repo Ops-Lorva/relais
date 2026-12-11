@@ -4,13 +4,16 @@ import (
 	"bytes"
 	"context"
 	"database/sql"
+	"encoding/base64"
 	"errors"
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/Ops-Lorva/relais/internal/app"
 	"github.com/Ops-Lorva/relais/internal/app/apptest"
@@ -434,6 +437,99 @@ func TestCommandeRestoreScellee(t *testing.T) {
 	sortie.Reset()
 	if code := restaurerCLI(ctx, neuf, []string{scellee, "--password-file", fichierMdp}, &sortie); code != 0 {
 		t.Fatalf("restore scellée : code %d, %s", code, sortie.String())
+	}
+}
+
+// interrompreRestauration backs up cfg's hub and leaves its data folder as
+// a restore killed after setting the data aside does: marker in place,
+// database moved away. Returns the archive's name.
+func interrompreRestauration(t *testing.T, cfg app.Config) string {
+	t.Helper()
+	var sortie bytes.Buffer
+	if code := sauvegarderCLI(context.Background(), cfg, &sortie); code != 0 {
+		t.Fatalf("backup : code %d, %s", code, sortie.String())
+	}
+	nom := strings.TrimSpace(sortie.String())
+	avant := filepath.Join(cfg.Donnees, "avant-restauration-2026.12.11_10.00.00")
+	if err := os.Mkdir(avant, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(filepath.Join(cfg.Donnees, "relais.db"), filepath.Join(avant, "relais.db")); err != nil {
+		t.Fatal(err)
+	}
+	marqueur := "archive " + filepath.Join(cfg.Sauvegardes, nom) + "\nprevious " + avant + "\n"
+	if err := os.WriteFile(filepath.Join(cfg.Donnees, sauvegardes.RestoreMarker), []byte(marqueur), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return nom
+}
+
+// TestDemarrageRestaurationInterrompue: after an interrupted restore, the
+// hub and the commands that open the database refuse, without creating a
+// database, until restore --force has finished.
+func TestDemarrageRestaurationInterrompue(t *testing.T) {
+	ctx := context.Background()
+	cfg := cfgSauvegarde(t)
+	nom := interrompreRestauration(t, cfg)
+
+	_, err := demarrer(ctx, cfg)
+	if !errors.Is(err, sauvegardes.ErrRestoreInterrupted) {
+		t.Fatalf("demarrer : %v, ErrRestoreInterrupted attendue", err)
+	}
+	for _, s := range []string{"--force", nom, "avant-restauration-2026.12.11_10.00.00"} {
+		if !strings.Contains(err.Error(), s) {
+			t.Errorf("refus %q sans %q", err, s)
+		}
+	}
+	var sortie bytes.Buffer
+	if code := sauvegarderCLI(ctx, cfg, &sortie); code != 1 || !strings.Contains(sortie.String(), "--force") {
+		t.Fatalf("backup : code %d, %s", code, sortie.String())
+	}
+	if _, err := os.Stat(filepath.Join(cfg.Donnees, "relais.db")); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("base créée malgré le marqueur : %v", err)
+	}
+
+	sortie.Reset()
+	if code := restaurerCLI(ctx, cfg, []string{nom, "--force"}, &sortie); code != 0 {
+		t.Fatalf("restore --force : code %d, %s", code, sortie.String())
+	}
+	if _, err := os.Stat(filepath.Join(cfg.Donnees, sauvegardes.RestoreMarker)); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("marqueur laissé : %v", err)
+	}
+	d, err := demarrer(ctx, cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	d.DB.Close()
+}
+
+// TestServeRestaurationInterrompue: the binary itself (serve) refuses to
+// start, with the message, and exits in error.
+func TestServeRestaurationInterrompue(t *testing.T) {
+	if os.Getenv("RELAIS_TEST_SERVE") == "1" {
+		os.Args = []string{"relais-hub", "serve"}
+		main()
+		return
+	}
+	cfg := cfgSauvegarde(t)
+	interrompreRestauration(t, cfg)
+	ctx, annuler := context.WithTimeout(context.Background(), time.Minute)
+	defer annuler()
+	cmd := exec.CommandContext(ctx, os.Args[0], "-test.run=^TestServeRestaurationInterrompue$")
+	cmd.Env = append(os.Environ(), "RELAIS_TEST_SERVE=1",
+		"RELAIS_MASTER_KEY="+base64.StdEncoding.EncodeToString(cleA),
+		"RELAIS_DATA_DIR="+cfg.Donnees, "RELAIS_BACKUP_DIR="+cfg.Sauvegardes,
+		"RELAIS_LISTEN=127.0.0.1:0", "RELAIS_AGENT_LISTEN=127.0.0.1:0", "RELAIS_SSH_LISTEN=off")
+	sortie, err := cmd.CombinedOutput()
+	if err == nil || ctx.Err() != nil {
+		t.Fatalf("serve a démarré (%v) : %s", err, sortie)
+	}
+	if !strings.Contains(string(sortie), "restore interrupted") || !strings.Contains(string(sortie), "--force") {
+		t.Fatalf("serve : %s", sortie)
+	}
+	t.Logf("serve : %s", sortie)
+	if _, err := os.Stat(filepath.Join(cfg.Donnees, "relais.db")); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("base créée malgré le marqueur : %v", err)
 	}
 }
 
