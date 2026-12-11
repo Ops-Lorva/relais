@@ -3,6 +3,7 @@
 package auth
 
 import (
+	"context"
 	"crypto/rand"
 	"crypto/subtle"
 	"embed"
@@ -124,7 +125,9 @@ func Monter(mux *http.ServeMux, d *app.Deps) {
 	mux.HandleFunc("GET /setup", func(w http.ResponseWriter, r *http.Request) { pageInstallation(w, r, d) })
 	mux.HandleFunc("POST /setup", lim.limiter(func(w http.ResponseWriter, r *http.Request) { installer(w, r, d) }))
 	monterAssistant(mux, d)
-	mux.HandleFunc("GET /login", func(w http.ResponseWriter, r *http.Request) { pageConnexion(w, r, d, c.wa != nil) })
+	mux.HandleFunc("GET /login", func(w http.ResponseWriter, r *http.Request) {
+		pageConnexion(w, r, d, c.wa != nil, r.URL.Query().Get("reset") == "1")
+	})
 	mux.HandleFunc("POST /login", lim.limiter(func(w http.ResponseWriter, r *http.Request) { connecter(w, r, d, c.wa != nil) }))
 	mux.HandleFunc("POST /logout", func(w http.ResponseWriter, r *http.Request) { deconnecter(w, r, d) })
 }
@@ -133,14 +136,27 @@ func Monter(mux *http.ServeMux, d *app.Deps) {
 type formConnexion struct {
 	Email   string
 	Passkey bool // passkeys enabled: passkey login button
+	// Forgot: the forgotten password link is offered; ResetDone: back from
+	// a password reset.
+	Forgot, ResetDone bool
 }
 
-func pageConnexion(w http.ResponseWriter, r *http.Request, d *app.Deps, passkey bool) {
+// PasswordResetOffered says whether the forgotten password path is open
+// (a mail server is configured); set by the package that serves it, nil
+// means closed.
+var PasswordResetOffered func(ctx context.Context, d *app.Deps) bool
+
+func resetOffered(ctx context.Context, d *app.Deps) bool {
+	return PasswordResetOffered != nil && PasswordResetOffered(ctx, d)
+}
+
+func pageConnexion(w http.ResponseWriter, r *http.Request, d *app.Deps, passkey, resetDone bool) {
 	if n, err := nombreUtilisateurs(r.Context(), d); err == nil && n == 0 {
 		http.Redirect(w, r, "/setup", http.StatusSeeOther)
 		return
 	}
-	ui.Afficher(w, r, gabarits, "connexion", ui.Page{Titre: i18n.TC(r.Context(), "login.title"), Nu: true, Donnees: formConnexion{Passkey: passkey}})
+	ui.Afficher(w, r, gabarits, "connexion", ui.Page{Titre: i18n.TC(r.Context(), "login.title"), Nu: true,
+		Donnees: formConnexion{Passkey: passkey, Forgot: resetOffered(r.Context(), d), ResetDone: resetDone}})
 }
 
 // connecter checks the password and opens a session that waits for the
@@ -161,7 +177,7 @@ func connecter(w http.ResponseWriter, r *http.Request, d *app.Deps, passkey bool
 	}
 	if !VerifierMotDePasse(hash, mdp) || !actif {
 		ui.Afficher(w, r, gabarits, "connexion", ui.Page{Titre: i18n.TC(ctx, "login.title"), Nu: true, Message: i18n.TC(ctx, "login.error.refused"),
-			Donnees: formConnexion{Email: email, Passkey: passkey}})
+			Donnees: formConnexion{Email: email, Passkey: passkey, Forgot: resetOffered(ctx, d)}})
 		return
 	}
 	a, err := deuxfa.AuMoinsUn(ctx, d, id)
@@ -192,7 +208,25 @@ type limiteur struct {
 	essais  map[string][]time.Time
 	fiables []netip.Prefix // RELAIS_TRUSTED_PROXIES
 	max     int            // attempts allowed per window; 0 means essaisMax
+	fenetre time.Duration  // 0 means essaisFenetre
 }
+
+// Limiteur is the login's limiter, for the public forms of other
+// packages: at most max attempts per key over a sliding window.
+type Limiteur struct{ l *limiteur }
+
+// NewLimiteur returns a limiter of max attempts per fenetre that reads
+// the client's address behind RELAIS_TRUSTED_PROXIES, as the login's.
+func NewLimiteur(d *app.Deps, max int, fenetre time.Duration) *Limiteur {
+	return &Limiteur{&limiteur{essais: map[string][]time.Time{}, fiables: d.Cfg.ProxiesFiables, max: max, fenetre: fenetre}}
+}
+
+// Limiter answers 429 beyond the limit, counted per client address (per
+// /64 in IPv6), as /login does.
+func (l *Limiteur) Limiter(h http.HandlerFunc) http.HandlerFunc { return l.l.limiter(h) }
+
+// Allow counts an attempt for key cle; false beyond the limit.
+func (l *Limiteur) Allow(cle string) bool { return l.l.permettre(cle, time.Now()) }
 
 func (l *limiteur) limiter(h http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
@@ -207,7 +241,11 @@ func (l *limiteur) limiter(h http.HandlerFunc) http.HandlerFunc {
 func (l *limiteur) permettre(cle string, maintenant time.Time) bool {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	limite := maintenant.Add(-essaisFenetre)
+	fenetre := l.fenetre
+	if fenetre == 0 {
+		fenetre = essaisFenetre
+	}
+	limite := maintenant.Add(-fenetre)
 	if len(l.essais) > 10000 {
 		for k, e := range l.essais {
 			if len(e) == 0 || e[len(e)-1].Before(limite) {

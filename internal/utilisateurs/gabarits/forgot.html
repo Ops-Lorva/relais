@@ -1,0 +1,12 @@
+{{define "titre"}}{{t "reset.title"}}{{end}}
+{{define "contenu"}}<div class="login"><form class="box" method="post" action="/login/forgot">
+  <span class="tape" style="align-self:flex-start">Relais</span>
+  <h3>{{t "reset.title"}}</h3>
+  {{- if .Donnees.Sent}}
+  <span class="badge ok">{{t "reset.sent"}}</span>
+  {{- else}}
+  <label class="field">{{t "login.email"}}<input type="email" name="email" autocomplete="username" required autofocus></label>
+  <button class="btn pri" type="submit" style="padding:11px">{{t "reset.send"}}</button>
+  {{- end}}
+  <a href="/login" style="align-self:center;font-size:13px;color:var(--muted)">{{t "reset.back"}}</a>
+</form></div>{{end}}

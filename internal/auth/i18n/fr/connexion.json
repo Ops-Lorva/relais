@@ -6,6 +6,8 @@
   "login.error.refused": "Identifiants refusés",
   "login.passkey": "Se connecter avec une passkey",
   "login.or": "ou",
+  "login.forgot": "Mot de passe oublié ?",
+  "login.reset_done": "Mot de passe changé",
   "auth.error.origin": "Origine refusée",
   "auth.error.forbidden": "Accès refusé",
   "auth.error.too_many": "Trop d'essais"

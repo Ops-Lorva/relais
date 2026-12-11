@@ -47,6 +47,7 @@ func Register(mux *http.ServeMux, d *app.Deps) {
 	mux.HandleFunc("POST /users/{id}/reset-2fa", gerer(pasClient(d, auth.ExigerElevation(d, func(w http.ResponseWriter, r *http.Request) { reinitialiserDeuxFA(w, r, d) }))))
 	mux.HandleFunc("GET /invite/{jeton}", func(w http.ResponseWriter, r *http.Request) { servirInvitation(w, r, d) })
 	mux.HandleFunc("POST /invite/{jeton}", func(w http.ResponseWriter, r *http.Request) { servirInvitation(w, r, d) })
+	routesReset(mux, d)
 	mux.HandleFunc("GET /profile", func(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/account/field", http.StatusMovedPermanently)
 	})

@@ -2,6 +2,7 @@
 {{define "contenu"}}{{$v := .Donnees}}<div class="login"><form class="box" method="post" action="/login">
   <span class="tape" style="align-self:flex-start">Relais</span>
   {{with .Message}}<span class="badge ko">{{.}}</span>{{end}}
+  {{- if $v.ResetDone}}<span class="badge ok">{{t "login.reset_done"}}</span>{{end}}
   <span class="badge ko" data-passkey-erreur hidden></span>
   {{- if $v.Passkey}}
   <button class="btn pri" type="button" style="padding:11px" data-passkey="connexion" data-options="/login/passkey/options" data-url="/login/passkey" data-erreur="{{t "verify.error.passkey"}}">{{t "login.passkey"}}</button>
@@ -10,5 +11,8 @@
   <label class="field">{{t "login.email"}}<input type="email" name="email" value="{{$v.Email}}" autocomplete="username webauthn" required autofocus></label>
   <label class="field">{{t "login.password"}}<input type="password" name="mot_de_passe" autocomplete="current-password" required></label>
   <button class="btn{{if not $v.Passkey}} pri{{end}}" type="submit" style="padding:11px">{{t "login.submit"}}</button>
+  {{- if $v.Forgot}}
+  <a href="/login/forgot" style="align-self:center;font-size:13px;color:var(--muted)">{{t "login.forgot"}}</a>
+  {{- end}}
 </form></div>{{end}}
 {{define "scripts"}}{{if .Donnees.Passkey}}<script src="/static/js/webauthn.js"></script>{{end}}{{end}}

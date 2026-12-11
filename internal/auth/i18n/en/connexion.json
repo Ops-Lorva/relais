@@ -6,6 +6,8 @@
   "login.error.refused": "Credentials rejected",
   "login.passkey": "Sign in with a passkey",
   "login.or": "or",
+  "login.forgot": "Forgot password?",
+  "login.reset_done": "Password changed",
   "auth.error.origin": "Origin rejected",
   "auth.error.forbidden": "Access denied",
   "auth.error.too_many": "Too many attempts"

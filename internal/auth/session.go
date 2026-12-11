@@ -27,8 +27,10 @@ const (
 // cheminsPublics are served without a session: exact, or by prefix if
 // they end with "/". /agent/v1 is served by the router before this
 // middleware. /ssh-config authenticates with a personal token, /mcp with
-// an API key.
-var cheminsPublics = []string{"/static/", "/health", "/login", "/login/passkey", "/login/passkey/options", "/setup", "/api/v1/pairing", "/invite/", "/ssh-config", "/mcp"}
+// an API key. /login/forgot and /login/reset/ (forgotten password) never
+// open a session.
+var cheminsPublics = []string{"/static/", "/health", "/login", "/login/passkey", "/login/passkey/options", "/login/forgot", "/login/reset/",
+	"/setup", "/api/v1/pairing", "/invite/", "/ssh-config", "/mcp"}
 
 // cheminsDeuxFA and cheminsInscription are the only paths allowed to a
 // session that is waiting for its second factor, or that must register one.

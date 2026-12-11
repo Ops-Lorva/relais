@@ -203,9 +203,3 @@ func htmlMail(langue, titre, phrase string, details []Detail, t int, adresse, bo
 	b.WriteString(`<tr><td style="padding:0 26px 22px"></td></tr></table></td></tr></table></body></html>`)
 	return b.String()
 }
-
-// messageInvitation returns the subject and the text of an invitation.
-func messageInvitation(langue, nom, lienInvitation string) (sujet, texte string) {
-	return i18n.T(langue, "notifications.invitation.subject"),
-		i18n.T(langue, "notifications.invitation.text", nom) + "\n\n" + lienInvitation + "\n\n" + i18n.T(langue, "notifications.invitation.expiry")
-}

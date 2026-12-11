@@ -1,0 +1,10 @@
+{{define "titre"}}{{t "reset.title"}}{{end}}
+{{define "contenu"}}{{$v := .Donnees}}<div class="login"><form class="box" method="post" action="/login/reset/{{$v.Jeton}}">
+  <span class="tape" style="align-self:flex-start">Relais</span>
+  <h3>{{$v.Email}}</h3>
+  {{with .Message}}<span class="badge ko">{{.}}</span>{{end}}
+  <input type="email" name="email" value="{{$v.Email}}" autocomplete="username" hidden>
+  <label class="field">{{t "profile.password.new"}}<input type="password" name="mot_de_passe" minlength="12" autocomplete="new-password" required autofocus></label>
+  <label class="field">{{t "profile.password.confirmation"}}<input type="password" name="confirmation" minlength="12" autocomplete="new-password" required></label>
+  <button class="btn pri" type="submit" style="padding:11px">{{t "reset.submit"}}</button>
+</form></div>{{end}}
