@@ -32,8 +32,7 @@
 <div class="pied"><button class="btn" type="button" data-fermer>{{t "ui.site.export.cancel"}}</button><button class="btn pri" type="submit">{{t "ui.site.export.download"}}</button></div>
 </form></dialog>{{end}}
 <nav class="tabs" aria-label="{{t "ui.tabs.label"}}">{{$o := .Onglet}}
-{{- if not .Client}}
-<a{{if eq $o "apercu"}} class="on"{{end}} href="/sites/{{.ID}}"{{if eq $o "apercu"}} aria-current="page"{{end}}>{{t "ui.site.tab.apercu"}}</a>{{end}}
+<a{{if eq $o "apercu"}} class="on"{{end}} href="/sites/{{.ID}}"{{if eq $o "apercu"}} aria-current="page"{{end}}>{{t "ui.site.tab.apercu"}}</a>
 <a{{if eq $o "networks"}} class="on"{{end}} href="/sites/{{.ID}}/networks"{{if eq $o "networks"}} aria-current="page"{{end}}>{{t "ui.site.tab.networks"}}{{with .Reseaux}} <span class="badge">{{.}}</span>{{end}}</a>
 <a{{if eq $o "equipment"}} class="on"{{end}} href="/sites/{{.ID}}/equipment"{{if eq $o "equipment"}} aria-current="page"{{end}}>{{t "ui.site.tab.equipment"}}{{with .Equipements}} <span class="badge">{{.}}</span>{{end}}</a>
 <a{{if eq $o "racks"}} class="on"{{end}} href="/sites/{{.ID}}/racks"{{if eq $o "racks"}} aria-current="page"{{end}}>{{t "ui.site.tab.racks"}}{{with .Baies}} <span class="badge">{{.}}</span>{{end}}</a>

@@ -20,8 +20,10 @@ var (
 	clientCompte = []string{"/account/security", "/profile/security", "/profile/security/", "/profile/password",
 		"/auth/elevate", "/auth/elevate/", "/account/preferences", "/profile/language", "/logout"}
 	// clientDoc: the documentation pages of a granted site, read only,
-	// after /sites/{id}/; "#" is a numeric segment.
+	// after /sites/{id}; "#" is a numeric segment. {} is /sites/{id} itself,
+	// the Overview (internal/sites, voir, scrubs it for a client).
 	clientDoc = [][]string{
+		{},
 		{"networks"}, {"networks", "#"},
 		{"equipment"}, {"equipment", "#"}, {"equipment", "#", "image", "*"},
 		{"racks"}, {"racks", "#"}, {"racks", "#", "photos", "#"},
@@ -83,11 +85,11 @@ func correspond(segments, motif []string) bool {
 	return true
 }
 
-// AccueilClient is the home page of client u: the documentation of its
-// site if it has only one, the list of its sites otherwise.
+// AccueilClient is the home page of client u: the Overview of its site if
+// it has only one, the list of its sites otherwise.
 func AccueilClient(u *app.Utilisateur) string {
 	if len(u.ClientSites) == 1 {
-		return "/sites/" + strconv.FormatInt(u.ClientSites[0], 10) + "/networks"
+		return "/sites/" + strconv.FormatInt(u.ClientSites[0], 10)
 	}
 	return "/sites"
 }

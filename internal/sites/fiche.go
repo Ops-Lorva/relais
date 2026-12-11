@@ -108,6 +108,18 @@ func voir(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 		erreurInterne(w, r, err)
 		return
 	}
+	// Surveys are left out of the summary for a client (docsite.lireReleve).
+	if v.Doc, err = docsite.Resumer(ctx, d, t.ID); err != nil {
+		erreurInterne(w, r, err)
+		return
+	}
+	if t.Client {
+		// A client: the documentation summary and the location only; neither
+		// boxes, groups, history nor the site's notes are loaded.
+		v.Notes = ""
+		ui.Afficher(w, r, gabarits, "fiche", ui.Page{Titre: t.Nom, Nav: "sites", Donnees: v})
+		return
+	}
 	boitiers, err := BoitiersDuSite(ctx, d, t.ID)
 	if err != nil {
 		erreurInterne(w, r, err)
@@ -121,10 +133,6 @@ func voir(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 			erreurInterne(w, r, err)
 			return
 		}
-	}
-	if v.Doc, err = docsite.Resumer(ctx, d, t.ID); err != nil {
-		erreurInterne(w, r, err)
-		return
 	}
 	gs, err := groupes.GroupesDeSite(ctx, d, t.ID)
 	if err != nil {

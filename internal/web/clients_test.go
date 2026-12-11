@@ -43,6 +43,10 @@ func clientHub(t *testing.T) (*app.Deps, func(methode, chemin string, form url.V
 		`INSERT INTO utilisateur_sites (utilisateur_id, site_id) VALUES (2, 10)`,
 		`INSERT INTO utilisateurs (id, email, nom, role, tous_sites, mdp_hash, cree_le, client) VALUES (30, 'client@example.test', 'Client Un', 'technicien', 0, 'x', 1, 1)`,
 		`INSERT INTO client_sites (user_id, site_id, granted_at) VALUES (30, 10, 1), (30, 11, 1)`,
+		`UPDATE sites SET adresse = '12 rue des Essais', contact = 'Accueil 01 02 03 04 05', notes = 'note interne du site' WHERE id = 10`,
+		`INSERT INTO groupes_sites (id, nom, cree_le) VALUES (4, 'Groupe Nord', 1)`,
+		`INSERT INTO groupe_sites (groupe_id, site_id, ajoute_le) VALUES (4, 10, 1)`,
+		`INSERT INTO boitier_sites (boitier_id, site_id, du) VALUES (1, 10, 100)`,
 	} {
 		if _, err := d.DB.Exec(q); err != nil {
 			t.Fatal(q, err)
@@ -75,7 +79,7 @@ func clientHub(t *testing.T) (*app.Deps, func(methode, chemin string, form url.V
 func TestClientAllowListThroughTheRouter(t *testing.T) {
 	_, envoyer := clientHub(t)
 	for _, c := range []string{
-		"/sites", "/sites/10/networks", "/sites/10/networks/3", "/sites/10/equipment", "/sites/10/equipment/5",
+		"/sites", "/sites/10", "/sites/11", "/sites/10/networks", "/sites/10/networks/3", "/sites/10/equipment", "/sites/10/equipment/5",
 		"/sites/10/racks", "/sites/10/racks/2", "/sites/10/topology", "/sites/11/networks", "/sites/11/topology",
 		"/account/security", "/account/preferences",
 	} {
@@ -86,7 +90,8 @@ func TestClientAllowListThroughTheRouter(t *testing.T) {
 	interdits := []struct{ methode, chemin string }{
 		{"GET", "/sites/12/networks"}, {"GET", "/sites/12/topology"}, {"GET", "/sites/12/equipment/6"},
 		{"GET", "/sites/1/networks"}, {"GET", "/sites/1/topology"},
-		{"GET", "/sites/10"}, {"GET", "/sites/10/credentials"}, {"GET", "/sites/10/credentials/7"},
+		{"GET", "/sites/12"}, {"GET", "/sites/1"}, {"GET", "/sites/10/"}, {"POST", "/sites/10"}, {"GET", "/sites/10/edit"}, {"POST", "/sites/10/edit"},
+		{"GET", "/sites/010"}, {"GET", "/sites/10/credentials"}, {"GET", "/sites/10/credentials/7"},
 		{"POST", "/sites/10/credentials/7/reveal"}, {"GET", "/credentials"},
 		{"GET", "/sites/10/files"}, {"GET", "/sites/10/access"}, {"GET", "/sites/10/profiles"},
 		{"GET", "/sites/10/export.xlsx"}, {"POST", "/sites/10/export.xlsx"},
@@ -135,7 +140,7 @@ func TestClientHome(t *testing.T) {
 	if _, err := d.DB.Exec(`UPDATE client_sites SET revoked_at = 2 WHERE user_id = 30 AND site_id = 11`); err != nil {
 		t.Fatal(err)
 	}
-	if w := envoyer("GET", "/", nil, 30); w.Code != http.StatusSeeOther || w.Header().Get("Location") != "/sites/10/networks" {
+	if w := envoyer("GET", "/", nil, 30); w.Code != http.StatusSeeOther || w.Header().Get("Location") != "/sites/10" {
 		t.Errorf("client with one site, GET / : %d %q", w.Code, w.Header().Get("Location"))
 	}
 	if w := envoyer("GET", "/sites/11/networks", nil, 30); w.Code != http.StatusNotFound {
@@ -151,7 +156,7 @@ func TestClientHome(t *testing.T) {
 func TestClientPagesLeakNothing(t *testing.T) {
 	_, envoyer := clientHub(t)
 	pages := map[string]string{}
-	for _, c := range []string{"/sites", "/sites/10/networks", "/sites/10/networks/3", "/sites/10/equipment",
+	for _, c := range []string{"/sites", "/sites/10", "/sites/11", "/sites/10/networks", "/sites/10/networks/3", "/sites/10/equipment",
 		"/sites/10/equipment/5", "/sites/10/racks", "/sites/10/racks/2", "/sites/10/topology", "/account/security", "/account/preferences"} {
 		w := envoyer("GET", c, nil, 30)
 		if w.Code != http.StatusOK {
@@ -162,15 +167,32 @@ func TestClientPagesLeakNothing(t *testing.T) {
 	for c, corps := range pages {
 		for _, interdit := range []string{"Accès switch", "Clé Wi-Fi invités", "data-reveler", "/credentials", "Relais-01",
 			"/devices", "/files", "/access", "/profiles", "export.xlsx", "Site C", "Bureau", "/library", "/scripts",
-			"/sessions", "/settings", "/account/field", "/sites/groups", "/edit", "/new", "identifiant_nom", `name="identifiant"`} {
+			"/sessions", "/settings", "/account/field", "/sites/groups", "/edit", "/new", "identifiant_nom", `name="identifiant"`,
+			"note interne du site", "Groupe Nord", "/terminal", "vue=releve"} {
 			if strings.Contains(corps, interdit) {
 				t.Errorf("%s shows %q", c, interdit)
 			}
 		}
 	}
-	for _, attendu := range []string{"Site A", "Site B", "/sites/10/networks", "/sites/11/networks"} {
+	for _, attendu := range []string{"Site A", "Site B", `href="/sites/10"`, `href="/sites/11"`} {
 		if !strings.Contains(pages["/sites"], attendu) {
 			t.Errorf("site list without %q", attendu)
+		}
+	}
+	// The Overview: documentation summary and location, first tab.
+	for _, attendu := range []string{"12 rue des Essais", "Accueil 01 02 03 04 05", "LAN bureaux", `href="/sites/10/networks"`, `href="/sites/10/equipment"`, `href="/sites/10/racks"`} {
+		if !strings.Contains(pages["/sites/10"], attendu) {
+			t.Errorf("Overview without %q", attendu)
+		}
+	}
+	if o := pages["/sites/10/networks"]; !strings.Contains(o, `href="/sites/10"`) || strings.Index(o, `href="/sites/10"`) > strings.Index(o, `href="/sites/10/networks"`) {
+		t.Error("Overview is not the first tab of a client")
+	}
+	// A technician still sees boxes, groups, notes and history there.
+	tech := envoyer("GET", "/sites/10", nil, 1).Body.String()
+	for _, attendu := range []string{"Relais-01", "Groupe Nord", "note interne du site", "/edit"} {
+		if !strings.Contains(tech, attendu) {
+			t.Errorf("admin Overview without %q", attendu)
 		}
 	}
 	for c, attendu := range map[string]string{

@@ -191,11 +191,12 @@ func TestTeteSiteComposant(t *testing.T) {
 	if html := composant(t, "site", "/", teteSite{ID: 2, Nom: "Cabinet Est"}); !strings.Contains(html, `<span class="st">0 boîtier</span>`) {
 		t.Errorf("sans boîtier :\n%s", html)
 	}
-	// A client account: the documentation tabs only, no state, no export.
+	// A client account: the Overview then the documentation tabs only, no
+	// state, no export.
 	html = composant(t, "site", "/", teteSite{ID: 2, Nom: "Cabinet Est", Boitiers: 1, Seul: "Relais-01", Client: true, Onglet: "networks"})
-	dansLOrdre(t, html, `<h1>Cabinet Est</h1></div>`, `href="/sites/2/networks" aria-current="page">`, `href="/sites/2/equipment">`,
+	dansLOrdre(t, html, `<h1>Cabinet Est</h1></div>`, `href="/sites/2">Aperçu</a>`, `href="/sites/2/networks" aria-current="page">`, `href="/sites/2/equipment">`,
 		`href="/sites/2/racks">`, `href="/sites/2/topology">`, `</nav></header>`)
-	for _, m := range []string{"Relais-01", "export.xlsx", `href="/sites/2"`, "/files", "/profiles", "/credentials", "/access", "<dialog"} {
+	for _, m := range []string{"Relais-01", "export.xlsx", "/edit", "/files", "/profiles", "/credentials", "/access", "<dialog"} {
 		if strings.Contains(html, m) {
 			t.Errorf("client header with %q :\n%s", m, html)
 		}

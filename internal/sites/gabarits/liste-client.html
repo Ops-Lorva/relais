@@ -5,7 +5,7 @@
 <thead><tr><th>{{t "sites.col.site"}}</th></tr></thead>
 <tbody>
 {{- range $v}}
-<tr data-href="/sites/{{.ID}}/networks" tabindex="0"><td><a class="rl" href="/sites/{{.ID}}/networks">{{.Nom}}</a></td></tr>
+<tr data-href="/sites/{{.ID}}" tabindex="0"><td><a class="rl" href="/sites/{{.ID}}">{{.Nom}}</a></td></tr>
 {{- end}}
 </tbody></table></div>
 {{- else}}<div class="tw"><div class="empty" style="padding:14px">{{t "sites.list.empty"}}</div></div>{{end}}

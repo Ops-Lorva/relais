@@ -19,22 +19,25 @@
 {{- range .Doc.Baies}}<div class="ligne-res baie-l"><a href="/sites/{{$id}}/racks/{{.ID}}">{{.Nom}}{{with .Emplacement}} <span class="muted">{{.}}</span>{{end}}</a><span class="jauge" aria-hidden="true"><i class="pris" style="width:{{printf "%.2f" .Pct}}%"></i></span><span class="mono num">{{.Occupes}}/{{.Hauteur}} U</span></div>{{end}}
 </div>{{else if not .Doc.NbBaies}}<div class="empty">{{t "sites.none"}}</div>{{end}}</section>
 </div>
-<aside class="cote">
+<aside class="cote">{{$client := .Tete.Client}}
+{{- if not $client}}
 <section><h3>{{t "sites.card.devices"}}</h3>{{if .Boitiers}}<div class="plist">
 {{- range .Boitiers}}{{$b := .}}<div class="prow"><span class="dot {{if .EnLigne}}ok{{else}}off{{end}}"></span><span><span class="pn"><a href="/devices/{{.ID}}">{{.Nom}}</a></span><br><span class="cons">
 {{- range .Consoles}}{{if or (eq .Etat "none") (eq .Etat "off")}}<span class="cn none"><svg aria-hidden="true"><use href="#{{if eq .Etat "none"}}c-none{{else}}c-on{{end}}"/></svg>{{.Nom}}</span>
 {{- else}}<a class="cn {{.Etat}}" href="/devices/{{$b.ID}}/terminal?c={{.C}}"><svg aria-hidden="true"><use href="#c-on"/></svg>{{.Nom}}</a>{{end}}
 {{- else}}<span class="cn none"><svg aria-hidden="true"><use href="#c-none"/></svg>{{t "sites.consoles.none"}}</span>{{end -}}
 </span></span></div>{{end -}}
-</div>{{else}}<div class="empty" style="padding:0">{{t "sites.none"}}</div>{{end}}</section>
+</div>{{else}}<div class="empty" style="padding:0">{{t "sites.none"}}</div>{{end}}</section>{{end}}
 <details open><summary>{{t "sites.card.contact"}}</summary><dl class="kv g">
 <dt>{{t "sites.field.address"}}</dt><dd>{{or .Adresse "—"}}</dd>
 <dt>{{t "sites.field.contact"}}</dt><dd>{{or .Contact "—"}}</dd>
-{{- if $admin}}<dt>{{t "sites.col.groups"}}</dt><dd>{{range $i, $g := .Groupes}}{{if $i}}, {{end}}<a href="/sites/groups/{{$g.ID}}">{{$g.Nom}}</a>{{else}}—{{end}}</dd>{{end}}
-<dt>{{t "sites.field.notes"}}</dt><dd class="lignes">{{or .Notes "—"}}</dd>
+{{- if and $admin (not $client)}}<dt>{{t "sites.col.groups"}}</dt><dd>{{range $i, $g := .Groupes}}{{if $i}}, {{end}}<a href="/sites/groups/{{$g.ID}}">{{$g.Nom}}</a>{{else}}—{{end}}</dd>{{end}}
+{{- if not $client}}
+<dt>{{t "sites.field.notes"}}</dt><dd class="lignes">{{or .Notes "—"}}</dd>{{end}}
 </dl></details>
+{{- if not $client}}
 <details><summary>{{t "sites.card.history"}}{{with .Historique}} <span class="badge">{{len .}}</span>{{end}}</summary>{{if .Historique}}<dl class="kv g">
 {{- range .Historique}}<dt>{{.Nom}}</dt><dd>{{if .Au.Valid}}{{date .Du}} → {{date .Au}}{{else}}{{t "sites.since" (date .Du)}}{{end}}</dd>{{end -}}
-</dl>{{else}}<div class="empty" style="padding:0">{{t "sites.none"}}</div>{{end}}</details>
+</dl>{{else}}<div class="empty" style="padding:0">{{t "sites.none"}}</div>{{end}}</details>{{end}}
 </aside></div>{{end}}{{end}}
 {{template "contenu" .}}
