@@ -157,7 +157,7 @@ Vérifiez le proxy : un échec de connexion volontaire doit apparaître dans Act
 
 ## 6. Sauvegardes
 
-Le hub se sauvegarde lui-même dans le volume `relais_backup`. Chaque archive est un ZIP complet (base, bibliothèque, enregistrements, scripts) nommé `relais_backup_v<version>_<date>.zip`. Par défaut : chaque jour à 03:00, 7 archives gardées. Le rythme se règle dans Réglages › Données, carte « Sauvegardes » (heure, jour, ou expression cron).
+Le hub se sauvegarde lui-même dans le volume `relais_backup`. Chaque archive est un ZIP complet (base, bibliothèque, enregistrements, scripts, photos de baies, images d'équipements, paquets de l'agent, captures, fichiers déposés par les exécutions) nommé `relais_backup_v<version>_<date>.zip`. Par défaut : chaque jour à 03:00, 7 archives gardées. Le rythme se règle dans Réglages › Données, carte « Sauvegardes » (heure, jour, ou expression cron).
 
 ```sh
 docker compose exec relais-hub relais-hub backup    # une archive maintenant
@@ -200,6 +200,17 @@ docker compose start relais-hub
 - L'état en place est déplacé dans `avant-restauration-<date>` du volume, jamais supprimé.
 - `--force` n'est utile que si le volume contient déjà des données.
 - Une archive d'un hub plus récent est refusée.
+- Les sessions web sont fermées : chacun se reconnecte. Les clés d'API restent valables.
+
+L'archive ne suffit pas seule. Gardez avec elle, hors du serveur : la clé maîtresse, `.env` et `docker-compose.yml`, la configuration du proxy inverse et du TLS, la clé de signature hors ligne si vous en utilisez une, et la phrase de passe d'une archive scellée. Restaurez derrière les mêmes `RELAIS_PUBLIC_URL` et `RELAIS_WEBAUTHN_RP_ID` : sur d'autres, les passkeys ne fonctionnent plus.
+
+Restauration interrompue (processus tué, serveur redémarré) : le hub refuse de démarrer et le dit :
+
+```text
+restore interrupted: the data folder /data is incomplete, the hub will not start on it; run again: relais-hub restore <archive> --force (previous data kept in /data/avant-restauration-<date>; …)
+```
+
+Relancez le même `restore … --force`. Rien n'est perdu : les données d'avant la première tentative restent dans le dossier indiqué.
 
 ## 8. Mise à jour
 

@@ -219,7 +219,8 @@ Ce qu'un hub compromis obtient encore sur un hôte lite : un shell sans privilè
 ## Secrets à garder hors du serveur
 
 - la **clé maîtresse**, dans un coffre de mots de passe : sans elle, rien ne se relit ni ne se restaure ;
-- les **archives de sauvegarde**, copiées ailleurs ;
+- les **archives de sauvegarde**, copiées ailleurs, et la phrase de passe des archives scellées ;
+- `.env`, `docker-compose.yml` et la configuration du proxy inverse et du TLS : une restauration demande la même adresse publique, sinon les passkeys ne fonctionnent plus ;
 - les **codes de secours** du second facteur des admins ;
 - la **clé hors ligne** `key.relais` et sa phrase, si vous l'utilisez ;
 - le mot de passe de `tech` et le Wi‑Fi d'installation, affichés une fois par `install.sh`.

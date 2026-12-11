@@ -219,7 +219,8 @@ What a compromised hub still gets on a lite host: an unprivileged shell, TCP con
 ## Secrets to keep off the server
 
 - the **master key**, in a password manager: without it, nothing can be read or restored;
-- the **backup archives**, copied elsewhere;
+- the **backup archives**, copied elsewhere, and the passphrase of the sealed ones;
+- `.env`, `docker-compose.yml` and the reverse proxy and TLS configuration: a restore needs the same public address, or the passkeys no longer work;
 - the admins' second-factor **recovery codes**;
 - the **offline key** `key.relais` and its passphrase, if you use one;
 - the `tech` password and the installation Wi‑Fi, shown once by `install.sh`.

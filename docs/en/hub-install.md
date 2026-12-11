@@ -157,7 +157,7 @@ Check the proxy: a deliberate failed sign-in must show up in Activity › Audit 
 
 ## 6. Backups
 
-The hub backs itself up into the `relais_backup` volume. Each archive is a complete ZIP (database, library, recordings, scripts) named `relais_backup_v<version>_<date>.zip`. By default: every day at 03:00, 7 archives kept. The schedule is set in Settings › Data, "Backups" card (time, day, or cron expression).
+The hub backs itself up into the `relais_backup` volume. Each archive is a complete ZIP (database, library, recordings, scripts, rack photos, device images, agent packages, captures, files dropped by executions) named `relais_backup_v<version>_<date>.zip`. By default: every day at 03:00, 7 archives kept. The schedule is set in Settings › Data, "Backups" card (time, day, or cron expression).
 
 ```sh
 docker compose exec relais-hub relais-hub backup    # one archive now
@@ -200,6 +200,17 @@ docker compose start relais-hub
 - The current state is moved to `avant-restauration-<date>` in the volume, never deleted.
 - `--force` is only needed if the volume already holds data.
 - An archive from a newer hub is refused.
+- Web sessions are closed: everyone signs in again. API keys stay valid.
+
+The archive is not enough on its own. Keep with it, off the server: the master key, `.env` and `docker-compose.yml`, the reverse proxy and TLS configuration, the offline signing key if you use one, and the passphrase of a sealed archive. Restore behind the same `RELAIS_PUBLIC_URL` and `RELAIS_WEBAUTHN_RP_ID`: on another one, the passkeys no longer work.
+
+Restore interrupted (process killed, server rebooted): the hub refuses to start and says so:
+
+```text
+restore interrupted: the data folder /data is incomplete, the hub will not start on it; run again: relais-hub restore <archive> --force (previous data kept in /data/avant-restauration-<date>; …)
+```
+
+Run the same `restore … --force` again. Nothing is lost: the data from before the first attempt stay in the folder named.
 
 ## 8. Upgrade
 
