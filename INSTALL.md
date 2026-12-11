@@ -8,7 +8,7 @@ The compose file also starts `relais-screen`, which renders the web screens of d
 
 ```sh
 curl -fL --create-dirs -o deploy/hub/screen-seccomp.json \
-  https://raw.githubusercontent.com/Ops-Lorva/relais/hub-1.28.1/deploy/hub/screen-seccomp.json
+  https://raw.githubusercontent.com/Ops-Lorva/relais/hub-1.29.0/deploy/hub/screen-seccomp.json
 ```
 
 This is Docker's default seccomp profile plus the user namespaces of Chromium's sandbox. `RELAIS_SCREEN_MAX` in `.env` sets the number of simultaneous screens (4 by default, about 250 MB each; raise `mem_limit` with it). Without `relais-screen`, full boxes render the screen themselves, as before; lite boxes have none. Details: [docs/web-screen-hub.md](docs/web-screen-hub.md).
