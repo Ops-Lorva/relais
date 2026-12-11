@@ -108,7 +108,8 @@ func Boitier(ctx context.Context, d *app.Deps, u *app.Utilisateur, id int64) (Te
 	}
 	t.PeutAgir = auth.PeutAgir(u, t.SiteID)
 	t.Terminal = u.PeutUn(droits.ConsoleOuvrir, droits.SSHDeclare)
-	t.Web = u.Peut(droits.WebOuvrir) && !t.Lite
+	// A lite box has no browser of its own: its web screen is the hub's.
+	t.Web = u.Peut(droits.WebOuvrir) && (!t.Lite || d.Cfg.ScreenSocket != "")
 	t.Outils = u.Peut(droits.OutilsLancer)
 	if t.Signature, t.SignatureCle, err = signature(ctx, d, t.Version, confiance); err != nil {
 		return TeteBoitier{}, err

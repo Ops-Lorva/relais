@@ -18,10 +18,15 @@ func TestBoxHeaderLite(t *testing.T) {
 	if !tb.Lite {
 		t.Fatal("Lite = false for a lite box")
 	}
-	// No web screen on a lite box, whatever the rights.
+	// No web screen on a lite box without the hub's engine, whatever the rights.
 	if tb.Web {
-		t.Error("Web tab open on a lite box")
+		t.Error("Web tab open on a lite box without relais-screen")
 	}
+	d.Cfg.ScreenSocket = "/run/relais-screen/screen.sock"
+	if tb, err = Boitier(context.Background(), d, admin, 4); err != nil || !tb.Web {
+		t.Errorf("Web tab closed on a lite box with relais-screen (err %v)", err)
+	}
+	d.Cfg.ScreenSocket = ""
 	if !tb.Terminal || !tb.Outils {
 		t.Errorf("Terminal=%v Outils=%v: the lite box keeps them", tb.Terminal, tb.Outils)
 	}
