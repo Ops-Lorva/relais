@@ -39,18 +39,30 @@ func surveyBoxes(ctx context.Context, d *app.Deps, siteID int64) ([]boitierChoix
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
-	var l []boitierChoix
+	// Read every row and release the connection before asking the gateway:
+	// CanSurvey queries the database for an offline box, and the store has a
+	// single connection, so asking inside the loop would block the whole hub.
+	var all []boitierChoix
 	for rows.Next() {
 		var b boitierChoix
 		if err := rows.Scan(&b.ID, &b.Nom); err != nil {
+			rows.Close()
 			return nil, err
 		}
+		all = append(all, b)
+	}
+	err = rows.Err()
+	rows.Close()
+	if err != nil {
+		return nil, err
+	}
+	var l []boitierChoix
+	for _, b := range all {
 		if outils.CanSurvey(d, b.ID) {
 			l = append(l, b)
 		}
 	}
-	return l, rows.Err()
+	return l, nil
 }
 
 // checkSurveySchedule checks the automatic survey of network x of site

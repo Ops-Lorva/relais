@@ -6,6 +6,7 @@ import (
 	"net/url"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/Ops-Lorva/relais/internal/agentproto"
 	"github.com/Ops-Lorva/relais/internal/app"
@@ -141,5 +142,38 @@ func TestSurveyMenuOffersBoxesThatCanScan(t *testing.T) {
 	body := send("GET", "/sites/1/networks/1", nil, "marc").Body.String()
 	if !strings.Contains(body, `action="/devices/1/tools/scan"`) || strings.Contains(body, `action="/devices/3/tools/scan"`) {
 		t.Error("manual survey menu")
+	}
+}
+
+// dbAgents is a gateway that, like the real one, reads the database to
+// tell whether an offline box is lite.
+type dbAgents struct {
+	*apptest.FauxAgents
+	d *app.Deps
+}
+
+func (a dbAgents) Lite(id int64) bool {
+	var mode string
+	err := a.d.DB.QueryRow(`SELECT mode FROM boitiers WHERE id = ?`, id).Scan(&mode)
+	return err == nil && mode == agentproto.ModeLite
+}
+
+// TestNetworkPageWithOfflineBox: the gateway queries the database for an
+// offline box, and the store has a single connection; the network page
+// must not ask it while still reading the boxes, or the whole hub blocks.
+func TestNetworkPageWithOfflineBox(t *testing.T) {
+	d, send := scheduleBench(t)
+	fa := d.Agents.(*apptest.FauxAgents)
+	fa.Connectes = map[int64]bool{}
+	d.Agents = dbAgents{fa, d}
+	done := make(chan int, 1)
+	go func() { done <- send("GET", "/sites/1/networks/1", nil, "marc").Code }()
+	select {
+	case code := <-done:
+		if code != http.StatusOK {
+			t.Errorf("network page: %d", code)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("network page blocked on the database")
 	}
 }

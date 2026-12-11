@@ -894,18 +894,29 @@ func cibles(ctx context.Context, d *app.Deps, u *app.Utilisateur) ([]cible, erro
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
-	var l []cible
+	// The gateway may query the database (a box that just went offline):
+	// release the store's single connection before asking it.
+	var all []cible
 	for rows.Next() {
 		var c cible
 		if err := rows.Scan(&c.ID, &c.Nom); err != nil {
+			rows.Close()
 			return nil, err
 		}
+		all = append(all, c)
+	}
+	err = rows.Err()
+	rows.Close()
+	if err != nil {
+		return nil, err
+	}
+	var l []cible
+	for _, c := range all {
 		if d.Agents.EnLigne(c.ID) && !d.Agents.Lite(c.ID) {
 			l = append(l, c)
 		}
 	}
-	return l, rows.Err()
+	return l, nil
 }
 
 // envoyerVers prepares the file on the chosen box, for one of the

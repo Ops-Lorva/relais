@@ -30,14 +30,19 @@ func diffuser(ctx context.Context, d *app.Deps) error {
 			rows.Close()
 			return err
 		}
-		// A lite box takes no settings: skipped, without an error.
-		if d.Agents.EnLigne(id) && !d.Agents.Lite(id) {
-			surcharges[id] = g
-		}
+		surcharges[id] = g
 	}
 	rows.Close()
 	if err := rows.Err(); err != nil {
 		return err
+	}
+	// A lite box takes no settings: skipped, without an error. Asked once
+	// the rows are closed: the gateway may query the database, and the
+	// store has a single connection.
+	for id := range surcharges {
+		if !d.Agents.EnLigne(id) || d.Agents.Lite(id) {
+			delete(surcharges, id)
+		}
 	}
 	for id, g := range surcharges {
 		m, err := agentproto.Nouveau(agentproto.TReglages, pour(r, g))
