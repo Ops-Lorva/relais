@@ -49,6 +49,7 @@ func Wifis(ctx context.Context, d *app.Deps, siteID int64) ([]Wifi, error) {
 		if err != nil {
 			return nil, err
 		}
+		scrubWifi(ctx, &w)
 		l = append(l, w)
 	}
 	return l, rows.Err()
@@ -59,6 +60,7 @@ func lireWifi(ctx context.Context, d *app.Deps, siteID, id int64) (Wifi, error) 
 	if errors.Is(err, sql.ErrNoRows) {
 		return w, ErrIntrouvable
 	}
+	scrubWifi(ctx, &w)
 	return w, err
 }
 
@@ -71,6 +73,9 @@ type Choix struct {
 // identifiantsDuSite returns the site credentials that a Wi-Fi or a
 // device can attach to: their names only.
 func identifiantsDuSite(ctx context.Context, d *app.Deps, siteID int64) ([]Choix, error) {
+	if forClient(ctx) {
+		return nil, nil
+	}
 	rows, err := d.DB.QueryContext(ctx, `SELECT id, nom FROM identifiants
 		WHERE portee = 'site' AND site_id = ? AND retire_le IS NULL AND archive_le IS NULL ORDER BY nom COLLATE NOCASE, id`, siteID)
 	if err != nil {

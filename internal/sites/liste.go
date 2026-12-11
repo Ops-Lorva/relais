@@ -84,6 +84,10 @@ func plier(s string) string { return strings.ToLower(strings.TrimSpace(s)) }
 func liste(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	ctx := r.Context()
 	u := app.UtilisateurDe(ctx)
+	if u.IsClient() {
+		listeClient(w, r, d, u)
+		return
+	}
 	v := vueListe{Admin: u.Peut(droits.SitesGerer), Q: strings.TrimSpace(r.URL.Query().Get("q"))}
 	if len(v.Q) > 100 {
 		v.Q = v.Q[:100]
@@ -192,6 +196,32 @@ func liste(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 		}
 	}
 	ui.Afficher(w, r, gabarits, "liste", ui.Page{Titre: i18n.TC(ctx, "sites.list.title"), Nav: "sites", Donnees: v})
+}
+
+// listeClient serves GET /sites to a client account: its granted sites,
+// by name, each leading to its documentation; nothing else.
+func listeClient(w http.ResponseWriter, r *http.Request, d *app.Deps, u *app.Utilisateur) {
+	ctx := r.Context()
+	var l []lien
+	if len(u.ClientSites) > 0 {
+		args := make([]any, len(u.ClientSites))
+		for i, s := range u.ClientSites {
+			args[i] = s
+		}
+		if err := parcourir(ctx, d, `SELECT id, nom FROM sites WHERE id IN (?`+strings.Repeat(", ?", len(args)-1)+`) ORDER BY nom COLLATE NOCASE, id`,
+			args, func(rows *sql.Rows) error {
+				var s lien
+				if err := rows.Scan(&s.ID, &s.Nom); err != nil {
+					return err
+				}
+				l = append(l, s)
+				return nil
+			}); err != nil {
+			erreurInterne(w, r, err)
+			return
+		}
+	}
+	ui.Afficher(w, r, gabarits, "liste-client", ui.Page{Titre: i18n.TC(ctx, "sites.list.title"), Nav: "sites", Donnees: l})
 }
 
 // pageListe returns the address of page n of the list for search q.

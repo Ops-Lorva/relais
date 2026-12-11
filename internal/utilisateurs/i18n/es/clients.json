@@ -1,0 +1,16 @@
+{
+  "clients.title": "Clientes",
+  "clients.email": "Dirección de correo",
+  "clients.invite": "Invitar",
+  "clients.invite.name": "Su nombre",
+  "clients.none": "Ningún cliente",
+  "clients.revoke": "Quitar del sitio",
+  "clients.revoke.confirm": "Quitar a {0} de este sitio",
+  "clients.revoked": "{0} quitado del sitio",
+  "clients.granted": "{0} tiene acceso al sitio",
+  "clients.pending": "invitación pendiente",
+  "clients.expired": "invitación caducada",
+  "clients.error.not_client": "Esta dirección pertenece a una cuenta de técnico",
+  "journal.client_site_granted": "Abre un sitio a un cliente",
+  "journal.client_site_revoked": "Quita un sitio a un cliente"
+}

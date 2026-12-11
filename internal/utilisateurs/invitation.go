@@ -171,15 +171,19 @@ type invite struct {
 	Jeton              string
 	Message            string
 	Ko                 bool
+	// Client: a client account, invited by its address alone, which
+	// chooses its name here; Saisi, the name typed.
+	Client bool
+	Saisi  string
 }
 
 // lireInvitation returns the account of the token's valid invitation; ok
 // false if the token is unknown, used, cancelled, expired or the account
 // disabled.
 func lireInvitation(ctx context.Context, d *app.Deps, jeton string) (v invite, ok bool, err error) {
-	err = d.DB.QueryRowContext(ctx, `SELECT u.id, u.nom, u.email, u.langue FROM invitations i JOIN utilisateurs u ON u.id = i.utilisateur_id
+	err = d.DB.QueryRowContext(ctx, `SELECT u.id, u.nom, u.email, u.langue, u.client FROM invitations i JOIN utilisateurs u ON u.id = i.utilisateur_id
 		WHERE i.jeton_hash = ? AND i.utilise_le IS NULL AND i.annulee_le IS NULL AND i.expire_le > ? AND u.actif = 1`,
-		store.HashJeton(jeton), time.Now().Unix()).Scan(&v.ID, &v.Nom, &v.Email, &v.Langue)
+		store.HashJeton(jeton), time.Now().Unix()).Scan(&v.ID, &v.Nom, &v.Email, &v.Langue, &v.Client)
 	if errors.Is(err, sql.ErrNoRows) {
 		return invite{}, false, nil
 	}
@@ -225,7 +229,12 @@ func afficherInvitation(w http.ResponseWriter, r *http.Request, code int, v invi
 func accepterInvitation(w http.ResponseWriter, r *http.Request, d *app.Deps, v invite) {
 	ctx := r.Context()
 	mdp := r.PostFormValue("mot_de_passe")
+	// A client gives its name; nothing else of the form is read, its role
+	// and its sites stay those of the invitation.
+	v.Saisi = strings.TrimSpace(r.PostFormValue("nom"))
 	switch {
+	case v.Client && (v.Saisi == "" || len([]rune(v.Saisi)) > 100):
+		v.Message, v.Ko = i18n.TC(ctx, "users.error.name_required"), true
 	case len([]rune(mdp)) < minMotDePasse:
 		v.Message, v.Ko = i18n.TC(ctx, "users.error.password_short", minMotDePasse), true
 	case mdp != r.PostFormValue("confirmation"):
@@ -260,6 +269,12 @@ func accepterInvitation(w http.ResponseWriter, r *http.Request, d *app.Deps, v i
 		}
 		if _, err := tx.ExecContext(ctx, `UPDATE utilisateurs SET mdp_hash = ? WHERE id = ? AND actif = 1`, hash, v.ID); err != nil {
 			return false, err
+		}
+		if v.Client {
+			if _, err := tx.ExecContext(ctx, `UPDATE utilisateurs SET nom = ? WHERE id = ? AND client = 1`, v.Saisi, v.ID); err != nil {
+				return false, err
+			}
+			v.Nom = v.Saisi
 		}
 		return true, tx.Commit()
 	}()

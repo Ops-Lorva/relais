@@ -164,20 +164,32 @@ type Utilisateur struct {
 	TousSites bool
 	Sites     []int64 // sites allowed when TousSites is false
 	Droits    Droits  // rights of the account's group (internal/droits)
+	// Client: customer account (Role "client"), which only reads the
+	// documentation of ClientSites; no right, no box, no other site.
+	Client      bool
+	ClientSites []int64
+}
+
+// RoleClient is the Role of a client account.
+const RoleClient = "client"
+
+// IsClient says whether the user is a client account.
+func (u *Utilisateur) IsClient() bool {
+	return u != nil && (u.Client || u.Role == RoleClient)
 }
 
 // EstAdmin says whether the user belongs to the Administrateur group:
 // all rights, all sites.
 func (u *Utilisateur) EstAdmin() bool {
-	return u != nil && u.Role == "admin"
+	return u != nil && u.Role == "admin" && !u.IsClient()
 }
 
 // Peut says whether the user has the right (code from internal/droits).
 func (u *Utilisateur) Peut(droit string) bool {
 	switch {
-	case u == nil:
+	case u == nil, u.IsClient():
 		return false
-	case u.Role == "admin":
+	case u.EstAdmin():
 		return true
 	case !u.Droits[droit]:
 		return false

@@ -2,7 +2,9 @@
 package utilisateurs
 
 import (
+	"database/sql"
 	"embed"
+	"errors"
 	"log"
 	"net/http"
 	"strconv"
@@ -29,20 +31,20 @@ func Register(mux *http.ServeMux, d *app.Deps) {
 	mux.HandleFunc("GET /users", gerer(pageUtilisateursAncienne))
 	mux.HandleFunc("GET /settings/users", gerer(func(w http.ResponseWriter, r *http.Request) { pageUtilisateurs(w, r, d) }))
 	mux.HandleFunc("GET /settings/users/new", gerer(func(w http.ResponseWriter, r *http.Request) { pageFiche(w, r, d, 0) }))
-	mux.HandleFunc("GET /settings/users/{id}", gerer(func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("GET /settings/users/{id}", gerer(pasClient(d, func(w http.ResponseWriter, r *http.Request) {
 		id := idChemin(r)
 		if id == 0 {
 			ui.Erreur(w, r, http.StatusNotFound, i18n.TC(r.Context(), "users.error.not_found"))
 			return
 		}
 		pageFiche(w, r, d, id)
-	}))
+	})))
 	mux.HandleFunc("POST /users", gerer(func(w http.ResponseWriter, r *http.Request) { creer(w, r, d) }))
-	mux.HandleFunc("POST /users/{id}", gerer(func(w http.ResponseWriter, r *http.Request) { modifier(w, r, d) }))
-	mux.HandleFunc("POST /users/{id}/disable", gerer(func(w http.ResponseWriter, r *http.Request) { desactiver(w, r, d) }))
-	mux.HandleFunc("POST /users/{id}/enable", gerer(func(w http.ResponseWriter, r *http.Request) { reactiver(w, r, d) }))
-	mux.HandleFunc("POST /users/{id}/invite", gerer(func(w http.ResponseWriter, r *http.Request) { renvoyer(w, r, d) }))
-	mux.HandleFunc("POST /users/{id}/reset-2fa", gerer(auth.ExigerElevation(d, func(w http.ResponseWriter, r *http.Request) { reinitialiserDeuxFA(w, r, d) })))
+	mux.HandleFunc("POST /users/{id}", gerer(pasClient(d, func(w http.ResponseWriter, r *http.Request) { modifier(w, r, d) })))
+	mux.HandleFunc("POST /users/{id}/disable", gerer(pasClient(d, func(w http.ResponseWriter, r *http.Request) { desactiver(w, r, d) })))
+	mux.HandleFunc("POST /users/{id}/enable", gerer(pasClient(d, func(w http.ResponseWriter, r *http.Request) { reactiver(w, r, d) })))
+	mux.HandleFunc("POST /users/{id}/invite", gerer(pasClient(d, func(w http.ResponseWriter, r *http.Request) { renvoyer(w, r, d) })))
+	mux.HandleFunc("POST /users/{id}/reset-2fa", gerer(pasClient(d, auth.ExigerElevation(d, func(w http.ResponseWriter, r *http.Request) { reinitialiserDeuxFA(w, r, d) }))))
 	mux.HandleFunc("GET /invite/{jeton}", func(w http.ResponseWriter, r *http.Request) { servirInvitation(w, r, d) })
 	mux.HandleFunc("POST /invite/{jeton}", func(w http.ResponseWriter, r *http.Request) { servirInvitation(w, r, d) })
 	mux.HandleFunc("GET /profile", func(w http.ResponseWriter, r *http.Request) {
@@ -68,6 +70,25 @@ func Register(mux *http.ServeMux, d *app.Deps) {
 	mux.HandleFunc("GET /ssh-config", func(w http.ResponseWriter, r *http.Request) { lireParJeton(w, r, d, lectures) })
 	monterGroupesDroits(mux, d)
 	mux.HandleFunc("GET /audit", auth.Droit(func(w http.ResponseWriter, r *http.Request) { pageJournal(w, r, d) }, droits.JournalVoir))
+}
+
+// pasClient restricts h to the accounts that are not clients: a client
+// account is managed from its sites' Accès tab only, the Users screens
+// answer 404 for it.
+func pasClient(d *app.Deps, h http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		var client bool
+		err := d.DB.QueryRowContext(r.Context(), `SELECT client FROM utilisateurs WHERE id = ?`, idChemin(r)).Scan(&client)
+		if err != nil && !errors.Is(err, sql.ErrNoRows) {
+			erreurInterne(w, r, err)
+			return
+		}
+		if client {
+			ui.Erreur(w, r, http.StatusNotFound, i18n.TC(r.Context(), "users.error.not_found"))
+			return
+		}
+		h(w, r)
+	}
 }
 
 // idChemin reads identifier {id} from the path; 0 if it is invalid.

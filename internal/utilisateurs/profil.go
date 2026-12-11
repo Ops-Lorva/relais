@@ -168,9 +168,12 @@ func pagePreferences(w http.ResponseWriter, r *http.Request, d *app.Deps, code i
 		v.Langues = append(v.Langues, choixLangue{Code: l, Nom: i18n.T(l, "profile.language.name"), Choisie: l == courante})
 	}
 	var err error
-	if v.Abonnements, err = notifications.CarteAbonnements(r, d); err != nil {
-		erreurInterne(w, r, err)
-		return
+	// A client receives no notification.
+	if !app.UtilisateurDe(r.Context()).IsClient() {
+		if v.Abonnements, err = notifications.CarteAbonnements(r, d); err != nil {
+			erreurInterne(w, r, err)
+			return
+		}
 	}
 	ui.Afficher(w, r, gabarits, "preferences", ui.Page{Code: code, Titre: i18n.TC(r.Context(), "ui.account.preferences"), Nav: "compte.preferences",
 		Message: message, Donnees: v})

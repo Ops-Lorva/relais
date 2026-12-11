@@ -176,7 +176,8 @@ func (s *serveur) servir(w http.ResponseWriter, r *http.Request) {
 		repondreErreur(w, http.StatusUnauthorized, nil, errRequete, "unauthorized", nil)
 		return
 	}
-	if !u.Peut(droits.APICles) {
+	// A client account never reaches the API (it has no right anyway).
+	if u.IsClient() || !u.Peut(droits.APICles) {
 		repondreErreur(w, http.StatusForbidden, nil, errRequete, "forbidden", nil)
 		return
 	}

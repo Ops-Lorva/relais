@@ -57,6 +57,7 @@ func fonctions(langue string) template.FuncMap {
 		"taille":   func(v any) string { return taille(langue, v) },
 		"cable":    cable,
 		"estAdmin": estAdmin,
+		"isClient": isClient,
 		"peut":     peut,
 		"sousnav":  sousnavReglages,
 		"avec":     avec,
@@ -249,6 +250,9 @@ func cable(etat string) string {
 }
 
 func estAdmin(u *app.Utilisateur) bool { return u.EstAdmin() }
+
+// isClient says whether u is a client account.
+func isClient(u *app.Utilisateur) bool { return u.IsClient() }
 
 // peut says whether u has one of the rights (codes of internal/droits).
 func peut(u *app.Utilisateur, codes ...string) bool { return u.PeutUn(codes...) }

@@ -258,6 +258,7 @@ func Equipements(ctx context.Context, d *app.Deps, siteID int64) ([]Equipement, 
 		if err != nil {
 			return nil, err
 		}
+		scrubEquipment(ctx, &e)
 		l = append(l, e)
 	}
 	return l, rows.Err()
@@ -316,6 +317,7 @@ func lireEquipement(ctx context.Context, d *app.Deps, siteID, id int64) (Equipem
 	if errors.Is(err, sql.ErrNoRows) {
 		return e, ErrIntrouvable
 	}
+	scrubEquipment(ctx, &e)
 	return e, err
 }
 

@@ -25,6 +25,7 @@ func Register(mux *http.ServeMux, d *app.Deps) {
 	mux.HandleFunc("POST /sites/{id}/edit", gerer(avec(enregistrer)))
 	mux.HandleFunc("POST /sites/{id}/files", auth.ElevationSiJeton(d, avec(deposer)))
 	mux.HandleFunc("POST /sites/{id}/files/{fid}/send", envoyerVers(d))
+	routesClients(mux, d)
 	// /sites/groups/{gid}, /sites/groups/new, /sites/groups/{gid}/retire and
 	// the site's tabs: see routesSites.
 	get, post, retire := routesSites(d)

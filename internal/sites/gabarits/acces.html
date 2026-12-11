@@ -1,4 +1,5 @@
-{{define "contenu"}}{{with .Donnees}}{{$admin := peut $.Utilisateur "utilisateurs.gerer"}}{{template "tete-site" .Tete}}
+{{define "contenu"}}{{with .Donnees}}{{$admin := peut $.Utilisateur "utilisateurs.gerer"}}{{$id := .Tete.ID}}{{$ko := .Ko}}{{template "tete-site" .Tete}}
+{{- with $.Message}}<p><span class="badge{{if $ko}} ko{{else}} ok{{end}}">{{.}}</span></p>{{end}}
 {{- if .Lignes}}
 <div class="tw"><table class="t dense">
 <thead><tr><th>{{t "sites.access.user"}}</th><th>{{t "sites.access.role"}}</th><th>{{t "sites.access.by"}}</th><th><span class="sr">{{t "sites.access.state"}}</span></th></tr></thead>
@@ -10,5 +11,24 @@
 {{- end}}
 </tbody></table></div>
 {{- else}}<div class="tw"><div class="empty" style="padding:14px">{{t "sites.access.none"}}</div></div>{{end}}
+<section class="pan" id="clients"><header><h2>{{t "clients.title"}}</h2><span class="badge">{{len .Clients}}</span>
+{{- if $admin}}<form class="inl r" method="post" action="/sites/{{$id}}/clients"><input class="in" type="email" name="email" value="{{.Email}}" required placeholder="{{t "clients.email"}}" aria-label="{{t "clients.email"}}"><button class="btn sm pri" type="submit">{{t "clients.invite"}}</button></form>{{end}}</header>
+{{- with .Invite}}{{if .Lien}}<div class="card"><h2>{{t "users.invite.link" .Email}}</h2><div class="mono" style="overflow-wrap:anywhere;user-select:all" data-lien>{{.Lien}}</div></div>{{end}}{{end}}
+{{- if .Clients}}
+<div class="tw"><table class="t dense">
+<thead><tr><th>{{t "sites.access.user"}}</th><th>{{t "clients.email"}}</th><th><span class="sr">{{t "sites.access.state"}}</span></th>{{if $admin}}<th><span class="sr">{{t "sites.access.state"}}</span></th>{{end}}</tr></thead>
+<tbody>
+{{- range .Clients}}
+<tr><td>{{if eq .Nom .Email}}—{{else}}{{.Nom}}{{end}}</td><td class="mono">{{.Email}}</td>
+<td>{{if not .Actif}}<span class="badge">{{t "sites.access.disabled"}}</span>{{else if eq .Invitation "attente"}}<span class="badge">{{t "clients.pending"}}</span>{{else if eq .Invitation "expiree"}}<span class="badge warn">{{t "clients.expired"}}</span>{{end}}</td>
+{{- if $admin}}<td class="acts2">
+{{- if and .Actif .Invitation}}<form class="inl" method="post" action="/sites/{{$id}}/clients/{{.ID}}/invite"><button class="btn sm" type="submit">{{t "users.invite.resend"}}</button></form>{{end}}
+{{- if .DeuxFA}}<form class="inl" method="post" action="/sites/{{$id}}/clients/{{.ID}}/reset-2fa" data-elevation><input type="hidden" name="confirm" value="1"><button class="btn sm" type="submit">{{t "users.2fa.reset"}}</button></form>{{end}}
+<form class="inl" method="post" action="/sites/{{$id}}/clients/{{.ID}}/{{if .Actif}}disable{{else}}enable{{end}}"><button class="btn sm" type="submit">{{if .Actif}}{{t "users.disable"}}{{else}}{{t "users.enable_account"}}{{end}}</button></form>
+<details class="conf"><summary class="btn sm warn">{{t "clients.revoke"}}</summary><form class="inl" method="post" action="/sites/{{$id}}/clients/{{.ID}}/revoke"><button class="btn sm warn" type="submit">{{t "clients.revoke.confirm" .Email}}</button></form></details></td>{{end}}</tr>
+{{- end}}
+</tbody></table></div>
+{{- else}}<div class="tw"><div class="empty" style="padding:14px">{{t "clients.none"}}</div></div>{{end}}
+</section>
 {{end}}{{end}}
 {{template "contenu" .}}

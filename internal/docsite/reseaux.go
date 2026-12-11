@@ -116,6 +116,7 @@ func Reseaux(ctx context.Context, d *app.Deps, siteID int64) ([]Reseau, error) {
 		if err != nil {
 			return nil, err
 		}
+		scrubNetwork(ctx, &r)
 		l = append(l, r)
 	}
 	return l, rows.Err()
@@ -133,6 +134,7 @@ func lireReseau(ctx context.Context, d *app.Deps, siteID, id int64) (Reseau, err
 	if errors.Is(err, sql.ErrNoRows) {
 		return r, ErrIntrouvable
 	}
+	scrubNetwork(ctx, &r)
 	return r, err
 }
 

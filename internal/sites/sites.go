@@ -97,7 +97,8 @@ func lireFormulaire(r *http.Request) Site {
 // filtreSites restricts a query on sites (alias s) to the visible sites.
 func filtreSites(u *app.Utilisateur) (string, []any) {
 	switch {
-	case u == nil:
+	case u == nil, u.IsClient():
+		// A client sees no site's boxes (its list: listeClient).
 		return "1=0", nil
 	case u.EstAdmin() || u.TousSites:
 		return "1=1", nil

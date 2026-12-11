@@ -40,7 +40,8 @@ func relevable(r Reseau) bool {
 
 // lireReleve returns the last survey of network r, empty if there is none.
 func lireReleve(ctx context.Context, d *app.Deps, r Reseau) (releve, error) {
-	if !relevable(r) {
+	// A survey is made by a box: a client reads the documented addresses only.
+	if !relevable(r) || forClient(ctx) {
 		return releve{}, nil
 	}
 	x, ok, err := outils.DernierReleve(ctx, d, r.SiteID, r.SousReseau)

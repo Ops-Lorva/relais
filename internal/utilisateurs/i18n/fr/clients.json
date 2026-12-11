@@ -1,0 +1,16 @@
+{
+  "clients.title": "Clients",
+  "clients.email": "Adresse e-mail",
+  "clients.invite": "Inviter",
+  "clients.invite.name": "Votre nom",
+  "clients.none": "Aucun client",
+  "clients.revoke": "Retirer du site",
+  "clients.revoke.confirm": "Retirer {0} de ce site",
+  "clients.revoked": "{0} retiré du site",
+  "clients.granted": "{0} a accès au site",
+  "clients.pending": "invitation en attente",
+  "clients.expired": "invitation expirée",
+  "clients.error.not_client": "Cette adresse appartient à un compte technicien",
+  "journal.client_site_granted": "Ouvre un site à un client",
+  "journal.client_site_revoked": "Retire un site à un client"
+}

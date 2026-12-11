@@ -264,18 +264,26 @@ func executer(t *template.Template, r *http.Request, p Page) ([]byte, error) {
 	mise := "nu"
 	if !p.Nu {
 		mise = "base"
-		if CompterBoitiers != nil {
+		client := v.Utilisateur.IsClient()
+		if CompterBoitiers != nil && !client {
 			c := CompterBoitiers(r)
 			v.Compteur = &c
 		}
 		actif := section(p.Nav)
 		for _, s := range sections {
+			if client && s.Cle != "sites" && s.Cle != "account" {
+				// A client: its sites and its account, nothing else.
+				continue
+			}
 			adresse := s.URL
 			if s.Admin {
 				// Réglages: the first page open to the account.
 				if adresse = entreeReglages(v.Utilisateur); adresse == "" {
 					continue
 				}
+			}
+			if client && s.Cle == "account" {
+				adresse = "/account/security"
 			}
 			e := entree{i18n.TC(r.Context(), s.Libelle), adresse, s.Icone, s.Cle == actif}
 			switch {

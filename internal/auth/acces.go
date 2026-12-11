@@ -40,10 +40,11 @@ func Admin(h http.HandlerFunc) http.HandlerFunc {
 // default site): admin only, like PeutAgir. The console, the shell, the
 // jump host and the SSH keys of such a box follow this rule (I2 of the v1
 // audit). The default site is in u.Sites of every limited account
-// (sites_visibles view).
+// (sites_visibles view). A client account sees no box (CanReadSiteDoc
+// for its documentation).
 func PeutVoirSite(u *app.Utilisateur, siteID *int64) bool {
 	switch {
-	case u == nil:
+	case u == nil, u.IsClient():
 		return false
 	case u.EstAdmin():
 		return true
@@ -63,7 +64,7 @@ func PeutVoirSite(u *app.Utilisateur, siteID *int64) bool {
 // admin only.
 func PeutAgir(u *app.Utilisateur, siteID *int64) bool {
 	switch {
-	case u == nil:
+	case u == nil, u.IsClient():
 		return false
 	case u.EstAdmin():
 		return true
@@ -80,14 +81,15 @@ func PeutAgir(u *app.Utilisateur, siteID *int64) bool {
 // restricts a query on boitiers, aliased alias, to the boxes visible to u.
 // It is also used for the library folders, where a NULL site_id is the
 // shared library: a row without a site stays visible to everyone; access
-// to a box without a site goes through PeutVoirSite (admin only).
+// to a box without a site goes through PeutVoirSite (admin only). A
+// client account sees nothing, not even the shared library.
 func FiltreBoitiers(u *app.Utilisateur, alias string) (string, []any) {
 	col := "site_id"
 	if alias != "" {
 		col = alias + ".site_id"
 	}
 	switch {
-	case u == nil:
+	case u == nil, u.IsClient():
 		return "1=0", nil
 	case u.EstAdmin() || u.TousSites:
 		return "1=1", nil

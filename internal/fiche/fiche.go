@@ -165,14 +165,17 @@ type TeteSite struct {
 	Onglet  string
 	// ParDefaut: default site (Bureau), open to any technician.
 	ParDefaut bool
+	// Client: read by a client account, which only gets the documentation
+	// tabs; the counters of the rest stay at zero.
+	Client bool
 }
 
 // Site reads the header of site id for u.
 func Site(ctx context.Context, d *app.Deps, u *app.Utilisateur, id int64) (TeteSite, error) {
-	if !auth.PeutVoirSite(u, &id) {
+	if !auth.CanReadSiteDoc(u, &id) {
 		return TeteSite{}, ErrIntrouvable
 	}
-	t := TeteSite{ID: id, Admin: u.Peut(droits.SitesGerer), Valeurs: u.Peut(droits.IdentifiantsVoir)}
+	t := TeteSite{ID: id, Admin: u.Peut(droits.SitesGerer), Valeurs: u.Peut(droits.IdentifiantsVoir), Client: u.IsClient()}
 	err := d.DB.QueryRowContext(ctx, `SELECT nom, par_defaut,
 		(SELECT COUNT(*) FROM boitiers WHERE site_id = s.id AND revoque_le IS NULL),
 		(SELECT COUNT(*) FROM fichiers f JOIN dossiers o ON o.id = f.dossier_id WHERE o.site_id = s.id),
@@ -190,6 +193,11 @@ func Site(ctx context.Context, d *app.Deps, u *app.Utilisateur, id int64) (TeteS
 	}
 	if err != nil {
 		return TeteSite{}, err
+	}
+	if t.Client {
+		// Neither boxes, files, credentials, profiles nor accounts.
+		t.Boitiers, t.Fichiers, t.Identifiants, t.Acces, t.Profils = 0, 0, 0, 0, 0
+		return t, nil
 	}
 	return t, etatBoitiers(ctx, d, &t)
 }

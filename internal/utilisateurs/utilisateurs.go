@@ -411,7 +411,7 @@ func listerComptes(ctx context.Context, d *app.Deps) ([]ligne, error) {
 			(SELECT COUNT(*) FROM passkeys p WHERE p.utilisateur_id = u.id AND p.retiree_le IS NULL),
 			(SELECT MAX(i.expire_le) FROM invitations i WHERE i.utilisateur_id = u.id AND i.utilise_le IS NULL AND i.annulee_le IS NULL),
 			u.pin_empreinte IS NOT NULL AND u.pin_a_changer = 1
-		FROM utilisateurs u ORDER BY u.actif DESC, u.nom COLLATE NOCASE, u.id`)
+		FROM utilisateurs u WHERE u.client = 0 ORDER BY u.actif DESC, u.nom COLLATE NOCASE, u.id`)
 	if err != nil {
 		return nil, err
 	}
@@ -765,8 +765,28 @@ func reactiver(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 // its web sessions and refuses to leave the hub without an active admin.
 func changerEtat(w http.ResponseWriter, r *http.Request, d *app.Deps, actif bool) {
 	ctx := r.Context()
-	u := app.UtilisateurDe(ctx)
 	id := idChemin(r)
+	switch err := appliquerEtat(ctx, d, app.UtilisateurDe(ctx), id, actif); {
+	case errors.Is(err, errIntrouvableUtilisateur):
+		ui.Erreur(w, r, http.StatusNotFound, i18n.TC(ctx, "users.error.not_found"))
+		return
+	case errors.Is(err, ErrDernierAdmin):
+		ficheEnregistree(w, r, d, http.StatusConflict, id, messageErreur(ctx, err), true, nil)
+		return
+	case err != nil:
+		erreurInterne(w, r, err)
+		return
+	}
+	message := i18n.TC(ctx, "users.enabled")
+	if !actif {
+		message = i18n.TC(ctx, "users.disabled")
+	}
+	ficheEnregistree(w, r, d, http.StatusOK, id, message, false, nil)
+}
+
+// appliquerEtat disables or reactivates account id on behalf of u, logs
+// it and, for a disabling, publishes it.
+func appliquerEtat(ctx context.Context, d *app.Deps, u *app.Utilisateur, id int64, actif bool) error {
 	var nom string
 	var change bool
 	err := func() error {
@@ -812,30 +832,19 @@ func changerEtat(w http.ResponseWriter, r *http.Request, d *app.Deps, actif bool
 		change = true
 		return tx.Commit()
 	}()
-	switch {
-	case errors.Is(err, errIntrouvableUtilisateur):
-		ui.Erreur(w, r, http.StatusNotFound, i18n.TC(ctx, "users.error.not_found"))
-		return
-	case errors.Is(err, ErrDernierAdmin):
-		ficheEnregistree(w, r, d, http.StatusConflict, id, messageErreur(ctx, err), true, nil)
-		return
-	case err != nil:
-		erreurInterne(w, r, err)
-		return
+	if err != nil || !change {
+		return err
 	}
-	message, action := i18n.TC(ctx, "users.enabled"), "journal.user_enabled"
+	action := "journal.user_enabled"
 	if !actif {
-		message, action = i18n.TC(ctx, "users.disabled"), "journal.user_disabled"
+		action = "journal.user_disabled"
 	}
-	if change {
-		if err := journal.Ecrire(ctx, d.DB, &u.ID, u.Nom, nil, action, nom); err != nil {
-			erreurInterne(w, r, err)
-			return
-		}
-		if !actif {
-			d.Evenements.Publier(evenements.Evenement{Type: evenements.UtilisateurDesactive, Quand: time.Now(), SujetID: &id, ActeurID: &u.ID,
-				Acteur: u.Nom, Detail: map[string]string{"nom": nom}})
-		}
+	if err := journal.Ecrire(ctx, d.DB, &u.ID, u.Nom, nil, action, nom); err != nil {
+		return err
 	}
-	ficheEnregistree(w, r, d, http.StatusOK, id, message, false, nil)
+	if !actif {
+		d.Evenements.Publier(evenements.Evenement{Type: evenements.UtilisateurDesactive, Quand: time.Now(), SujetID: &id, ActeurID: &u.ID,
+			Acteur: u.Nom, Detail: map[string]string{"nom": nom}})
+	}
+	return nil
 }

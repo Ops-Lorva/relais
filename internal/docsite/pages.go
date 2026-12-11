@@ -36,7 +36,7 @@ func lireSite(w http.ResponseWriter, r *http.Request, d *app.Deps) (site, bool) 
 		err = d.DB.QueryRowContext(r.Context(), `SELECT id, nom FROM sites WHERE id = ?`, id).Scan(&s.ID, &s.Nom)
 	}
 	switch {
-	case err == nil && auth.PeutVoirSite(app.UtilisateurDe(r.Context()), &s.ID):
+	case err == nil && auth.CanReadSiteDoc(app.UtilisateurDe(r.Context()), &s.ID):
 		return s, true
 	case err == nil || errors.Is(err, sql.ErrNoRows) || errors.Is(err, strconv.ErrSyntax) || errors.Is(err, strconv.ErrRange):
 		introuvable(w, r)

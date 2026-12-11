@@ -88,6 +88,7 @@ func attendJSON(r *http.Request) bool {
 // /login/verify, a session without a factor only /profile/security, an
 // admin whose installation is not finished only the current wizard step;
 // elsewhere, a page is redirected, a WebSocket or a JSON request gets 401.
+// A client account only reaches its allow-list (client.go), 404 elsewhere.
 func Middleware(d *app.Deps, suivant http.Handler) http.Handler {
 	origine := http.NewCrossOriginProtection()
 	origine.SetDenyHandler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -129,6 +130,10 @@ func Middleware(d *app.Deps, suivant http.Handler) http.Handler {
 				return
 			}
 			http.Redirect(w, r, cible, http.StatusSeeOther)
+			return
+		}
+		// A client account: default deny, outside its allow-list.
+		if !gardeClient(w, r.WithContext(ctx), u) {
 			return
 		}
 		suivant.ServeHTTP(w, r.WithContext(ctx))
@@ -186,18 +191,24 @@ func utilisateurSession(r *http.Request, d *app.Deps) (*app.Utilisateur, *sessio
 func UtilisateurActif(ctx context.Context, d *app.Deps, id int64) (*app.Utilisateur, string, error) {
 	u := &app.Utilisateur{}
 	var langue string
-	err := d.DB.QueryRowContext(ctx, `SELECT u.id, u.nom, u.email, u.role, (SELECT droits FROM utilisateur_droits WHERE utilisateur_id = u.id), u.tous_sites, u.langue
-		FROM utilisateurs u WHERE u.id = ? AND u.actif = 1`, id).Scan(&u.ID, &u.Nom, &u.Email, &u.Role, &u.Droits, &u.TousSites, &langue)
+	err := d.DB.QueryRowContext(ctx, `SELECT u.id, u.nom, u.email, u.role, (SELECT droits FROM utilisateur_droits WHERE utilisateur_id = u.id), u.tous_sites, u.langue, u.client
+		FROM utilisateurs u WHERE u.id = ? AND u.actif = 1`, id).Scan(&u.ID, &u.Nom, &u.Email, &u.Role, &u.Droits, &u.TousSites, &langue, &u.Client)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, "", nil
 	}
 	if err != nil {
 		return nil, "", err
 	}
-	if u.TousSites || u.EstAdmin() {
+	requete := `SELECT DISTINCT site_id FROM sites_visibles WHERE utilisateur_id = ? ORDER BY site_id`
+	switch {
+	case u.Client:
+		// A client: its granted sites only, nothing of a technician.
+		u.Role, u.Droits, u.TousSites = app.RoleClient, app.Droits{}, false
+		requete = `SELECT DISTINCT site_id FROM client_sites_current WHERE user_id = ? ORDER BY site_id`
+	case u.TousSites || u.EstAdmin():
 		return u, langue, nil
 	}
-	rows, err := d.DB.QueryContext(ctx, `SELECT DISTINCT site_id FROM sites_visibles WHERE utilisateur_id = ? ORDER BY site_id`, u.ID)
+	rows, err := d.DB.QueryContext(ctx, requete, u.ID)
 	if err != nil {
 		return nil, "", err
 	}
@@ -207,7 +218,11 @@ func UtilisateurActif(ctx context.Context, d *app.Deps, id int64) (*app.Utilisat
 		if err := rows.Scan(&site); err != nil {
 			return nil, "", err
 		}
-		u.Sites = append(u.Sites, site)
+		if u.Client {
+			u.ClientSites = append(u.ClientSites, site)
+		} else {
+			u.Sites = append(u.Sites, site)
+		}
 	}
 	return u, langue, rows.Err()
 }
