@@ -76,10 +76,10 @@ func inviterClient(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 		return
 	}
 	ctx := r.Context()
-	email := r.PostFormValue("email")
-	x, err := utilisateurs.InviteClient(r, d, t.ID, email, app.UtilisateurDe(ctx))
+	email, langue := r.PostFormValue("email"), r.PostFormValue("langue")
+	x, err := utilisateurs.InviteClient(r, d, t.ID, email, langue, app.UtilisateurDe(ctx))
 	if err != nil {
-		echecClient(w, r, d, err, vueAcces{Email: email})
+		echecClient(w, r, d, err, vueAcces{Email: email, Langue: langue})
 		return
 	}
 	message := i18n.TC(ctx, "clients.granted", x.Email)

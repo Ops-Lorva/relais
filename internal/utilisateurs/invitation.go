@@ -93,6 +93,12 @@ func lienInvitation(r *http.Request, d *app.Deps, jeton string) string {
 // inviterCompte invites account id on behalf of admin u: by mail if SMTP
 // is configured, otherwise the link is returned to be displayed once.
 func inviterCompte(r *http.Request, d *app.Deps, id int64, u *app.Utilisateur) (*cree, error) {
+	return inviterPour(r, d, id, u, "")
+}
+
+// inviterPour is inviterCompte; site, for a client account, the site whose
+// documentation u gives it ("" for a technician).
+func inviterPour(r *http.Request, d *app.Deps, id int64, u *app.Utilisateur, site string) (*cree, error) {
 	ctx := r.Context()
 	jeton, err := Inviter(ctx, d, id, u.ID)
 	if err != nil {
@@ -104,7 +110,12 @@ func inviterCompte(r *http.Request, d *app.Deps, id int64, u *app.Utilisateur) (
 	}
 	c := &cree{Nom: nom}
 	lien := lienInvitation(r, d, jeton)
-	envoyee, err := notifications.EnvoyerInvitation(ctx, d, id, lien)
+	var envoyee bool
+	if site != "" {
+		envoyee, err = notifications.SendClientInvitation(ctx, d, id, lien, u.Nom, site)
+	} else {
+		envoyee, err = notifications.EnvoyerInvitation(ctx, d, id, lien)
+	}
 	if err != nil {
 		log.Printf("utilisateurs: mise en file de l'invitation du compte %d : %v", id, err)
 	}

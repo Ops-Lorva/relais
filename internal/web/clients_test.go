@@ -383,3 +383,134 @@ func TestClientSecondFactorStep(t *testing.T) {
 		}
 	}
 }
+
+// A client's invitation tells it which site's documentation it gets and
+// who gives it, in the language chosen on the Access tab (the inviter's by
+// default), which also becomes its interface language; a re-sent
+// invitation keeps it. A technician's invitation is unchanged.
+func TestClientInvitationMail(t *testing.T) {
+	d, envoyer := clientHub(t)
+	withSMTP(t, d)
+	if c := envoyer("GET", "/sites/11/access", nil, 1).Body.String(); !strings.Contains(c, `name="langue"`) || !strings.Contains(c, `<option value="fr" selected>`) {
+		t.Error("no language select, French by default, on the invitation form")
+	}
+	if _, err := d.DB.Exec(`UPDATE utilisateurs SET langue = 'en' WHERE id = 1`); err != nil {
+		t.Fatal(err)
+	}
+	if c := envoyer("GET", "/sites/11/access", nil, 1).Body.String(); !strings.Contains(c, `<option value="en" selected>`) {
+		t.Error("the inviter's language is not the default")
+	}
+	attendus := map[string]struct{ sujet, texte, bouton, expiration string }{
+		"fr": {"Accès à la documentation de Site B", "Bonjour,\n\nAdmin vous donne accès à la documentation du site Site B. Ouvrez ce lien pour créer votre compte :",
+			"Créer mon compte", "Ce lien sert une seule fois et expire dans 72 heures."},
+		"en": {"Access to the Site B documentation", "Hello,\n\nAdmin gives you access to the documentation of the Site B site. Open this link to create your account:",
+			"Create my account", "This link can be used once and expires in 72 hours."},
+		"es": {"Acceso a la documentación de Site B", "Hola:\n\nAdmin le da acceso a la documentación del sitio Site B. Abra este enlace para crear su cuenta:",
+			"Crear mi cuenta", "Este enlace solo sirve una vez y caduca en 72 horas."},
+	}
+	reInvite := regexp.MustCompile(`http://example\.com/invite/[A-Za-z0-9_-]+`)
+	verifier := func(m queuedMail, langue string) {
+		t.Helper()
+		a := attendus[langue]
+		if m.Evenement != "invitation" || m.Sujet != a.sujet || !strings.HasPrefix(m.Texte, a.texte+"\n\n") || !reInvite.MatchString(m.Texte) ||
+			!strings.Contains(m.Texte, a.expiration) || !strings.Contains(m.HTML, a.bouton) || !reInvite.MatchString(m.HTML) {
+			t.Errorf("%s client invitation:\n%q\n%q", langue, m.Sujet, m.Texte)
+		}
+		if strings.Contains(m.Texte, "Relais. ") || strings.Contains(m.Texte, m.A) {
+			t.Errorf("%s client invitation reads as a technician's: %q", langue, m.Texte)
+		}
+	}
+	for _, langue := range []string{"fr", "en", "es"} {
+		email := "new-" + langue + "@example.test"
+		if w := envoyer("POST", "/sites/11/clients", url.Values{"email": {email}, "langue": {langue}}, 1); w.Code != http.StatusOK {
+			t.Fatalf("%s invitation: %d", langue, w.Code)
+		}
+		var stockee string
+		d.DB.QueryRow(`SELECT langue FROM utilisateurs WHERE email = ?`, email).Scan(&stockee)
+		if stockee != langue {
+			t.Errorf("%s client stored in %q", langue, stockee)
+		}
+		mails := queuedMails(t, d)
+		if m := mails[len(mails)-1]; m.A != email {
+			t.Errorf("mail to %s", m.A)
+		} else {
+			verifier(m, langue)
+		}
+	}
+	// No language given, or an unknown one: the inviter's (English now).
+	envoyer("POST", "/sites/11/clients", url.Values{"email": {"new-default@example.test"}, "langue": {"xx"}}, 1)
+	mails := queuedMails(t, d)
+	verifier(mails[len(mails)-1], "en")
+	// Re-sent: in the stored language, whatever the inviter's.
+	var id int64
+	d.DB.QueryRow(`SELECT id FROM utilisateurs WHERE email = 'new-es@example.test'`).Scan(&id)
+	if w := envoyer("POST", "/sites/11/clients/"+strconv.FormatInt(id, 10)+"/invite", url.Values{}, 1); w.Code != http.StatusOK {
+		t.Fatalf("re-sent: %d", w.Code)
+	}
+	mails = queuedMails(t, d)
+	verifier(mails[len(mails)-1], "es")
+	// A technician's invitation: unchanged.
+	if _, err := d.DB.Exec(`UPDATE utilisateurs SET langue = 'fr' WHERE id = 1`); err != nil {
+		t.Fatal(err)
+	}
+	if w := envoyer("POST", "/users", url.Values{"nom": {"Léa"}, "email": {"lea@example.test"}, "role": {"technicien"}, "acces": {"tous"}}, 1); w.Code != http.StatusOK {
+		t.Fatalf("technician invitation: %d", w.Code)
+	}
+	mails = queuedMails(t, d)
+	if m := mails[len(mails)-1]; m.A != "lea@example.test" || m.Sujet != "Invitation à Relais" ||
+		!strings.HasPrefix(m.Texte, "Bonjour Léa,\n\nVous êtes invité à rejoindre Relais.") || !strings.Contains(m.HTML, "Choisir mon mot de passe") {
+		t.Errorf("technician invitation: %q %q", m.Sujet, m.Texte)
+	}
+}
+
+// An active client granted one more site is told so, in its language,
+// with a button to the hub's login on RELAIS_PUBLIC_URL (none without
+// it); nothing without a mail server.
+func TestClientSiteGrantedMail(t *testing.T) {
+	d, envoyer := clientHub(t)
+	if w := envoyer("POST", "/sites/12/clients", url.Values{"email": {"client@example.test"}}, 1); w.Code != http.StatusOK {
+		t.Fatalf("grant without SMTP: %d", w.Code)
+	}
+	if n := len(queuedMails(t, d)); n != 0 {
+		t.Errorf("%d mails without SMTP", n)
+	}
+	if w := envoyer("POST", "/sites/12/clients/30/revoke", url.Values{}, 1); w.Code != http.StatusOK {
+		t.Fatal(w.Code)
+	}
+	withSMTP(t, d)
+	d.Cfg.URLPublique = "https://relais.example.test"
+	if _, err := d.DB.Exec(`UPDATE utilisateurs SET langue = 'en' WHERE id = 30`); err != nil {
+		t.Fatal(err)
+	}
+	if w := envoyer("POST", "/sites/12/clients", url.Values{"email": {"client@example.test"}, "langue": {"es"}}, 1); w.Code != http.StatusOK {
+		t.Fatalf("grant: %d", w.Code)
+	}
+	mails := queuedMails(t, d)
+	if len(mails) != 1 {
+		t.Fatalf("%d mails", len(mails))
+	}
+	m := mails[0]
+	if m.A != "client@example.test" || m.Evenement != "client_site_granted" || m.Sujet != "Access to the Site C documentation" ||
+		!strings.HasPrefix(m.Texte, "Admin gives you access to the documentation of the Site C site.\n\nhttps://relais.example.test/login\n\n") ||
+		!strings.Contains(m.HTML, `href="https://relais.example.test/login"`) || !strings.Contains(m.HTML, "Sign in") {
+		t.Errorf("grant mail: %q %q", m.Sujet, m.Texte)
+	}
+	var langue string
+	d.DB.QueryRow(`SELECT langue FROM utilisateurs WHERE id = 30`).Scan(&langue)
+	if langue != "en" {
+		t.Errorf("an existing client's language changed to %s", langue)
+	}
+	// A site it already has: no mail.
+	envoyer("POST", "/sites/12/clients", url.Values{"email": {"client@example.test"}}, 1)
+	if n := len(queuedMails(t, d)); n != 1 {
+		t.Errorf("%d mails after a grant it already had", n)
+	}
+	// Without a public URL: the mail, without any link.
+	d.Cfg.URLPublique = ""
+	envoyer("POST", "/sites/12/clients/30/revoke", url.Values{}, 1)
+	envoyer("POST", "/sites/12/clients", url.Values{"email": {"client@example.test"}}, 1)
+	mails = queuedMails(t, d)
+	if m := mails[len(mails)-1]; len(mails) != 2 || strings.Contains(m.Texte+m.HTML, "http") || strings.Contains(m.HTML, "Sign in") {
+		t.Errorf("grant mail without a public URL: %q", m.Texte)
+	}
+}

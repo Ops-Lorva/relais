@@ -48,6 +48,8 @@ func TestCompteOnglets(t *testing.T) {
 
 // TestLangueSeulementDansPreferences: no hub template, except
 // Préférences, has a language field (the agent has its own interface).
+// The Access tab's client invitation sets the language of the account it
+// creates, never one's own.
 func TestLangueSeulementDansPreferences(t *testing.T) {
 	racine := ".."
 	err := fs.WalkDir(os.DirFS(racine), ".", func(p string, e fs.DirEntry, err error) error {
@@ -64,7 +66,7 @@ func TestLangueSeulementDansPreferences(t *testing.T) {
 		if err != nil {
 			return err
 		}
-		if strings.Contains(string(b), `name="langue"`) && p != "utilisateurs/gabarits/preferences.html" {
+		if strings.Contains(string(b), `name="langue"`) && p != "utilisateurs/gabarits/preferences.html" && p != "sites/gabarits/acces.html" {
 			t.Errorf("champ langue dans %s", p)
 		}
 		return nil

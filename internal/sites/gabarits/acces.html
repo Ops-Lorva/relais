@@ -12,7 +12,7 @@
 </tbody></table></div>
 {{- else}}<div class="tw"><div class="empty" style="padding:14px">{{t "sites.access.none"}}</div></div>{{end}}
 <section class="pan" id="clients" style="margin-top:16px"><header><h2>{{t "clients.title"}}</h2><span class="badge">{{len .Clients}}</span>
-{{- if $admin}}<form class="inl r" method="post" action="/sites/{{$id}}/clients"><input class="in" type="email" name="email" value="{{.Email}}" required placeholder="{{t "clients.email"}}" aria-label="{{t "clients.email"}}"><button class="btn sm pri" type="submit">{{t "clients.invite"}}</button></form>{{end}}</header>
+{{- if $admin}}<form class="inl r" method="post" action="/sites/{{$id}}/clients"><input class="in" type="email" name="email" value="{{.Email}}" required placeholder="{{t "clients.email"}}" aria-label="{{t "clients.email"}}"><select class="in" name="langue" aria-label="{{t "clients.language"}}">{{$langue := .Langue}}{{range .Langues}}<option value="{{.Code}}"{{if eq .Code $langue}} selected{{end}}>{{.Nom}}</option>{{end}}</select><button class="btn sm pri" type="submit">{{t "clients.invite"}}</button></form>{{end}}</header>
 {{- with .Invite}}{{if .Lien}}<div class="card"><h2>{{t "users.invite.link" .Email}}</h2><div class="mono" style="overflow-wrap:anywhere;user-select:all" data-lien>{{.Lien}}</div></div>{{end}}{{end}}
 {{- if .Clients}}
 <div class="tw"><table class="t dense">

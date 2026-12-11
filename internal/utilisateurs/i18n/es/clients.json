@@ -1,6 +1,7 @@
 {
   "clients.title": "Clientes",
   "clients.email": "Dirección de correo",
+  "clients.language": "Idioma",
   "clients.invite": "Invitar",
   "clients.invite.name": "Su nombre",
   "clients.none": "Ningún cliente",

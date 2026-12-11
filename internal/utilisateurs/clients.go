@@ -4,7 +4,9 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"log"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 
@@ -12,6 +14,7 @@ import (
 	"github.com/Ops-Lorva/relais/internal/evenements"
 	"github.com/Ops-Lorva/relais/internal/i18n"
 	"github.com/Ops-Lorva/relais/internal/journal"
+	"github.com/Ops-Lorva/relais/internal/notifications"
 )
 
 // Client accounts (migration 999_users_client_sites) read the
@@ -81,20 +84,25 @@ type ClientInvited struct {
 }
 
 // InviteClient grants site siteID to the client account of email, on
-// behalf of u: the account is created and invited if it does not exist;
-// an existing client gets the site (and a new invitation if it never
-// accepted the previous one). ErrNotClient for a technician's or an
-// admin's e-mail; errEmail, ErrSiteInconnu for an invalid input.
-func InviteClient(r *http.Request, d *app.Deps, siteID int64, email string, u *app.Utilisateur) (ClientInvited, error) {
+// behalf of u: the account is created in language langue (u's if it is
+// not offered) and invited if it does not exist; an existing client gets
+// the site (and a new invitation if it never accepted the previous one,
+// otherwise a mail telling it), its language unchanged. ErrNotClient for
+// a technician's or an admin's e-mail; errEmail, ErrSiteInconnu for an
+// invalid input.
+func InviteClient(r *http.Request, d *app.Deps, siteID int64, email, langue string, u *app.Utilisateur) (ClientInvited, error) {
 	ctx := r.Context()
 	email = strings.ToLower(strings.TrimSpace(email))
 	if !strings.Contains(email, "@") || strings.ContainsAny(email, " \t\r\n") {
 		return ClientInvited{}, errEmail
 	}
+	if !slices.Contains(i18n.Langues, langue) {
+		langue = i18n.LangueDe(ctx)
+	}
 	res := ClientInvited{Email: email}
 	var id int64
 	var site string
-	var enAttente bool
+	var enAttente, accorde, actifAccepte bool
 	err := func() error {
 		tx, err := d.DB.BeginTx(ctx, nil)
 		if err != nil {
@@ -113,7 +121,6 @@ func InviteClient(r *http.Request, d *app.Deps, siteID int64, email string, u *a
 		switch {
 		case errors.Is(err, sql.ErrNoRows):
 			// The name is the address until the invitee chooses one.
-			langue := i18n.LangueDe(ctx)
 			x, err := tx.ExecContext(ctx, `INSERT INTO utilisateurs (email, nom, role, tous_sites, mdp_hash, langue, actif, cree_le, client)
 				VALUES (?, ?, 'technicien', 0, ?, ?, 1, ?, 1)`, email, email, mdpInvitation, langue, maintenant)
 			if err != nil {
@@ -129,12 +136,19 @@ func InviteClient(r *http.Request, d *app.Deps, siteID int64, email string, u *a
 			return ErrNotClient
 		default:
 			enAttente = actif && hash == mdpInvitation
+			actifAccepte = actif && hash != mdpInvitation
 		}
-		if _, err := tx.ExecContext(ctx, `INSERT INTO client_sites (user_id, site_id, granted_by, granted_at)
+		x, err := tx.ExecContext(ctx, `INSERT INTO client_sites (user_id, site_id, granted_by, granted_at)
 			SELECT ?1, ?2, ?3, ?4 WHERE NOT EXISTS (SELECT 1 FROM client_sites_current WHERE user_id = ?1 AND site_id = ?2)`,
-			id, siteID, u.ID, maintenant); err != nil {
+			id, siteID, u.ID, maintenant)
+		if err != nil {
 			return err
 		}
+		n, err := x.RowsAffected()
+		if err != nil {
+			return err
+		}
+		accorde = n == 1
 		return tx.Commit()
 	}()
 	if err != nil {
@@ -150,12 +164,22 @@ func InviteClient(r *http.Request, d *app.Deps, siteID int64, email string, u *a
 	}
 	d.Evenements.Publier(evenements.Evenement{Type: evenements.UtilisateurDroits, Quand: time.Now(), SujetID: &id, ActeurID: &u.ID,
 		Acteur: u.Nom, Detail: map[string]string{"nom": email}})
-	if enAttente {
-		c, err := inviterCompte(r, d, id, u)
+	switch {
+	case enAttente:
+		c, err := inviterPour(r, d, id, u, site)
 		if err != nil {
 			return ClientInvited{}, err
 		}
 		res.Invite, res.Lien = true, c.Lien
+	case actifAccepte && accorde:
+		// The login link on the public URL only, never on the request's Host.
+		connexion := ""
+		if base := strings.TrimSuffix(d.Cfg.URLPublique, "/"); base != "" {
+			connexion = base + "/login"
+		}
+		if _, err := notifications.SendClientSiteGranted(ctx, d, id, connexion, u.Nom, site); err != nil {
+			log.Printf("utilisateurs: mise en file de l'accès du compte %d : %v", id, err)
+		}
 	}
 	return res, nil
 }
@@ -203,11 +227,11 @@ func SetClientActive(ctx context.Context, d *app.Deps, u *app.Utilisateur, siteI
 // invitation; the old one is cancelled. ErrDejaAcceptee if it has its
 // password.
 func ReinviteClient(r *http.Request, d *app.Deps, u *app.Utilisateur, siteID, id int64) (ClientInvited, error) {
-	email, _, err := clientDuSite(r.Context(), d, siteID, id)
+	email, site, err := clientDuSite(r.Context(), d, siteID, id)
 	if err != nil {
 		return ClientInvited{}, err
 	}
-	c, err := inviterCompte(r, d, id, u)
+	c, err := inviterPour(r, d, id, u, site)
 	if err != nil {
 		return ClientInvited{}, err
 	}

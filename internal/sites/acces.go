@@ -3,9 +3,11 @@ package sites
 import (
 	"database/sql"
 	"net/http"
+	"slices"
 
 	"github.com/Ops-Lorva/relais/internal/app"
 	"github.com/Ops-Lorva/relais/internal/fiche"
+	"github.com/Ops-Lorva/relais/internal/i18n"
 	"github.com/Ops-Lorva/relais/internal/ui"
 	"github.com/Ops-Lorva/relais/internal/utilisateurs"
 )
@@ -35,7 +37,14 @@ type vueAcces struct {
 	Invite  *utilisateurs.ClientInvited
 	Ko      bool
 	Email   string
+	// Langue: the new client's language, the inviter's by default; Langues,
+	// those offered, each named in its own language.
+	Langue  string
+	Langues []langueClient
 }
+
+// langueClient is a language of the invitation form.
+type langueClient struct{ Code, Nom string }
 
 // pageAcces serves GET /sites/{id}/access.
 func pageAcces(w http.ResponseWriter, r *http.Request, d *app.Deps) {
@@ -81,6 +90,12 @@ func afficherAcces(w http.ResponseWriter, r *http.Request, d *app.Deps, code int
 	if v.Clients, err = utilisateurs.SiteClients(r.Context(), d, t.ID); err != nil {
 		erreurInterne(w, r, err)
 		return
+	}
+	if !slices.Contains(i18n.Langues, v.Langue) {
+		v.Langue = i18n.LangueDe(r.Context())
+	}
+	for _, l := range i18n.Langues {
+		v.Langues = append(v.Langues, langueClient{Code: l, Nom: i18n.T(l, "profile.language.name")})
 	}
 	ui.Afficher(w, r, gabarits, "acces", ui.Page{Code: code, Titre: t.Nom, Nav: "sites", Message: message, Donnees: v})
 }

@@ -61,6 +61,25 @@ func EnvoyerInvitation(ctx context.Context, d *app.Deps, utilisateurID int64, li
 	})
 }
 
+// SendClientInvitation queues the invitation link of a client account, in
+// its language: inviter gives it the documentation of site.
+func SendClientInvitation(ctx context.Context, d *app.Deps, utilisateurID int64, lien, inviter, site string) (bool, error) {
+	return envoyerLien(ctx, d, utilisateurID, "invitation", lien, func(dest destinataire) (string, string, string, string) {
+		return i18n.T(dest.langue, "notifications.client.subject", site), i18n.T(dest.langue, "notifications.client.invitation", inviter, site),
+			i18n.T(dest.langue, "notifications.client.create"), i18n.T(dest.langue, "notifications.invitation.expiry")
+	})
+}
+
+// SendClientSiteGranted tells an active client account that inviter gives
+// it the documentation of one more site; connexion, the hub's login page
+// ("": no link).
+func SendClientSiteGranted(ctx context.Context, d *app.Deps, utilisateurID int64, connexion, inviter, site string) (bool, error) {
+	return envoyerLien(ctx, d, utilisateurID, "client_site_granted", connexion, func(dest destinataire) (string, string, string, string) {
+		return i18n.T(dest.langue, "notifications.client.subject", site), i18n.T(dest.langue, "notifications.client.granted", inviter, site),
+			i18n.T(dest.langue, "notifications.client.login"), ""
+	})
+}
+
 // SendPasswordReset queues the password reset link for the user, in their
 // language; false if no mail is configured.
 func SendPasswordReset(ctx context.Context, d *app.Deps, utilisateurID int64, lien string) (bool, error) {
