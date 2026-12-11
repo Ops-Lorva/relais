@@ -171,17 +171,27 @@ func pied(langue, urlPublique, chemin string) string {
 
 // htmlMail returns the formatted version of a mail: title, sentence,
 // details in a table, button to adresse (if it is given).
+//
+// Readers switch to a dark theme (prefers-color-scheme, Outlook.com's
+// data-ogsc/ogsb) or invert the colours themselves (Outlook for Mac): every
+// surface and text carries its colour inline, for the readers that ignore
+// style sheets; the card has a border that stays distinct from the page in
+// both schemes; the button is a solid blue cell with white text, which an
+// inversion leaves readable, instead of a dark fill.
 func htmlMail(langue, titre, phrase string, details []Detail, t int, adresse, bouton, apres string) string {
 	e := html.EscapeString
 	var b strings.Builder
-	// Colours set on each cell for the readers that ignore style sheets; the
-	// others' dark theme goes through the classes.
 	fmt.Fprintf(&b, `<!DOCTYPE html><html lang="%s"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><meta name="color-scheme" content="light dark"><meta name="supported-color-schemes" content="light dark">`, e(langue))
-	b.WriteString(`<style>@media (prefers-color-scheme:dark){.fond{background:#15181c!important}.carte{background:#22272e!important}.tx{color:#e6e9ed!important}.mu{color:#9aa5b1!important}.li{border-color:#39414b!important}.bt{background:#e6e9ed!important;color:#15181c!important}}</style></head>`)
-	b.WriteString(`<body class="fond" style="margin:0;padding:24px 12px;background:#f3f4f6;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#1f2933">`)
-	b.WriteString(`<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td align="center">`)
-	fmt.Fprintf(&b, `<table role="presentation" class="carte" width="560" cellpadding="0" cellspacing="0" style="max-width:560px;width:100%%;background:#ffffff;border-radius:10px;border-top:4px solid #%06x">`, couleurs[t])
-	fmt.Fprintf(&b, `<tr><td class="mu" style="padding:22px 26px 6px;font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:#6b7280">%s</td></tr>`, e(i18n.T(langue, "notifications.signature")))
+	b.WriteString(`<style>:root{color-scheme:light dark;supported-color-schemes:light dark}` +
+		`@media (prefers-color-scheme:dark){.fond{background:#0f1216!important;color:#e6e9ed!important}` +
+		`.carte{background:#1d232b!important;border-left-color:#5b6675!important;border-right-color:#5b6675!important;border-bottom-color:#5b6675!important}` +
+		`.tx{color:#e6e9ed!important}.mu{color:#a3adb9!important}.li{border-color:#39414b!important}.bt{background:#2557c2!important;color:#ffffff!important}}` +
+		`[data-ogsb] .fond{background:#0f1216!important}[data-ogsb] .carte{background:#1d232b!important}` +
+		`[data-ogsc] .tx{color:#e6e9ed!important}[data-ogsc] .mu{color:#a3adb9!important}[data-ogsc] .bt{color:#ffffff!important}</style></head>`)
+	b.WriteString(`<body class="fond" bgcolor="#eef0f3" style="margin:0;padding:24px 12px;background:#eef0f3;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#1f2933">`)
+	b.WriteString(`<table role="presentation" class="fond" width="100%" bgcolor="#eef0f3" cellpadding="0" cellspacing="0" style="background:#eef0f3"><tr><td align="center">`)
+	fmt.Fprintf(&b, `<table role="presentation" class="carte" bgcolor="#ffffff" width="560" cellpadding="0" cellspacing="0" style="max-width:560px;width:100%%;background:#ffffff;border:1px solid #b8c0ca;border-top:4px solid #%06x;border-radius:10px">`, couleurs[t])
+	fmt.Fprintf(&b, `<tr><td class="mu" style="padding:22px 26px 6px;font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:#5f6b7a">%s</td></tr>`, e(i18n.T(langue, "notifications.signature")))
 	fmt.Fprintf(&b, `<tr><td class="tx" style="padding:0 26px 10px;font-size:20px;line-height:1.3;font-weight:600;color:#1f2933">%s</td></tr>`, e(titre))
 	if phrase != "" {
 		fmt.Fprintf(&b, `<tr><td class="tx" style="padding:0 26px 16px;font-size:15px;line-height:1.5;color:#1f2933">%s</td></tr>`, strings.ReplaceAll(e(phrase), "\n", "<br>"))
@@ -189,16 +199,19 @@ func htmlMail(langue, titre, phrase string, details []Detail, t int, adresse, bo
 	if len(details) > 0 {
 		b.WriteString(`<tr><td style="padding:0 26px 16px"><table role="presentation" class="li" width="100%" cellpadding="0" cellspacing="0" style="border-top:1px solid #e5e7eb">`)
 		for _, x := range details {
-			fmt.Fprintf(&b, `<tr><td class="mu li" style="padding:8px 12px 8px 0;border-bottom:1px solid #e5e7eb;font-size:13px;color:#6b7280;white-space:nowrap;vertical-align:top;width:1%%">%s</td>`+
+			fmt.Fprintf(&b, `<tr><td class="mu li" style="padding:8px 12px 8px 0;border-bottom:1px solid #e5e7eb;font-size:13px;color:#5f6b7a;white-space:nowrap;vertical-align:top;width:1%%">%s</td>`+
 				`<td class="tx li" style="padding:8px 0;border-bottom:1px solid #e5e7eb;font-size:14px;word-break:break-word;color:#1f2933">%s</td></tr>`, e(x.Libelle), e(x.Valeur))
 		}
 		b.WriteString(`</table></td></tr>`)
 	}
 	if adresse != "" {
-		fmt.Fprintf(&b, `<tr><td style="padding:4px 26px 18px"><a class="bt" href="%s" style="display:inline-block;padding:10px 18px;border-radius:6px;background:#1f2933;color:#ffffff;font-size:14px;font-weight:600;text-decoration:none">%s</a></td></tr>`, e(adresse), e(bouton))
+		fmt.Fprintf(&b, `<tr><td style="padding:4px 26px 18px"><table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr>`+
+			`<td class="bt" align="center" bgcolor="#2557c2" style="border-radius:6px;background:#2557c2;border:1px solid #1b46a3">`+
+			`<a class="bt" href="%s" style="display:inline-block;padding:10px 18px;border-radius:6px;border:1px solid #2557c2;background:#2557c2;color:#ffffff;font-size:14px;font-weight:600;text-decoration:none">%s</a>`+
+			`</td></tr></table></td></tr>`, e(adresse), e(bouton))
 	}
 	if apres != "" {
-		fmt.Fprintf(&b, `<tr><td class="mu" style="padding:0 26px 18px;font-size:13px;line-height:1.5;color:#6b7280">%s</td></tr>`, e(apres))
+		fmt.Fprintf(&b, `<tr><td class="mu" style="padding:0 26px 18px;font-size:13px;line-height:1.5;color:#5f6b7a">%s</td></tr>`, e(apres))
 	}
 	b.WriteString(`<tr><td style="padding:0 26px 22px"></td></tr></table></td></tr></table></body></html>`)
 	return b.String()
