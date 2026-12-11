@@ -65,7 +65,7 @@ func withSMTP(t *testing.T, d *app.Deps) {
 	}
 }
 
-var reResetLink = regexp.MustCompile(`http://example\.com(/login/reset/[A-Za-z0-9_-]+)`)
+var reResetLink = regexp.MustCompile(`https://relais\.example\.test(/login/reset/[A-Za-z0-9_-]+)`)
 
 // resetHub is clientHub with a mail server, real passwords for the admin
 // (1) and the client (30), a second factor for the client, a disabled
@@ -75,6 +75,7 @@ func resetHub(t *testing.T) (*app.Deps, http.Handler, func(methode, chemin strin
 	t.Helper()
 	d, envoyer := clientHub(t)
 	withSMTP(t, d)
+	d.Cfg.URLPublique = "https://relais.example.test/"
 	hash, err := auth.HacherMotDePasse("old password, long enough")
 	if err != nil {
 		t.Fatal(err)
@@ -137,6 +138,40 @@ func TestPasswordResetNeedsSMTP(t *testing.T) {
 		if w := envoyer(x.methode, x.chemin, url.Values{"email": {"admin@example.test"}}, 0); w.Code != http.StatusNotFound {
 			t.Errorf("%s %s without SMTP: %d", x.methode, x.chemin, w.Code)
 		}
+	}
+}
+
+// The link is built on RELAIS_PUBLIC_URL only: without it, nothing is
+// offered even with a mail server; a forged Host never reaches the mail.
+func TestPasswordResetPublicURLOnly(t *testing.T) {
+	d, h, _, ask := resetHub(t)
+	r := httptest.NewRequest("POST", "/login/forgot", strings.NewReader(url.Values{"email": {"admin@example.test"}}.Encode()))
+	r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	r.Host = "attacker.example.net"
+	if w := servir(h, r); w.Code != http.StatusOK {
+		t.Fatalf("forged Host: %d", w.Code)
+	}
+	utilisateurs.WaitPasswordResets()
+	mails := queuedMails(t, d)
+	if len(mails) != 1 || strings.Contains(mails[0].Texte+mails[0].HTML, "attacker") || !reResetLink.MatchString(mails[0].Texte) {
+		t.Fatalf("mail of a forged Host: %+v", mails)
+	}
+	d.Cfg.URLPublique = ""
+	for _, x := range []struct{ methode, chemin string }{
+		{"GET", "/login/forgot"}, {"POST", "/login/forgot"}, {"GET", "/login/reset/abc"}, {"POST", "/login/reset/abc"},
+	} {
+		r := httptest.NewRequest(x.methode, x.chemin, strings.NewReader(url.Values{"email": {"admin@example.test"}}.Encode()))
+		r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		if w := servir(h, r); w.Code != http.StatusNotFound {
+			t.Errorf("%s %s without a public URL: %d", x.methode, x.chemin, w.Code)
+		}
+	}
+	if c := servir(h, httptest.NewRequest("GET", "/login", nil)).Body.String(); strings.Contains(c, "/login/forgot") {
+		t.Error("forgot link without a public URL")
+	}
+	ask("admin@example.test", "192.0.2.9")
+	if n := len(queuedMails(t, d)); n != 1 {
+		t.Errorf("%d mails without a public URL", n)
 	}
 }
 

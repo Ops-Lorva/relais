@@ -79,12 +79,6 @@ func annulerInvitations(ctx context.Context, tx *sql.Tx, utilisateurID, maintena
 // lienInvitation returns the token's absolute URL: on RELAIS_PUBLIC_URL,
 // or failing that on the request's host.
 func lienInvitation(r *http.Request, d *app.Deps, jeton string) string {
-	return urlPublique(r, d) + "/invite/" + jeton
-}
-
-// urlPublique returns the hub's base URL for a mailed link:
-// RELAIS_PUBLIC_URL, or failing that the request's host.
-func urlPublique(r *http.Request, d *app.Deps) string {
 	base := strings.TrimSuffix(d.Cfg.URLPublique, "/")
 	if base == "" {
 		schema := "http"
@@ -93,7 +87,7 @@ func urlPublique(r *http.Request, d *app.Deps) string {
 		}
 		base = schema + "://" + r.Host
 	}
-	return base
+	return base + "/invite/" + jeton
 }
 
 // inviterCompte invites account id on behalf of admin u: by mail if SMTP

@@ -43,24 +43,31 @@ var resetsRunning sync.WaitGroup
 // processed (tests).
 func WaitPasswordResets() { resetsRunning.Wait() }
 
-func init() { auth.PasswordResetOffered = notifications.SMTPConfigure }
+func init() { auth.PasswordResetOffered = resetOffered }
+
+// resetOffered: a mail server and RELAIS_PUBLIC_URL are configured. The
+// link is built on the public URL only, never on the request's Host,
+// which anyone posting the form chooses (reset poisoning).
+func resetOffered(ctx context.Context, d *app.Deps) bool {
+	return d.Cfg.URLPublique != "" && notifications.SMTPConfigure(ctx, d)
+}
 
 // routesReset mounts /login/forgot and /login/reset/{jeton}.
 func routesReset(mux *http.ServeMux, d *app.Deps) {
 	parAdresse := auth.NewLimiteur(d, 0, 0)
 	parCompte := auth.NewLimiteur(d, resetsPerAccount, time.Hour)
-	mux.HandleFunc("GET /login/forgot", avecSMTP(d, func(w http.ResponseWriter, r *http.Request) { pageForgot(w, r, http.StatusOK, false) }))
-	mux.HandleFunc("POST /login/forgot", avecSMTP(d, parAdresse.Limiter(func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("GET /login/forgot", whenOffered(d, func(w http.ResponseWriter, r *http.Request) { pageForgot(w, r, http.StatusOK, false) }))
+	mux.HandleFunc("POST /login/forgot", whenOffered(d, parAdresse.Limiter(func(w http.ResponseWriter, r *http.Request) {
 		demanderReset(w, r, d, parCompte)
 	})))
-	mux.HandleFunc("GET /login/reset/{jeton}", avecSMTP(d, func(w http.ResponseWriter, r *http.Request) { servirReset(w, r, d) }))
-	mux.HandleFunc("POST /login/reset/{jeton}", avecSMTP(d, func(w http.ResponseWriter, r *http.Request) { servirReset(w, r, d) }))
+	mux.HandleFunc("GET /login/reset/{jeton}", whenOffered(d, func(w http.ResponseWriter, r *http.Request) { servirReset(w, r, d) }))
+	mux.HandleFunc("POST /login/reset/{jeton}", whenOffered(d, func(w http.ResponseWriter, r *http.Request) { servirReset(w, r, d) }))
 }
 
-// avecSMTP answers 404 while no mail server is configured.
-func avecSMTP(d *app.Deps, h http.HandlerFunc) http.HandlerFunc {
+// whenOffered answers 404 while the reset is not offered (resetOffered).
+func whenOffered(d *app.Deps, h http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		if !notifications.SMTPConfigure(r.Context(), d) {
+		if !resetOffered(r.Context(), d) {
 			ui.Erreur(w, r, http.StatusNotFound, i18n.TC(r.Context(), "ui.error.not_found"))
 			return
 		}
@@ -80,7 +87,7 @@ func pageForgot(w http.ResponseWriter, r *http.Request, code int, sent bool) {
 func demanderReset(w http.ResponseWriter, r *http.Request, d *app.Deps, parCompte *auth.Limiteur) {
 	email := strings.ToLower(strings.TrimSpace(r.PostFormValue("email")))
 	if email != "" && len(email) <= 254 && parCompte.Allow(email) {
-		base := urlPublique(r, d)
+		base := strings.TrimSuffix(d.Cfg.URLPublique, "/")
 		ctx := context.WithoutCancel(r.Context())
 		resetsRunning.Add(1)
 		go func() {
