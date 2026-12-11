@@ -1,6 +1,6 @@
 services:
   relais-hub:
-    image: ghcr.io/ops-lorva/relais-hub:1.28.0
+    image: ghcr.io/ops-lorva/relais-hub:1.28.1
     container_name: relais-hub
     restart: unless-stopped
     env_file: .env
@@ -33,7 +33,7 @@ services:
   # Web screens of devices: a Chromium per session, without any network. Its
   # only way out is the hub, which forwards to the box of the session.
   relais-screen:
-    image: ghcr.io/ops-lorva/relais-screen:1.28.0
+    image: ghcr.io/ops-lorva/relais-screen:1.28.1
     container_name: relais-screen
     restart: unless-stopped
     init: true

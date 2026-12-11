@@ -23,15 +23,15 @@ Le port `8470/tcp` du conteneur (interface web) n'est joint que par le proxy. Le
 
 ```sh
 mkdir relais && cd relais
-curl -fLO https://raw.githubusercontent.com/Ops-Lorva/relais/hub-1.28.0/docker-compose.yml
-curl -fLO https://raw.githubusercontent.com/Ops-Lorva/relais/hub-1.28.0/.env.example
-curl -fL --create-dirs -o deploy/hub/screen-seccomp.json https://raw.githubusercontent.com/Ops-Lorva/relais/hub-1.28.0/deploy/hub/screen-seccomp.json
+curl -fLO https://raw.githubusercontent.com/Ops-Lorva/relais/hub-1.28.1/docker-compose.yml
+curl -fLO https://raw.githubusercontent.com/Ops-Lorva/relais/hub-1.28.1/.env.example
+curl -fL --create-dirs -o deploy/hub/screen-seccomp.json https://raw.githubusercontent.com/Ops-Lorva/relais/hub-1.28.1/deploy/hub/screen-seccomp.json
 cp .env.example .env
 chmod 600 .env
 echo "RELAIS_MASTER_KEY=$(openssl rand -base64 32)" >> .env
 ```
 
-Sans `openssl` : `docker run --rm ghcr.io/ops-lorva/relais-hub:1.28.0 genkey` imprime une clé.
+Sans `openssl` : `docker run --rm ghcr.io/ops-lorva/relais-hub:1.28.1 genkey` imprime une clé.
 
 **Copiez tout de suite la clé maîtresse hors du serveur**, dans un coffre de mots de passe. Sans elle, plus rien ne se relit : base, bibliothèque, enregistrements, scripts, secrets. Aucune sauvegarde ne se restaure non plus. Elle n'est jamais dans une archive de sauvegarde.
 
