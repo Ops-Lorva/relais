@@ -37,17 +37,16 @@ Sans `openssl` : `docker run --rm ghcr.io/ops-lorva/relais-hub:1.30.2 genkey` im
 
 ## 2. Configuration
 
-Éditez `.env`. Trois valeurs sont à remplir pour tout hub :
+Éditez `.env`. Une seule valeur est à remplir pour tout hub :
 
 ```sh
 RELAIS_PUBLIC_URL=https://relais.example.com
-RELAIS_WG_ENDPOINT=relais.example.com:51820
-RELAIS_AGENT_URL=https://relais.example.com/agent/v1
 ```
 
-- `RELAIS_PUBLIC_URL` : l'adresse que voient les navigateurs. Les liens d'invitation, les notifications, les passkeys et la commande d'appairage d'un nouveau boîtier en dépendent.
-- `RELAIS_WG_ENDPOINT` : `hôte:port` UDP que les boîtiers joignent pour le tunnel. Vide : pas de tunnel, tout passe par le lien de secours.
-- `RELAIS_AGENT_URL` : le lien de secours des boîtiers (WebSocket en HTTPS), quand l'UDP est bloqué chez le client.
+C'est l'adresse que voient les navigateurs. Les liens d'invitation, les notifications, les passkeys et la commande d'appairage d'un nouveau boîtier en dépendent. Le hub en déduit aussi deux réglages, à ne remplir que pour une autre valeur :
+
+- `RELAIS_WG_ENDPOINT` : `hôte:port` UDP que les boîtiers joignent pour le tunnel. Par défaut l'hôte de `RELAIS_PUBLIC_URL` et le port `RELAIS_WG_PORT`. Donnez-le si ce nom passe par un proxy HTTP ou un CDN, qui ne transportent pas l'UDP. `off` : pas de tunnel, tout passe par le lien de secours.
+- `RELAIS_AGENT_URL` : le lien de secours des boîtiers (WebSocket en HTTPS), quand l'UDP est bloqué chez le client. Par défaut `<RELAIS_PUBLIC_URL>/agent/v1` si elle est en `https`.
 
 `RELAIS_TRUSTED_PROXIES` se règle à l'étape 3, une fois le proxy en place.
 
@@ -65,10 +64,10 @@ Toutes les variables :
 | `RELAIS_MASTER_KEY_FILE` | — | fichier qui contient la clé (secret Docker), à la place de la précédente |
 | `RELAIS_PUBLIC_URL` | voir plus bas | adresse publique du hub |
 | `RELAIS_WEBAUTHN_RP_ID` | hôte de `RELAIS_PUBLIC_URL` | identifiant des passkeys |
-| `RELAIS_WG_ENDPOINT` | vide | `hôte:port` UDP public du tunnel |
+| `RELAIS_WG_ENDPOINT` | hôte de `RELAIS_PUBLIC_URL`, port `RELAIS_WG_PORT` | `hôte:port` UDP public du tunnel ; `off` le désactive |
 | `RELAIS_WG_PORT` | `51820` | port UDP du tunnel dans le conteneur |
 | `RELAIS_HOST_NETWORKS` | vide | réseaux du serveur à éviter pour le tunnel |
-| `RELAIS_AGENT_URL` | `http://relais-hub:8444/agent/v1` | lien de secours donné aux boîtiers ; `https://` en production |
+| `RELAIS_AGENT_URL` | `<RELAIS_PUBLIC_URL>/agent/v1` en `https`, sinon `http://relais-hub:8444/agent/v1` | lien de secours donné aux boîtiers ; `https://` en production |
 | `RELAIS_TRUSTED_PROXIES` | vide | proxies dont le hub croit `X-Forwarded-For` et `X-Forwarded-Proto` |
 | `RELAIS_SSH_LISTEN` | `:2222` | écoute du rebond SSH ; `off` le coupe |
 | `RELAIS_SSH_HOST` | hôte public, port d'écoute | nom et port publics du rebond, s'ils diffèrent |
@@ -84,7 +83,7 @@ Toutes les variables :
 
 Précisions :
 
-- `RELAIS_PUBLIC_URL` absente : le hub prend le schéma et l'hôte de `RELAIS_AGENT_URL` s'il est en `https`, sinon l'adresse du navigateur. Une adresse en `https://` ne reçoit jamais `--insecure-http` dans la commande d'appairage.
+- `RELAIS_PUBLIC_URL` absente : le hub prend le schéma et l'hôte de `RELAIS_AGENT_URL` s'il est en `https`, sinon l'adresse du navigateur ; le tunnel reste alors désactivé tant que `RELAIS_WG_ENDPOINT` est vide. Une adresse en `https://` ne reçoit jamais `--insecure-http` dans la commande d'appairage.
 - Changer `RELAIS_WEBAUTHN_RP_ID` rend inutilisables les passkeys déjà inscrites.
 - `RELAIS_WG_PORT` se change avec la ligne `ports:` du compose.
 - `RELAIS_AGENT_APT_URL` et `RELAIS_AGENT_APT_KEY_FILE` ne servent qu'à publier vos propres paquets de l'agent.

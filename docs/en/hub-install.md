@@ -37,17 +37,16 @@ Without `openssl`: `docker run --rm ghcr.io/ops-lorva/relais-hub:1.30.2 genkey` 
 
 ## 2. Configuration
 
-Edit `.env`. Three values must be filled in for every hub:
+Edit `.env`. One value must be filled in for every hub:
 
 ```sh
 RELAIS_PUBLIC_URL=https://relais.example.com
-RELAIS_WG_ENDPOINT=relais.example.com:51820
-RELAIS_AGENT_URL=https://relais.example.com/agent/v1
 ```
 
-- `RELAIS_PUBLIC_URL`: the address browsers see. Invitation links, notifications, passkeys and the pairing command of a new box depend on it.
-- `RELAIS_WG_ENDPOINT`: the UDP `host:port` the boxes reach for the tunnel. Empty: no tunnel, everything goes through the fallback link.
-- `RELAIS_AGENT_URL`: the boxes' fallback link (WebSocket over HTTPS), when UDP is blocked at the client.
+It is the address browsers see. Invitation links, notifications, passkeys and the pairing command of a new box depend on it. The hub also derives two settings from it, to fill in only for another value:
+
+- `RELAIS_WG_ENDPOINT`: the UDP `host:port` the boxes reach for the tunnel. Default: the host of `RELAIS_PUBLIC_URL` and the port `RELAIS_WG_PORT`. Set it when that name goes through an HTTP proxy or a CDN, which do not carry UDP. `off`: no tunnel, everything goes through the fallback link.
+- `RELAIS_AGENT_URL`: the boxes' fallback link (WebSocket over HTTPS), when UDP is blocked at the client. Default: `<RELAIS_PUBLIC_URL>/agent/v1` when it is `https`.
 
 `RELAIS_TRUSTED_PROXIES` is set in step 3, once the proxy is in place.
 
@@ -65,10 +64,10 @@ All variables:
 | `RELAIS_MASTER_KEY_FILE` | — | file holding the key (Docker secret), instead of the previous one |
 | `RELAIS_PUBLIC_URL` | see below | public address of the hub |
 | `RELAIS_WEBAUTHN_RP_ID` | host of `RELAIS_PUBLIC_URL` | passkey identifier |
-| `RELAIS_WG_ENDPOINT` | empty | public UDP `host:port` of the tunnel |
+| `RELAIS_WG_ENDPOINT` | host of `RELAIS_PUBLIC_URL`, port `RELAIS_WG_PORT` | public UDP `host:port` of the tunnel; `off` disables it |
 | `RELAIS_WG_PORT` | `51820` | UDP port of the tunnel in the container |
 | `RELAIS_HOST_NETWORKS` | empty | server networks to avoid for the tunnel |
-| `RELAIS_AGENT_URL` | `http://relais-hub:8444/agent/v1` | fallback link given to the boxes; `https://` in production |
+| `RELAIS_AGENT_URL` | `<RELAIS_PUBLIC_URL>/agent/v1` over `https`, otherwise `http://relais-hub:8444/agent/v1` | fallback link given to the boxes; `https://` in production |
 | `RELAIS_TRUSTED_PROXIES` | empty | proxies whose `X-Forwarded-For` and `X-Forwarded-Proto` the hub trusts |
 | `RELAIS_SSH_LISTEN` | `:2222` | jump host listener; `off` turns it off |
 | `RELAIS_SSH_HOST` | public host, listening port | public name and port of the jump host, if they differ |
@@ -84,7 +83,7 @@ All variables:
 
 Details:
 
-- `RELAIS_PUBLIC_URL` unset: the hub takes the scheme and host of `RELAIS_AGENT_URL` if it is `https`, otherwise the browser's address. An `https://` address never gets `--insecure-http` in the pairing command.
+- `RELAIS_PUBLIC_URL` unset: the hub takes the scheme and host of `RELAIS_AGENT_URL` if it is `https`, otherwise the browser's address; the tunnel then stays disabled while `RELAIS_WG_ENDPOINT` is empty. An `https://` address never gets `--insecure-http` in the pairing command.
 - Changing `RELAIS_WEBAUTHN_RP_ID` makes already enrolled passkeys unusable.
 - `RELAIS_WG_PORT` is changed together with the `ports:` line of the compose file.
 - `RELAIS_AGENT_APT_URL` and `RELAIS_AGENT_APT_KEY_FILE` are only for publishing your own agent packages.

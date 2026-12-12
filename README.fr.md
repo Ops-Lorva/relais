@@ -74,7 +74,7 @@ curl -fLO https://raw.githubusercontent.com/Ops-Lorva/relais/hub-1.30.2/.env.exa
 curl -fL --create-dirs -o deploy/hub/screen-seccomp.json https://raw.githubusercontent.com/Ops-Lorva/relais/hub-1.30.2/deploy/hub/screen-seccomp.json
 cp .env.example .env && chmod 600 .env
 echo "RELAIS_MASTER_KEY=$(openssl rand -base64 32)" >> .env
-# éditer .env : RELAIS_PUBLIC_URL, RELAIS_WG_ENDPOINT, RELAIS_AGENT_URL
+# éditer .env : RELAIS_PUBLIC_URL
 docker compose up -d
 docker compose logs relais-hub | grep "jeton d'installation" | tail -n 1
 ```

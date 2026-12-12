@@ -116,14 +116,24 @@ func ChargerConfig(env func(string) string) (Config, error) {
 }
 
 // configJ2 reads the public URL, the WebAuthn RP ID, the tunnel and the
-// host's networks.
+// host's networks. RELAIS_PUBLIC_URL alone is enough: the fallback link
+// (https only) and the tunnel endpoint (its host, port RELAIS_WG_PORT)
+// follow from it unless set; RELAIS_WG_ENDPOINT=off disables the tunnel.
 func configJ2(env func(string) string, cfg *Config) error {
+	// Only an explicit RELAIS_PUBLIC_URL stands in for the settings below.
+	explicite := ""
 	if v := env("RELAIS_PUBLIC_URL"); v != "" {
 		u, err := url.Parse(v)
 		if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" {
 			return fmt.Errorf("RELAIS_PUBLIC_URL=%q : URL http(s) attendue, comme https://relais.example.com", v)
 		}
 		cfg.URLPublique = u.Scheme + "://" + u.Host
+		explicite = u.Hostname()
+		// The fallback link goes through the same proxy as the browsers;
+		// over http the agents are served on their own port, not here.
+		if u.Scheme == "https" && env("RELAIS_AGENT_URL") == "" {
+			cfg.URLAgent = cfg.URLPublique + "/agent/v1"
+		}
 	} else if u, err := url.Parse(cfg.URLAgent); err == nil && u.Scheme == "https" && u.Host != "" {
 		cfg.URLPublique = "https://" + u.Host
 	}
@@ -132,19 +142,25 @@ func configJ2(env func(string) string, cfg *Config) error {
 		u, _ := url.Parse(cfg.URLPublique)
 		cfg.RPID = u.Hostname()
 	}
-	if v := env("RELAIS_WG_ENDPOINT"); v != "" {
-		hote, port, err := net.SplitHostPort(v)
-		if p, errP := strconv.Atoi(port); err != nil || hote == "" || errP != nil || p < 1 || p > 65535 {
-			return fmt.Errorf("RELAIS_WG_ENDPOINT=%q : hôte:port attendu, comme hub.example.com:51820", v)
-		}
-		cfg.WGEndpoint = v
-	}
 	if v := env("RELAIS_WG_PORT"); v != "" {
 		p, err := strconv.Atoi(v)
 		if err != nil || p < 1 || p > 65535 {
 			return fmt.Errorf("RELAIS_WG_PORT=%q : port UDP de 1 à 65535 attendu", v)
 		}
 		cfg.WGPort = p
+	}
+	switch v := env("RELAIS_WG_ENDPOINT"); v {
+	case "off":
+	case "":
+		if explicite != "" {
+			cfg.WGEndpoint = net.JoinHostPort(explicite, strconv.Itoa(cfg.WGPort))
+		}
+	default:
+		hote, port, err := net.SplitHostPort(v)
+		if p, errP := strconv.Atoi(port); err != nil || hote == "" || errP != nil || p < 1 || p > 65535 {
+			return fmt.Errorf("RELAIS_WG_ENDPOINT=%q : hôte:port attendu, comme hub.example.com:51820, ou off", v)
+		}
+		cfg.WGEndpoint = v
 	}
 	if v := env("RELAIS_HOST_NETWORKS"); v != "" {
 		for _, champ := range strings.FieldsFunc(v, func(r rune) bool { return r == ',' || r == ' ' || r == '\t' }) {

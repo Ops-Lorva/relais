@@ -313,3 +313,44 @@ func TestConfigScreen(t *testing.T) {
 		}
 	}
 }
+
+// RELAIS_PUBLIC_URL alone gives the fallback link and the tunnel endpoint;
+// each stays settable, and off disables the tunnel.
+func TestConfigDerivedFromPublicURL(t *testing.T) {
+	charge := func(env map[string]string) Config {
+		t.Helper()
+		env["RELAIS_MASTER_KEY"] = cleB64
+		cfg, err := ChargerConfig(envDe(env, nil))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return cfg
+	}
+	cfg := charge(map[string]string{"RELAIS_PUBLIC_URL": "https://relais.example.test:8443"})
+	if cfg.URLAgent != "https://relais.example.test:8443/agent/v1" || cfg.WGEndpoint != "relais.example.test:51820" {
+		t.Errorf("derived: agent %q, tunnel %q", cfg.URLAgent, cfg.WGEndpoint)
+	}
+	cfg = charge(map[string]string{"RELAIS_PUBLIC_URL": "https://relais.example.test", "RELAIS_WG_PORT": "51821"})
+	if cfg.WGEndpoint != "relais.example.test:51821" {
+		t.Errorf("tunnel port: %q", cfg.WGEndpoint)
+	}
+	cfg = charge(map[string]string{"RELAIS_PUBLIC_URL": "https://relais.example.test",
+		"RELAIS_AGENT_URL": "https://agents.example.test/agent/v1", "RELAIS_WG_ENDPOINT": "wg.example.test:4000"})
+	if cfg.URLAgent != "https://agents.example.test/agent/v1" || cfg.WGEndpoint != "wg.example.test:4000" {
+		t.Errorf("explicit: agent %q, tunnel %q", cfg.URLAgent, cfg.WGEndpoint)
+	}
+	cfg = charge(map[string]string{"RELAIS_PUBLIC_URL": "https://relais.example.test", "RELAIS_WG_ENDPOINT": "off"})
+	if cfg.WGEndpoint != "" {
+		t.Errorf("off: tunnel %q", cfg.WGEndpoint)
+	}
+	// Over http the agents keep their own port.
+	cfg = charge(map[string]string{"RELAIS_PUBLIC_URL": "http://192.0.2.10:8470"})
+	if cfg.URLAgent != "http://relais-hub:8444/agent/v1" || cfg.WGEndpoint != "192.0.2.10:51820" {
+		t.Errorf("http: agent %q, tunnel %q", cfg.URLAgent, cfg.WGEndpoint)
+	}
+	// A public URL taken from the agent URL derives nothing.
+	cfg = charge(map[string]string{"RELAIS_AGENT_URL": "https://relais.example.test/agent/v1"})
+	if cfg.WGEndpoint != "" {
+		t.Errorf("no public URL: tunnel %q", cfg.WGEndpoint)
+	}
+}
