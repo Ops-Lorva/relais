@@ -1,4 +1,5 @@
 {
+  "journal.ssh_jump_refused": "SSH jump refused (key)",
   "journal.ssh_jump": "Jumps over SSH to the box through the hub",
   "journal.ssh_jump_end": "Ends an SSH jump to the box",
   "bastion.refus.compte": "account or key refused",

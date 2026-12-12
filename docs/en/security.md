@@ -250,7 +250,7 @@ My account › Security lists the open sessions of the account (opening, address
 
 A password reset by mailed link and a second factor reset also revoke the account's SSH keys, API keys and SSH config token.
 3. Review Activity › Audit log and Sessions. Every display of a credential is written there ("Revealed credential", with the credential and the site), and every browser export ("Exported passwords for a browser", with the site). Change the values of those this account revealed or exported.
-   Sign-ins with the password, refused sign-ins and second factor revalidations are written there with the client's address; so are refused box tokens and pairing codes, and refused API calls. Refused attempts are written at most once per address and per minute, 60 per minute in all: a flood of requests does not fill the database.
+   Sign-ins with the password, refused sign-ins and second factor revalidations are written there with the client's address; so are refused box tokens and pairing codes, refused API calls, and keys refused by the SSH jump host. Refused attempts are written at most once per address and per minute, 60 per minute in all: a flood of requests does not fill the database.
 4. A compromised **admin** account is a compromised hub:
    - check SSH keys, declared SSH addresses, published scripts and the publishing key;
    - change the exposed vault credentials;

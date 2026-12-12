@@ -1,4 +1,5 @@
 {
+  "journal.ssh_jump_refused": "Rebond SSH refusé (clé)",
   "journal.ssh_jump": "Rebondit en SSH vers le boîtier par le hub",
   "journal.ssh_jump_end": "Termine un rebond SSH vers le boîtier",
   "bastion.refus.compte": "compte ou clé refusés",

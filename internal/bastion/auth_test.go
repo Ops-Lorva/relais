@@ -3,11 +3,13 @@ package bastion
 import (
 	"bytes"
 	"context"
+	"strings"
 	"testing"
 
 	"golang.org/x/crypto/ssh"
 
 	"github.com/Ops-Lorva/relais/internal/app/apptest"
+	"github.com/Ops-Lorva/relais/internal/journal"
 	"github.com/Ops-Lorva/relais/internal/store"
 )
 
@@ -118,5 +120,27 @@ func TestRebondParGroupe(t *testing.T) {
 	if c, err := cl.Dial("tcp", "relais-01:22"); err == nil {
 		c.Close()
 		t.Fatal("rebond après archivage du groupe")
+	}
+}
+
+// TestRefusJournalise: a refused key is written to the audit log with
+// the client's address and the user name typed, bounded per address
+// (journal.EcrireEchec).
+func TestRefusJournalise(t *testing.T) {
+	journal.OublierEchecs()
+	b := nouveauBanc(t)
+	for range 3 {
+		if c, err := b.connecter("lea", ssh.PublicKeys(cleTest(t))); err == nil {
+			c.Close()
+			t.Fatal("connexion acceptée")
+		}
+	}
+	var n int
+	var detail string
+	if err := b.d.DB.QueryRow(`SELECT COUNT(*), MAX(detail) FROM journal WHERE action = 'journal.ssh_jump_refused' AND acteur_id IS NULL`).Scan(&n, &detail); err != nil {
+		t.Fatal(err)
+	}
+	if n != 1 || !strings.Contains(detail, "lea") || !strings.Contains(detail, "127.0.0.1") {
+		t.Fatalf("%d lignes, %q", n, detail)
 	}
 }

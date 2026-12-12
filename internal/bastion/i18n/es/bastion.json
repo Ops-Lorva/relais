@@ -1,4 +1,5 @@
 {
+  "journal.ssh_jump_refused": "Salto SSH rechazado (clave)",
   "journal.ssh_jump": "Salta por SSH al equipo a través del hub",
   "journal.ssh_jump_end": "Termina un salto SSH al equipo",
   "bastion.refus.compte": "cuenta o clave rechazadas",

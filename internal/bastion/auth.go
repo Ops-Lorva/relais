@@ -5,15 +5,18 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"log"
 	"net"
 	"strconv"
 	"strings"
 	"sync"
 	"time"
+	"unicode"
 
 	"golang.org/x/crypto/ssh"
 
 	"github.com/Ops-Lorva/relais/internal/app"
+	"github.com/Ops-Lorva/relais/internal/journal"
 )
 
 const (
@@ -99,12 +102,32 @@ func (s *Serveur) authentifier(c ssh.ConnMetadata, cle ssh.PublicKey) (*ssh.Perm
 	id, err := s.verifierCle(context.Background(), c.User(), cle)
 	if err != nil {
 		s.limite.noter(cleAdresse(c.RemoteAddr()), time.Now())
+		// No account linked: the name typed may be anyone's.
+		if _, jerr := journal.EcrireEchec(context.Background(), s.d.DB, nil, "", nil, "journal.ssh_jump_refused",
+			hote(c.RemoteAddr())+" · "+nomBorne(c.User()), cleAdresse(c.RemoteAddr())); jerr != nil {
+			log.Printf("bastion: journal: %v", jerr)
+		}
 		return nil, errRefus
 	}
 	return &ssh.Permissions{Extensions: map[string]string{
 		extUtilisateur: strconv.FormatInt(id, 10),
 		extEmpreinte:   ssh.FingerprintSHA256(cle),
 	}}, nil
+}
+
+// nomBorne returns a user name typed by a client, fit for the journal:
+// control characters removed, at most 64 characters.
+func nomBorne(s string) string {
+	s = strings.Map(func(c rune) rune {
+		if unicode.IsControl(c) {
+			return -1
+		}
+		return c
+	}, s)
+	if r := []rune(s); len(r) > 64 {
+		s = string(r[:63]) + "…"
+	}
+	return s
 }
 
 // verifierCle returns active user nom of whom cle is a current key.
