@@ -77,7 +77,9 @@ func annulerInvitations(ctx context.Context, tx *sql.Tx, utilisateurID, maintena
 }
 
 // lienInvitation returns the token's absolute URL: on RELAIS_PUBLIC_URL,
-// or failing that on the request's host.
+// or failing that on the request's host. The latter is only ever shown to
+// the admin who invites, on the host they use, never mailed: the Host
+// header is chosen by whoever sends the request.
 func lienInvitation(r *http.Request, d *app.Deps, jeton string) string {
 	base := strings.TrimSuffix(d.Cfg.URLPublique, "/")
 	if base == "" {
@@ -91,7 +93,8 @@ func lienInvitation(r *http.Request, d *app.Deps, jeton string) string {
 }
 
 // inviterCompte invites account id on behalf of admin u: by mail if SMTP
-// is configured, otherwise the link is returned to be displayed once.
+// and RELAIS_PUBLIC_URL are configured, otherwise the link is returned to
+// be displayed once.
 func inviterCompte(r *http.Request, d *app.Deps, id int64, u *app.Utilisateur) (*cree, error) {
 	return inviterPour(r, d, id, u, "")
 }
@@ -111,9 +114,11 @@ func inviterPour(r *http.Request, d *app.Deps, id int64, u *app.Utilisateur, sit
 	c := &cree{Nom: nom}
 	lien := lienInvitation(r, d, jeton)
 	var envoyee bool
-	if site != "" {
+	switch {
+	case d.Cfg.URLPublique == "":
+	case site != "":
 		envoyee, err = notifications.SendClientInvitation(ctx, d, id, lien, u.Nom, site)
-	} else {
+	default:
 		envoyee, err = notifications.EnvoyerInvitation(ctx, d, id, lien)
 	}
 	if err != nil {

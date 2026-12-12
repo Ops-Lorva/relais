@@ -413,6 +413,7 @@ func TestClientSecondFactorStep(t *testing.T) {
 func TestClientInvitationMail(t *testing.T) {
 	d, envoyer := clientHub(t)
 	withSMTP(t, d)
+	d.Cfg.URLPublique = "https://relais.example.test"
 	if c := envoyer("GET", "/sites/11/access", nil, 1).Body.String(); !strings.Contains(c, `name="langue"`) || !strings.Contains(c, `<option value="fr" selected>`) {
 		t.Error("no language select, French by default, on the invitation form")
 	}
@@ -430,7 +431,7 @@ func TestClientInvitationMail(t *testing.T) {
 		"es": {"Acceso a la documentación de Site B", "Hola:\n\nAdmin le da acceso a la documentación del sitio Site B. Abra este enlace para crear su cuenta:",
 			"Crear mi cuenta", "Este enlace solo sirve una vez y caduca en 72 horas."},
 	}
-	reInvite := regexp.MustCompile(`http://example\.com/invite/[A-Za-z0-9_-]+`)
+	reInvite := regexp.MustCompile(`https://relais\.example\.test/invite/[A-Za-z0-9_-]+`)
 	verifier := func(m queuedMail, langue string) {
 		t.Helper()
 		a := attendus[langue]

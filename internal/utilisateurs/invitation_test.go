@@ -79,6 +79,7 @@ func TestInvitationParMail(t *testing.T) {
 		notifications.ConfigSMTP{Hote: "smtp.example.test", Port: 587, Securite: "starttls", Expediteur: "relais@example.test"}); err != nil {
 		t.Fatal(err)
 	}
+	d.Cfg.URLPublique = "https://relais.example.test"
 	w := requete(h, "POST", "/users", url.Values{"nom": {"Léa"}, "email": {"lea@exemple.fr"}, "role": {"technicien"}, "acces": {"tous"}}, admin)
 	if w.Code != http.StatusOK {
 		t.Fatalf("statut %d", w.Code)
@@ -88,6 +89,43 @@ func TestInvitationParMail(t *testing.T) {
 	}
 	if n := entier(t, d, `SELECT COUNT(*) FROM envois WHERE canal = 'mail' AND evenement = 'invitation'`); n != 1 {
 		t.Fatalf("%d envois", n)
+	}
+}
+
+// A mailed invitation link is built on RELAIS_PUBLIC_URL only, never on
+// the request's Host: without a public URL, nothing is mailed and the
+// link, on the host the admin uses, is shown to the admin.
+func TestInvitationMailPublicURLOnly(t *testing.T) {
+	d, h := hub(t)
+	bruno, admin := compte(t, d, "Bruno", "admin")
+	if err := notifications.EcrireSMTP(context.Background(), d, &app.Utilisateur{ID: bruno, Nom: "Bruno"},
+		notifications.ConfigSMTP{Hote: "smtp.example.test", Port: 587, Securite: "starttls", Expediteur: "relais@example.test"}); err != nil {
+		t.Fatal(err)
+	}
+	inviterDepuis := func(email, host string) *httptest.ResponseRecorder {
+		form := url.Values{"nom": {"Léa"}, "email": {email}, "role": {"technicien"}, "acces": {"tous"}}
+		r := httptest.NewRequest("POST", "/users", strings.NewReader(form.Encode()))
+		r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		r.Host = host
+		r.AddCookie(admin)
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		return w
+	}
+	w := inviterDepuis("lea@exemple.fr", "attacker.example.net")
+	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), "http://attacker.example.net/invite/") {
+		t.Fatalf("without a public URL: %d, link not shown", w.Code)
+	}
+	if n := entier(t, d, `SELECT COUNT(*) FROM envois WHERE canal = 'mail'`); n != 0 {
+		t.Fatalf("%d mails without a public URL", n)
+	}
+	d.Cfg.URLPublique = "https://relais.example.test/"
+	w = inviterDepuis("marc@exemple.fr", "attacker.example.net")
+	if w.Code != http.StatusOK || reLien.MatchString(w.Body.String()) {
+		t.Fatalf("with a public URL: %d, link shown", w.Code)
+	}
+	if n := entier(t, d, `SELECT COUNT(*) FROM envois WHERE canal = 'mail' AND evenement = 'invitation'`); n != 1 {
+		t.Fatalf("%d mails with a public URL", n)
 	}
 }
 
