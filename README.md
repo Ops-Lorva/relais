@@ -15,12 +15,13 @@ The box always calls the hub, never the other way round.
 **From the hub, remotely**
 
 - **Terminal in the browser**: serial console, box shell, SSH to an address of the site. Console sessions are recorded and can be replayed.
-- **Device web interfaces**: the page of a switch or firewall on the site, opened by the box and shown in the hub. No VPN, and nothing kept on the box.
+- **Device web interfaces**: the page of a switch or firewall on the site, opened in a browser that runs on the hub, through the box, and shown in your own. No VPN, and nothing kept on the box.
 - **Maintenance from the terminal**: save the configuration, update IOS, run a script.
 - **Signed scripts**: an official catalogue ([`relais-library`](https://github.com/Ops-Lorva/relais-library)) and your own, run on the box with a generated form and live progress.
 - **Network tools**: ping, traceroute, DNS, scan, capture, started from the box page.
 - **Sites**: files and saved configurations of the site, equipment credentials (encrypted, viewable after a second factor, every view logged), access per site or per group of sites.
-- **Site documentation**: networks and Wi-Fi with their load, reserved addresses, equipment and their ports with native and tagged VLANs, links between ports through patch panels, a topology view, racks with a front view and photos. Entered by hand; a network survey from the box, on demand, helps fill it in.
+- **Site documentation**: networks and Wi-Fi with their load, reserved addresses, equipment and their ports with native and tagged VLANs, links between ports through patch panels, a topology view, racks with a front view and photos. Entered by hand; a network survey from the box, on demand or every night, helps fill it in.
+- **Client accounts**: invite a customer by e-mail from a site's Access tab. They read the documentation and the topology of the sites granted to them, and nothing else: no credential, box, file, session or setting.
 - **MCP server for AI assistants**: an API key per user, carrying that user's rights. The assistant reads the site documentation and writes it (networks, equipment, ports and VLANs, links, files), and runs commands on the site's equipment through the box: read-only ones at once, the others after a person approves them in the hub, or directly in Go mode turned on by the key's owner; reload, erase and the like always wait for a person. It never gets a credential value. See [`docs/en/mcp.md`](docs/en/mcp.md).
 - **Library**: your documents and images, sent to a box in one click.
 - **Fleet**: network profiles, settings and updates of the boxes driven from the hub.
@@ -36,6 +37,7 @@ The box always calls the hub, never the other way round.
 **Security**
 
 - Mandatory second factor (TOTP, passkeys).
+- Forgotten password: a single-use link sent by e-mail, valid one hour, when SMTP and the public URL are set.
 - Rights groups: you decide what each account may do, right by right.
 - Hub data encrypted with a master key that you keep.
 - Scripts and agent updates verified by signature.
@@ -53,6 +55,7 @@ You need Docker with Compose v2, a domain name served over HTTPS by a reverse pr
 mkdir relais && cd relais
 curl -fLO https://raw.githubusercontent.com/Ops-Lorva/relais/hub-1.30.0/docker-compose.yml
 curl -fLO https://raw.githubusercontent.com/Ops-Lorva/relais/hub-1.30.0/.env.example
+curl -fL --create-dirs -o deploy/hub/screen-seccomp.json https://raw.githubusercontent.com/Ops-Lorva/relais/hub-1.30.0/deploy/hub/screen-seccomp.json
 cp .env.example .env && chmod 600 .env
 echo "RELAIS_MASTER_KEY=$(openssl rand -base64 32)" >> .env
 # edit .env: RELAIS_PUBLIC_URL, RELAIS_WG_ENDPOINT, RELAIS_AGENT_URL
@@ -113,8 +116,6 @@ The hub and the agent are released separately:
 There is no `latest` image: pin the version in `docker-compose.yml`. An older agent keeps working with a newer hub; upgrade the hub first.
 
 ## Roadmap
-
-- **Next**: a browser on the hub side for device web interfaces, so that the box needs none.
 
 Out of scope: automatic inventory, brands other than Cisco in the official catalogue, mobile app.
 

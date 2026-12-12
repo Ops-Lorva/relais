@@ -15,12 +15,13 @@ Siempre es la caja la que llama al hub, nunca al revés.
 **Desde el hub, a distancia**
 
 - **Terminal en el navegador**: consola serie, shell de la caja, SSH hacia una dirección del sitio. Las sesiones de consola se graban y se pueden reproducir.
-- **Interfaz web de los equipos**: la página de un switch o cortafuegos del sitio, abierta por la caja y mostrada en el hub. Sin VPN, y sin guardar nada en la caja.
+- **Interfaz web de los equipos**: la página de un switch o cortafuegos del sitio, abierta en un navegador que corre en el hub, a través de la caja, y mostrada en el suyo. Sin VPN, y sin guardar nada en la caja.
 - **Mantenimiento desde el terminal**: guardar la configuración, actualizar el IOS, ejecutar un script.
 - **Scripts firmados**: un catálogo oficial ([`relais-library`](https://github.com/Ops-Lorva/relais-library)) y los suyos, ejecutados en la caja con un formulario generado y seguimiento en directo.
 - **Herramientas de red**: ping, traceroute, DNS, escaneo, captura, lanzadas desde la ficha de la caja.
 - **Sitios**: archivos y configuraciones guardadas del sitio, credenciales de los equipos (cifradas, consultables tras un segundo factor, cada consulta registrada), acceso por sitio o por grupo de sitios.
-- **Documentación del sitio**: redes y Wi-Fi con su carga, direcciones reservadas, equipos y sus puertos con VLAN nativa y VLAN etiquetadas, enlaces entre puertos a través de los paneles de parcheo, vista de la topología, racks con vista frontal y fotos. Introducida a mano; un sondeo de la red desde la caja, a petición, ayuda a rellenarla.
+- **Documentación del sitio**: redes y Wi-Fi con su carga, direcciones reservadas, equipos y sus puertos con VLAN nativa y VLAN etiquetadas, enlaces entre puertos a través de los paneles de parcheo, vista de la topología, racks con vista frontal y fotos. Introducida a mano; un sondeo de la red desde la caja, a petición o cada noche, ayuda a rellenarla.
+- **Cuentas de cliente**: invite a un cliente por correo desde la pestaña Acceso de un sitio. Lee la documentación y la topología de los sitios que se le conceden, y nada más: ni credenciales, ni cajas, ni archivos, ni sesiones, ni ajustes.
 - **Servidor MCP para asistentes de IA**: una clave de API por usuario, que lleva sus derechos. El asistente lee la documentación del sitio y la escribe (redes, equipos, puertos y VLAN, enlaces, archivos), y ejecuta comandos en los equipos del sitio a través de la caja: los de solo lectura enseguida, los demás tras la aprobación de una persona en el hub, o directamente en modo Go activado por el propietario de la clave; reload, borrado y similares siempre esperan a una persona. Nunca obtiene el valor de una credencial. Vea (en inglés) [`docs/en/mcp.md`](docs/en/mcp.md).
 - **Biblioteca**: sus documentos e imágenes, enviados a una caja con un clic.
 - **Parque**: perfiles de red, ajustes y actualizaciones de las cajas dirigidos desde el hub.
@@ -36,6 +37,7 @@ Siempre es la caja la que llama al hub, nunca al revés.
 **Seguridad**
 
 - Segundo factor obligatorio (TOTP, passkeys).
+- Contraseña olvidada: un enlace de un solo uso enviado por correo, válido una hora, cuando el SMTP y la URL pública están configurados.
 - Grupos de derechos: usted decide lo que puede hacer cada cuenta, derecho por derecho.
 - Datos del hub cifrados con una clave maestra que usted guarda.
 - Scripts y actualizaciones del agente verificados por firma.
@@ -53,6 +55,7 @@ Hace falta Docker con Compose v2, un nombre de dominio servido en HTTPS por un p
 mkdir relais && cd relais
 curl -fLO https://raw.githubusercontent.com/Ops-Lorva/relais/hub-1.30.0/docker-compose.yml
 curl -fLO https://raw.githubusercontent.com/Ops-Lorva/relais/hub-1.30.0/.env.example
+curl -fL --create-dirs -o deploy/hub/screen-seccomp.json https://raw.githubusercontent.com/Ops-Lorva/relais/hub-1.30.0/deploy/hub/screen-seccomp.json
 cp .env.example .env && chmod 600 .env
 echo "RELAIS_MASTER_KEY=$(openssl rand -base64 32)" >> .env
 # editar .env: RELAIS_PUBLIC_URL, RELAIS_WG_ENDPOINT, RELAIS_AGENT_URL
@@ -113,8 +116,6 @@ El hub y el agente se publican por separado:
 No hay imagen `latest`: fije la versión en `docker-compose.yml`. Un agente más antiguo sigue funcionando con un hub más reciente; actualice primero el hub.
 
 ## Hoja de ruta
-
-- **Próximamente**: un navegador del lado del hub para la interfaz web de los equipos, para que la caja ya no lo necesite.
 
 Fuera de alcance: inventario automático, otras marcas que Cisco en el catálogo oficial, aplicación móvil.
 

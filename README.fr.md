@@ -15,12 +15,13 @@ C'est toujours le boîtier qui appelle le hub, jamais l'inverse.
 **Depuis le hub, à distance**
 
 - **Terminal dans le navigateur** : console série, shell du boîtier, SSH vers une adresse du site. Les sessions console sont enregistrées et relisibles.
-- **Interface web des équipements** : la page d'un switch ou d'un pare-feu du site, ouverte par le boîtier et affichée dans le hub. Sans VPN, et sans rien garder sur le boîtier.
+- **Interface web des équipements** : la page d'un switch ou d'un pare-feu du site, ouverte dans un navigateur qui tourne sur le hub, à travers le boîtier, et affichée dans le vôtre. Sans VPN, et sans rien garder sur le boîtier.
 - **Maintenance depuis le terminal** : sauvegarder la configuration, mettre à jour l'IOS, lancer un script.
 - **Scripts signés** : un catalogue officiel ([`relais-library`](https://github.com/Ops-Lorva/relais-library)) et les vôtres, lancés sur le boîtier avec un formulaire généré et un suivi en direct.
 - **Outils réseau** : ping, traceroute, DNS, scan, capture, lancés depuis la fiche du boîtier.
 - **Sites** : fichiers et configurations sauvegardées du site, identifiants des équipements (chiffrés, consultables sous second facteur, chaque consultation journalisée), accès par site ou par groupe de sites.
-- **Documentation du site** : réseaux et Wi-Fi avec leur charge, adresses réservées, équipements et leurs ports avec VLAN natif et VLAN tagués, liens entre ports à travers les panneaux de brassage, vue de la topologie, baies avec vue de face et photos. Saisie à la main ; un relevé du réseau par le boîtier, à la demande, aide à la remplir.
+- **Documentation du site** : réseaux et Wi-Fi avec leur charge, adresses réservées, équipements et leurs ports avec VLAN natif et VLAN tagués, liens entre ports à travers les panneaux de brassage, vue de la topologie, baies avec vue de face et photos. Saisie à la main ; un relevé du réseau par le boîtier, à la demande ou chaque nuit, aide à la remplir.
+- **Comptes client** : invitez un client par e-mail depuis l'onglet Accès d'un site. Il lit la documentation et la topologie des sites qui lui sont accordés, et rien d'autre : ni identifiant, ni boîtier, ni fichier, ni session, ni réglage.
 - **Serveur MCP pour les assistants IA** : une clé d'API par utilisateur, qui porte ses droits. L'assistant lit la documentation du site et l'écrit (réseaux, équipements, ports et VLAN, liens, fichiers), et lance des commandes sur les équipements du site à travers le boîtier : celles en lecture seule aussitôt, les autres après l'approbation d'une personne dans le hub, ou directement en mode Go activé par le propriétaire de la clé ; reload, effacement et consorts attendent toujours une personne. Il n'obtient jamais la valeur d'un identifiant. Voir [`docs/fr/mcp.md`](docs/fr/mcp.md).
 - **Bibliothèque** : vos documents et images, envoyés vers un boîtier en un clic.
 - **Parc** : profils réseau, réglages et mises à jour des boîtiers pilotés depuis le hub.
@@ -36,6 +37,7 @@ C'est toujours le boîtier qui appelle le hub, jamais l'inverse.
 **Sécurité**
 
 - Second facteur obligatoire (TOTP, passkeys).
+- Mot de passe oublié : un lien à usage unique envoyé par e-mail, valable une heure, quand le SMTP et l'URL publique sont réglés.
 - Groupes de droits : vous réglez ce que chaque compte peut faire, droit par droit.
 - Données du hub chiffrées par une clé maîtresse que vous gardez.
 - Scripts et mises à jour de l'agent vérifiés par signature.
@@ -53,6 +55,7 @@ Il faut Docker avec Compose v2, un nom de domaine servi en HTTPS par un proxy in
 mkdir relais && cd relais
 curl -fLO https://raw.githubusercontent.com/Ops-Lorva/relais/hub-1.30.0/docker-compose.yml
 curl -fLO https://raw.githubusercontent.com/Ops-Lorva/relais/hub-1.30.0/.env.example
+curl -fL --create-dirs -o deploy/hub/screen-seccomp.json https://raw.githubusercontent.com/Ops-Lorva/relais/hub-1.30.0/deploy/hub/screen-seccomp.json
 cp .env.example .env && chmod 600 .env
 echo "RELAIS_MASTER_KEY=$(openssl rand -base64 32)" >> .env
 # éditer .env : RELAIS_PUBLIC_URL, RELAIS_WG_ENDPOINT, RELAIS_AGENT_URL
@@ -114,8 +117,6 @@ Le hub et l'agent sont publiés séparément :
 Il n'y a pas d'image `latest` : épinglez la version dans `docker-compose.yml`. Un agent plus ancien reste utilisable avec un hub plus récent ; mettez le hub à jour d'abord.
 
 ## Feuille de route
-
-- **À venir** : un navigateur côté hub pour l'interface web des équipements, pour que le boîtier n'en ait plus besoin.
 
 Hors périmètre : inventaire automatique, autres marques que Cisco dans le catalogue officiel, application mobile.
 
