@@ -873,6 +873,10 @@ func TestRedemarrage(t *testing.T) {
 		t.Fatal(err)
 	}
 	tm.taper("show run\r")
+	// The new room replays the previous one's output (SW# included) at
+	// once: only the keystroke reaching the device proves the session is
+	// recorded, its row written before the keystroke is sent.
+	a.attendreRecu(t, "show run\r")
 	attendre(t, "SW# avant l'arrêt", func() bool { return strings.Contains(tm.Sortie(), "SW#") })
 	var enCours int64
 	if err := h.D.DB.QueryRow(`SELECT id FROM sessions_terminal WHERE fin IS NULL`).Scan(&enCours); err != nil {
