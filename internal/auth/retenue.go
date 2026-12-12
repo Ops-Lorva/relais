@@ -131,6 +131,18 @@ func (e *echecs) bloque(id int64, maintenant time.Time) bool {
 	return maintenant.Unix() < jusqua
 }
 
+// attente returns how long the account stays locked after maintenant; 0
+// when it is not locked or on a read error.
+func (e *echecs) attente(id int64, maintenant time.Time) time.Duration {
+	var jusqua int64
+	err := e.d.DB.QueryRowContext(context.Background(), `SELECT locked_until FROM auth_throttles WHERE user_id = ? AND kind = ?`,
+		id, kindSecondFactor).Scan(&jusqua)
+	if err != nil || maintenant.Unix() >= jusqua {
+		return 0
+	}
+	return time.Unix(jusqua, 0).Sub(maintenant)
+}
+
 // reserver counts an attempt of the account at maintenant, in one
 // statement, and says whether it may be checked: the account is not
 // locked and the attempt is within the first echecsMax. rang is the
