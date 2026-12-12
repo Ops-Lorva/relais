@@ -54,6 +54,7 @@ func fonctions(langue string) template.FuncMap {
 		"statique": statique.Adresse,
 		"depuis":   func(v any) string { return depuis(langue, v) },
 		"date":     date,
+		"deadline": deadline,
 		"taille":   func(v any) string { return taille(langue, v) },
 		"cable":    cable,
 		"estAdmin": estAdmin,
@@ -205,6 +206,16 @@ func date(v any) string {
 		return "—"
 	}
 	return t.Format("02/01 15:04")
+}
+
+// deadline returns "02/12/2026 09:44", or "—" without a time: an expiry
+// may fall in another year, so it always carries one.
+func deadline(v any) string {
+	t, ok := instant(v)
+	if !ok {
+		return "—"
+	}
+	return t.Format("02/01/2006 15:04")
 }
 
 // taille returns a readable size in bytes: "900 o", "1,6 Go", "512 Mo"

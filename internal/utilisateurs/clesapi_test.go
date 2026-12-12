@@ -165,7 +165,12 @@ func TestClesAPIExpiration(t *testing.T) {
 		t.Fatalf("expiration %v", time.Unix(fin, 0))
 	}
 	requete(h, "GET", "/account/field", nil, c) // the key shown once
-	if corps := requete(h, "GET", "/account/field", nil, c).Body.String(); !strings.Contains(corps, "data-expire") {
+	corps := requete(h, "GET", "/account/field", nil, c).Body.String()
+	if !strings.Contains(corps, "data-expire") {
 		t.Fatal("expiration absente de la liste")
+	}
+	// A deadline is shown with its year.
+	if annee := time.Unix(fin, 0).Format("/2006 "); !strings.Contains(corps, annee) {
+		t.Fatalf("expiration sans l'année %q", annee)
 	}
 }

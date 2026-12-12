@@ -100,6 +100,18 @@ func TestDate(t *testing.T) {
 	}
 }
 
+// TestDeadline: a deadline carries its year, unlike date.
+func TestDeadline(t *testing.T) {
+	ref := horlogeFixe(t)
+	v := time.Date(2027, 1, 2, 9, 44, 0, 0, ref.Location()).Unix()
+	if got := deadline(v); got != "02/01/2027 09:44" {
+		t.Errorf("deadline = %q", got)
+	}
+	if got := deadline(int64(0)); got != "—" {
+		t.Errorf("deadline(0) = %q", got)
+	}
+}
+
 func TestTaille(t *testing.T) {
 	cas := []struct {
 		v    any
