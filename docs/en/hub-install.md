@@ -23,15 +23,15 @@ The container's port `8470/tcp` (web interface) is only reached by the proxy. Po
 
 ```sh
 mkdir relais && cd relais
-curl -fLO https://raw.githubusercontent.com/Ops-Lorva/relais/hub-1.33.0/docker-compose.yml
-curl -fLO https://raw.githubusercontent.com/Ops-Lorva/relais/hub-1.33.0/.env.example
-curl -fL --create-dirs -o deploy/hub/screen-seccomp.json https://raw.githubusercontent.com/Ops-Lorva/relais/hub-1.33.0/deploy/hub/screen-seccomp.json
+curl -fLO https://raw.githubusercontent.com/Ops-Lorva/relais/hub-1.33.1/docker-compose.yml
+curl -fLO https://raw.githubusercontent.com/Ops-Lorva/relais/hub-1.33.1/.env.example
+curl -fL --create-dirs -o deploy/hub/screen-seccomp.json https://raw.githubusercontent.com/Ops-Lorva/relais/hub-1.33.1/deploy/hub/screen-seccomp.json
 cp .env.example .env
 chmod 600 .env
 echo "RELAIS_MASTER_KEY=$(openssl rand -base64 32)" >> .env
 ```
 
-Without `openssl`: `docker run --rm ghcr.io/ops-lorva/relais-hub:1.33.0 genkey` prints a key.
+Without `openssl`: `docker run --rm ghcr.io/ops-lorva/relais-hub:1.33.1 genkey` prints a key.
 
 **Copy the master key off the server right away**, into a password manager. Without it, nothing can be read any more: database, library, recordings, scripts, secrets. No backup can be restored either. It is never in a backup archive.
 
