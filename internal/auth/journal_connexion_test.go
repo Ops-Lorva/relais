@@ -10,8 +10,8 @@ import (
 
 // TestConnexionJournalisee: a password accepted is written to the journal
 // with the client's address; a refusal too, the same way whether the
-// address is an account's or not (no account linked, the typed address
-// bounded), never the password, and at most once per address and minute.
+// address is an account's or not (no account linked), the typed address
+// only when it is an account's, never the password, and at most once per address and minute.
 // An elevation issued is written with the address.
 func TestConnexionJournalisee(t *testing.T) {
 	journal.OublierEchecs()
@@ -47,12 +47,13 @@ func TestConnexionJournalisee(t *testing.T) {
 	if l := lignes("journal.login_failed"); len(l) != 1 {
 		t.Fatalf("échec répété : %q", l)
 	}
+	// A password typed in the e-mail field matches no account: it is not
+	// written, a marker stands for it.
 	journal.OublierEchecs()
-	long := strings.Repeat("a", 300) + "\n@example.test"
-	requete(h, "POST", "/login", url.Values{"email": {long}, "mot_de_passe": {"mauvais mot de passe secret"}})
+	requete(h, "POST", "/login", url.Values{"email": {"mon mot de passe secret"}, "mot_de_passe": {"x"}})
 	l := lignes("journal.login_failed")
-	if len(l) != 2 || !strings.HasPrefix(l[1], "||192.0.2.10 · aaaa") || len(l[1]) > 120 || strings.Contains(l[1], "\n") {
-		t.Fatalf("échec, adresse longue : %q", l)
+	if len(l) != 2 || l[1] != "||192.0.2.10 · unknown" {
+		t.Fatalf("failure, unknown account: %q", l)
 	}
 	var n int
 	d.DB.QueryRow(`SELECT COUNT(*) FROM journal WHERE detail LIKE '%secret%' OR acteur LIKE '%secret%'`).Scan(&n)
