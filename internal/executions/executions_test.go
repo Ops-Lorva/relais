@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -1202,5 +1203,39 @@ func TestExecutionsFiltres(t *testing.T) {
 	corps = obtenir(b.hub(lea), "/executions/"+a).Body.String()
 	if !strings.Contains(corps, `<div class="crumb"><a href="/executions">`) || !strings.Contains(corps, `id="etapes"`) {
 		t.Errorf("fiche :\n%s", corps)
+	}
+}
+
+// TestBoitierSansSiteNonLancable: a box without a site is the admin's
+// only for launching too: neither read for a launch nor offered in the
+// boxes' list to a technician.
+func TestBoitierSansSiteNonLancable(t *testing.T) {
+	b := nouveauBanc(t)
+	if _, err := b.d.DB.Exec(`UPDATE boitiers SET site_id = NULL WHERE id = 1`); err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	if _, err := (&hub{d: b.d}).lireBoitier(ctx, lea, 1); !errors.Is(err, ErrIntrouvable) {
+		t.Errorf("Léa lit le boîtier sans site : %v", err)
+	}
+	l, err := boitiersVisibles(ctx, b.d, lea)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, x := range l {
+		if x.ID == 1 {
+			t.Error("boîtier sans site proposé à Léa")
+		}
+	}
+	if _, err := (&hub{d: b.d}).lireBoitier(ctx, bruno, 1); err != nil {
+		t.Errorf("Bruno : %v", err)
+	}
+	l, _ = boitiersVisibles(ctx, b.d, bruno)
+	vu := false
+	for _, x := range l {
+		vu = vu || x.ID == 1
+	}
+	if !vu {
+		t.Error("boîtier sans site absent pour Bruno")
 	}
 }

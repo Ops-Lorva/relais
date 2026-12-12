@@ -14,7 +14,6 @@ import (
 
 	"github.com/Ops-Lorva/relais/internal/agentproto"
 	"github.com/Ops-Lorva/relais/internal/app"
-	"github.com/Ops-Lorva/relais/internal/auth"
 	"github.com/Ops-Lorva/relais/internal/connexions"
 	"github.com/Ops-Lorva/relais/internal/fiche"
 	"github.com/Ops-Lorva/relais/internal/formulaire"
@@ -417,9 +416,10 @@ func lienTerminal(boitierID int64, s script) string {
 }
 
 // boitiersVisibles returns the non-revoked boxes u sees, by name; not the
-// lite boxes, which run no script.
+// lite boxes, which run no script, nor for a non-admin those without a
+// site (filtreExecutions).
 func boitiersVisibles(ctx context.Context, d *app.Deps, u *app.Utilisateur) ([]boitier, error) {
-	filtre, args := auth.FiltreBoitiers(u, "b")
+	filtre, args := filtreExecutions(u)
 	rows, err := d.DB.QueryContext(ctx, `SELECT b.id, b.nom, b.site_id, IFNULL(s.nom, ''), IFNULL(b.version_agent, '') FROM boitiers b
 		LEFT JOIN sites s ON s.id = b.site_id WHERE b.revoque_le IS NULL AND b.mode != ? AND `+filtre+` ORDER BY b.nom COLLATE NOCASE`,
 		append([]any{agentproto.ModeLite}, args...)...)

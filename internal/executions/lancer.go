@@ -52,12 +52,13 @@ func (b boitier) Titre() string {
 }
 
 // lireBoitier reads box id if it is visible to u; ErrIntrouvable
-// otherwise (absent, revoked or of another site).
+// otherwise (absent, revoked, of another site, or without a site for a
+// non-admin, as filtreExecutions).
 func (h *hub) lireBoitier(ctx context.Context, u *app.Utilisateur, id int64) (boitier, error) {
 	var b boitier
 	var site sql.NullInt64
 	var version string
-	filtre, args := auth.FiltreBoitiers(u, "b")
+	filtre, args := filtreExecutions(u)
 	err := h.d.DB.QueryRowContext(ctx, `SELECT b.id, b.nom, b.site_id, IFNULL(s.nom, ''), IFNULL(b.version_agent, '') FROM boitiers b
 		LEFT JOIN sites s ON s.id = b.site_id WHERE b.id = ? AND b.revoque_le IS NULL AND `+filtre, append([]any{id}, args...)...).
 		Scan(&b.ID, &b.Nom, &site, &b.Site, &version)
