@@ -437,8 +437,8 @@ func planSite() plan {
 	return p
 }
 
-// TestTopologyLayout: one drawn node per device; the racks side by side,
-// their frames starting on the same line; see verifierPlan.
+// TestTopologyLayout: one drawn node per device; rack B, fed by rack A,
+// on the level under it; see verifierPlan.
 func TestTopologyLayout(t *testing.T) {
 	p := planSite()
 	topo := p.topologie()
@@ -471,7 +471,7 @@ func TestTopologyLayout(t *testing.T) {
 			t.Errorf("cadre %s : chemin %q", c.Name, c.Path)
 		}
 	}
-	verifierPlan(t, l, 2)
+	verifierPlan(t, topo.Arbres, l, 2)
 	// Inside its frame, a rack reads from upstream to downstream.
 	y := map[int64]int{}
 	for _, n := range l.Nodes {
@@ -506,7 +506,7 @@ func TestTopologyLayoutScatteredRack(t *testing.T) {
 	if len(topo.Arbres) != 2 {
 		t.Fatalf("%d arbres", len(topo.Arbres))
 	}
-	verifierPlan(t, LayOutTopology(topo.Arbres, "/r/"), 3)
+	verifierPlan(t, topo.Arbres, LayOutTopology(topo.Arbres, "/r/"), 3)
 }
 
 // TestTopologyLayoutWithoutRacks: a site without any rack, and a firewall
@@ -516,17 +516,197 @@ func TestTopologyLayoutWithoutRacks(t *testing.T) {
 	for _, id := range []int64{1, 2, 3, 4, 5, 9} {
 		p.baie(id, 0, "")
 	}
-	verifierPlan(t, LayOutTopology(p.topologie().Arbres, "/r/"), 0)
+	a := p.topologie().Arbres
+	verifierPlan(t, a, LayOutTopology(a, "/r/"), 0)
 	q := planSite()
 	q.baie(1, 0, "")
-	verifierPlan(t, LayOutTopology(q.topologie().Arbres, "/r/"), 2)
+	a = q.topologie().Arbres
+	verifierPlan(t, a, LayOutTopology(a, "/r/"), 2)
+}
+
+// cadres returns the frames of a plan by rack name.
+func cadres(l TopologyLayout) map[string]RackFrame {
+	m := map[string]RackFrame{}
+	for _, c := range l.Racks {
+		m[c.Name] = c
+	}
+	return m
+}
+
+// TestTopologyLayoutLevels: rack A feeds racks B and C, rack B feeds rack
+// D: three levels, B and C side by side under A, D under B; rack B fed
+// twice, its second device entered from the side.
+func TestTopologyLayoutLevels(t *testing.T) {
+	var p plan
+	p.eq(1, "fw-01", "pare-feu", 4)
+	p.eq(2, "sw-core-01", "switch", 24)
+	p.eq(3, "sw-b", "switch", 24)
+	p.eq(4, "sw-c", "switch", 24)
+	p.eq(5, "sw-d", "switch", 24)
+	p.eq(6, "ap-d", "borne", 1)
+	p.eq(7, "sw-b2", "switch", 24)
+	p.baie(1, 10, "Rack A")
+	p.baie(2, 10, "Rack A")
+	p.baie(3, 11, "Rack B")
+	p.baie(7, 11, "Rack B")
+	p.baie(4, 12, "Rack C")
+	p.baie(5, 13, "Rack D")
+	p.texte(1, 1, "Arrivée opérateur")
+	p.relier(1, 2, FaceAvant, 2, 24, FaceAvant)
+	p.relier(2, 1, FaceAvant, 3, 24, FaceAvant)
+	p.relier(2, 2, FaceAvant, 4, 24, FaceAvant)
+	p.relier(2, 3, FaceAvant, 7, 24, FaceAvant)
+	p.relier(3, 1, FaceAvant, 5, 24, FaceAvant)
+	p.relier(5, 1, FaceAvant, 6, 1, FaceAvant)
+	a := p.topologie().Arbres
+	l := LayOutTopology(a, "/r/")
+	verifierPlan(t, a, l, 4)
+	if len(l.Edges) != 7 {
+		t.Errorf("%d liens tracés, 7 attendus", len(l.Edges))
+	}
+	c := cadres(l)
+	if !(c["Rack A"].Y < c["Rack B"].Y && c["Rack B"].Y == c["Rack C"].Y && c["Rack C"].Y < c["Rack D"].Y) {
+		t.Errorf("niveaux : %+v", c)
+	}
+	if c["Rack B"].X > c["Rack C"].X {
+		t.Errorf("B à droite de C : %+v", c)
+	}
+	// A rack linked to by a rack other than its feeder: that link becomes
+	// "also linked to" on the device, instead of a line going back up.
+	p.eq(8, "sw-c2", "switch", 24)
+	p.baie(8, 12, "Rack C")
+	p.relier(5, 2, FaceAvant, 8, 24, FaceAvant)
+	a = p.topologie().Arbres
+	l = LayOutTopology(a, "/r/")
+	verifierPlan(t, a, l, 4)
+	if len(l.Edges) != 7 {
+		t.Errorf("%d liens tracés, 7 attendus", len(l.Edges))
+	}
+	for _, n := range l.Nodes {
+		if n.ID == 8 && (len(n.Aussi) != 1 || n.Aussi[0].VersID != 5 || n.Aussi[0].Ports() != "2 ↔ 24" || n.Lien.Ports() != "") {
+			t.Errorf("sw-c2 : %+v / %+v", n.Lien, n.Aussi)
+		}
+	}
+	// The trees themselves are untouched.
+	var c2 func(n NoeudTopo) bool
+	c2 = func(n NoeudTopo) bool {
+		if n.ID == 8 {
+			return len(n.Aussi) == 0 && n.Lien.Ports() == "2 ↔ 24"
+		}
+		return slices.ContainsFunc(n.Enfants, c2)
+	}
+	if !c2(a[0]) {
+		t.Error("les arbres ont changé")
+	}
+}
+
+// TestTopologyLayoutFourRacks: rack A feeds four racks: one level under
+// it, A centred over them.
+func TestTopologyLayoutFourRacks(t *testing.T) {
+	var p plan
+	p.eq(1, "fw-01", "pare-feu", 4)
+	p.eq(2, "sw-core-01", "switch", 24)
+	p.baie(1, 10, "Rack A")
+	p.baie(2, 10, "Rack A")
+	p.relier(1, 2, FaceAvant, 2, 24, FaceAvant)
+	for k := int64(0); k < 4; k++ {
+		p.eq(3+k, "sw-"+string(rune('b'+k)), "switch", 24)
+		p.baie(3+k, 11+k, "Rack "+string(rune('B'+k)))
+		p.relier(2, int(1+k), FaceAvant, 3+k, 24, FaceAvant)
+		p.eq(10+k, "ap-"+string(rune('b'+k)), "borne", 1)
+		p.relier(3+k, 1, FaceAvant, 10+k, 1, FaceAvant)
+	}
+	a := p.topologie().Arbres
+	l := LayOutTopology(a, "/r/")
+	verifierPlan(t, a, l, 5)
+	if len(l.Edges) != 9 {
+		t.Errorf("%d liens tracés, 9 attendus", len(l.Edges))
+	}
+	c := cadres(l)
+	gauche, droite := c["Rack B"], c["Rack E"]
+	for _, n := range []string{"Rack B", "Rack C", "Rack D", "Rack E"} {
+		if c[n].Y != gauche.Y || c[n].Y <= c["Rack A"].Y {
+			t.Errorf("%s : %+v", n, c)
+		}
+	}
+	if !(gauche.X < c["Rack C"].X && c["Rack C"].X < c["Rack D"].X && c["Rack D"].X < droite.X) {
+		t.Errorf("ordre : %+v", c)
+	}
+	milieu := c["Rack A"].X + c["Rack A"].W/2
+	if d := milieu - (gauche.X+droite.X+droite.W)/2; d < -topoGapX || d > topoGapX {
+		t.Errorf("A pas centré sur ses baies : écart %d", d)
+	}
+}
+
+// TestTopologyLayoutThroughAHall: a switch outside any rack, under rack A,
+// feeds rack B: B one level under A, the link going down.
+func TestTopologyLayoutThroughAHall(t *testing.T) {
+	var p plan
+	p.eq(1, "fw-01", "pare-feu", 4)
+	p.eq(2, "sw-core-01", "switch", 24)
+	p.eq(3, "sw-hall", "switch", 8)
+	p.eq(4, "ap-hall", "borne", 1)
+	p.eq(5, "sw-b", "switch", 24)
+	p.eq(6, "ap-b", "borne", 1)
+	p.baie(1, 10, "Rack A")
+	p.baie(2, 10, "Rack A")
+	p.baie(5, 11, "Rack B")
+	p.relier(1, 2, FaceAvant, 2, 24, FaceAvant)
+	p.relier(2, 1, FaceAvant, 3, 8, FaceAvant)
+	p.relier(3, 1, FaceAvant, 4, 1, FaceAvant)
+	p.relier(3, 2, FaceAvant, 5, 24, FaceAvant)
+	p.relier(5, 1, FaceAvant, 6, 1, FaceAvant)
+	a := p.topologie().Arbres
+	l := LayOutTopology(a, "/r/")
+	verifierPlan(t, a, l, 2)
+	if len(l.Edges) != 5 {
+		t.Errorf("%d liens tracés, 5 attendus", len(l.Edges))
+	}
+}
+
+// niveauxBaies returns the rack tree of a topology: the rack that feeds
+// each rack (0: none) and its level. A rack hangs under the rack of the
+// nearest racked ancestor of its device closest to the root (the first in
+// the walk on a tie); a rack fed by none is on level 0.
+func niveauxBaies(arbres []NoeudTopo) (parent, niveau map[int64]int64) {
+	parent, niveau = map[int64]int64{}, map[int64]int64{}
+	prof := map[int64]int{}
+	var marcher func(n NoeudTopo, d int, amont int64)
+	marcher = func(n NoeudTopo, d int, amont int64) {
+		if n.Texte == "" && n.BaieID != 0 {
+			if p, vu := prof[n.BaieID]; !vu || d < p {
+				prof[n.BaieID], parent[n.BaieID] = d, amont
+			}
+			amont = n.BaieID
+		}
+		for _, e := range n.Enfants {
+			marcher(e, d+1, amont)
+		}
+	}
+	for _, a := range arbres {
+		marcher(a, 0, 0)
+	}
+	var niv func(b int64) int64
+	niv = func(b int64) int64 {
+		if parent[b] == 0 {
+			return 0
+		}
+		return niv(parent[b]) + 1
+	}
+	for b := range parent {
+		niveau[b] = niv(b)
+	}
+	return parent, niveau
 }
 
 // verifierPlan checks a plan: nodes inside it and apart; one frame per
-// rack (nbBaies), all starting on the same line, holding each device of
-// its rack and no other node, apart from each other; each edge from the
-// side of a node to the side of another, crossing no box.
-func verifierPlan(t *testing.T, l TopologyLayout, nbBaies int) {
+// rack (nbBaies), holding each device of its rack and no other node, apart
+// from each other; the racks in levels (niveauxBaies), the frames of a
+// level starting on the same line, each level strictly below the one
+// above, a rack over the racks it feeds; each edge from the side of a
+// node to the side of another, never going up, crossing no box and no
+// frame but those of its ends.
+func verifierPlan(t *testing.T, arbres []NoeudTopo, l TopologyLayout, nbBaies int) {
 	t.Helper()
 	for i, a := range l.Nodes {
 		if a.X < 0 || a.Y < 0 || a.X+topoNodeW > l.Width || a.Y+a.H > l.Height {
@@ -541,10 +721,26 @@ func verifierPlan(t *testing.T, l TopologyLayout, nbBaies int) {
 	if len(l.Racks) != nbBaies {
 		t.Errorf("%d cadres, %d attendus : %+v", len(l.Racks), nbBaies, l.Racks)
 	}
+	parent, niveau := niveauxBaies(arbres)
 	for i, c := range l.Racks {
 		cadre := rect{c.X, c.Y, c.W, c.H}
-		if c.Y != l.Racks[0].Y {
-			t.Errorf("cadre %s à %d, %s à %d", c.Name, c.Y, l.Racks[0].Name, l.Racks[0].Y)
+		for _, d := range l.Racks {
+			switch {
+			case niveau[d.ID] == niveau[c.ID] && d.Y != c.Y:
+				t.Errorf("niveau %d : cadre %s à %d, %s à %d", niveau[c.ID], c.Name, c.Y, d.Name, d.Y)
+			case niveau[d.ID] > niveau[c.ID] && d.Y <= c.Y+c.H:
+				t.Errorf("cadre %s (niveau %d) pas sous %s (niveau %d)", d.Name, niveau[d.ID], c.Name, niveau[c.ID])
+			}
+		}
+		// Over the racks it feeds: its middle within their span.
+		g, d := l.Width, 0
+		for _, k := range l.Racks {
+			if parent[k.ID] == c.ID {
+				g, d = min(g, k.X), max(d, k.X+k.W)
+			}
+		}
+		if m := c.X + c.W/2; d > 0 && (m < g || m > d) {
+			t.Errorf("cadre %s (milieu %d) pas au-dessus des baies qu'elle alimente (%d à %d)", c.Name, m, g, d)
 		}
 		for _, n := range l.Nodes {
 			dedans := n.Texte == "" && n.BaieID == c.ID
@@ -564,19 +760,28 @@ func verifierPlan(t *testing.T, l TopologyLayout, nbBaies int) {
 			}
 		}
 	}
-	bord := func(x, y int) bool {
-		return slices.ContainsFunc(l.Nodes, func(n PlacedNode) bool {
+	// bord returns the node whose side holds (x, y).
+	bord := func(x, y int) (PlacedNode, bool) {
+		for _, n := range l.Nodes {
 			dansX, dansY := x >= n.X && x <= n.X+topoNodeW, y >= n.Y && y <= n.Y+n.H
-			return dansX && (y == n.Y || y == n.Y+n.H) || dansY && (x == n.X || x == n.X+topoNodeW)
-		})
+			if dansX && (y == n.Y || y == n.Y+n.H) || dansY && (x == n.X || x == n.X+topoNodeW) {
+				return n, true
+			}
+		}
+		return PlacedNode{}, false
 	}
 	for _, d := range l.Edges {
 		pts := points(t, d)
-		if a, z := pts[0], pts[len(pts)-1]; !bord(a[0], a[1]) || !bord(z[0], z[1]) {
+		a, okA := bord(pts[0][0], pts[0][1])
+		z, okZ := bord(pts[len(pts)-1][0], pts[len(pts)-1][1])
+		if !okA || !okZ {
 			t.Errorf("lien %q : pas d'un bord de boîte à un autre", d)
 		}
 		for k := 1; k < len(pts); k++ {
 			a, b := pts[k-1], pts[k]
+			if b[1] < a[1] {
+				t.Errorf("lien %q : remonte", d)
+			}
 			seg := rect{min(a[0], b[0]), min(a[1], b[1]), max(a[0], b[0]) - min(a[0], b[0]), max(a[1], b[1]) - min(a[1], b[1])}
 			for _, n := range l.Nodes {
 				// The interior of the box: a segment along its edge does
@@ -584,6 +789,20 @@ func verifierPlan(t *testing.T, l TopologyLayout, nbBaies int) {
 				in := rect{n.X + 1, n.Y + 1, topoNodeW - 2, n.H - 2}
 				if seg.x <= in.x+in.w && in.x <= seg.x+seg.w && seg.y <= in.y+in.h && in.y <= seg.y+seg.h {
 					t.Errorf("lien %q traverse %s%s", d, n.Nom, n.Texte)
+				}
+			}
+		}
+		for _, c := range l.Racks {
+			bout := func(n PlacedNode) bool { return n.Texte == "" && n.BaieID == c.ID }
+			if bout(a) || bout(z) {
+				continue
+			}
+			in := rect{c.X + 1, c.Y + 1, c.W - 2, c.H - 2}
+			for k := 1; k < len(pts); k++ {
+				p, q := pts[k-1], pts[k]
+				seg := rect{min(p[0], q[0]), min(p[1], q[1]), max(p[0], q[0]) - min(p[0], q[0]), max(p[1], q[1]) - min(p[1], q[1])}
+				if seg.x <= in.x+in.w && in.x <= seg.x+seg.w && seg.y <= in.y+in.h && in.y <= seg.y+seg.h {
+					t.Errorf("lien %q traverse le cadre %s", d, c.Name)
 				}
 			}
 		}
