@@ -150,10 +150,6 @@ The hub and the agent are released separately:
 
 There is no `latest` image: pin the version in `docker-compose.yml`. An older agent keeps working with a newer hub; upgrade the hub first.
 
-## Out of scope
-
-Automatic inventory, brands other than Cisco in the official catalogue, mobile app.
-
 ## Development
 
 ```sh

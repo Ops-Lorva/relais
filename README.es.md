@@ -150,10 +150,6 @@ El hub y el agente se publican por separado:
 
 No hay imagen `latest`: fije la versión en `docker-compose.yml`. Un agente más antiguo sigue funcionando con un hub más reciente; actualice primero el hub.
 
-## Fuera de alcance
-
-Inventario automático, otras marcas que Cisco en el catálogo oficial, aplicación móvil.
-
 ## Desarrollo
 
 ```sh
