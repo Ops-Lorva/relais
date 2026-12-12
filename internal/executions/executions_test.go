@@ -968,6 +968,43 @@ func TestAutreSite(t *testing.T) {
 	}
 }
 
+// TestBoitierSansSite: the executions of a box without a site are the
+// admin's only, as the box itself (auth.PeutVoirSite): neither listed,
+// nor shown, followed, cancelled or downloaded by a technician, even one
+// who launched them before the box lost its site.
+func TestBoitierSansSite(t *testing.T) {
+	b := nouveauBanc(t)
+	id := b.lancer(lea, 1, scriptDiag, url.Values{"cible": {"192.0.2.1"}})
+	if _, err := b.d.DB.Exec(`UPDATE boitiers SET site_id = NULL WHERE id = 1`); err != nil {
+		t.Fatal(err)
+	}
+	h := b.hub(lea)
+	for _, chemin := range []string{"/executions/" + id, "/executions/" + id + "/events", "/executions/" + id + "/files/1"} {
+		// A visible execution's events are a stream: bounded here.
+		ctx, annuler := context.WithTimeout(context.Background(), 2*time.Second)
+		w := servir(h, httptest.NewRequest(http.MethodGet, chemin, nil).WithContext(ctx))
+		annuler()
+		if w.Code != http.StatusNotFound {
+			t.Errorf("GET %s : %d", chemin, w.Code)
+		}
+	}
+	if w := poster(h, "/executions/"+id+"/cancel", nil); w.Code != http.StatusNotFound {
+		t.Errorf("annulation : %d", w.Code)
+	}
+	if corps := obtenir(h, "/executions").Body.String(); strings.Contains(corps, `href="/executions/`+id+`"`) {
+		t.Error("exécution listée à Léa")
+	}
+	if corps := obtenir(h, "/executions").Body.String(); strings.Contains(corps, "Relais-01") {
+		t.Error("boîtier sans site proposé au filtre de Léa")
+	}
+	if w := obtenir(b.hub(bruno), "/executions/"+id); w.Code != http.StatusOK {
+		t.Errorf("Bruno : %d", w.Code)
+	}
+	if corps := obtenir(b.hub(bruno), "/executions").Body.String(); !strings.Contains(corps, `href="/executions/`+id+`"`) {
+		t.Error("exécution absente pour Bruno")
+	}
+}
+
 // TestEchecNotifie: a failure (hub or local execution) publishes
 // execution.echec with the execution and the script.
 func TestEchecNotifie(t *testing.T) {

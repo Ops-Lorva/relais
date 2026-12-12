@@ -86,14 +86,38 @@ func scannerExecution(sc interface{ Scan(...any) error }) (ligneExecution, error
 }
 
 // lireExecution reads execution id if u sees its box (rights of the box's
-// current site).
+// current site; a box without a site: admin only, auth.PeutVoirSite).
 func lireExecution(ctx context.Context, d *app.Deps, u *app.Utilisateur, id string) (ligneExecution, error) {
 	filtre, args := auth.FiltreBoitiers(u, "b")
 	e, err := scannerExecution(d.DB.QueryRowContext(ctx, selectionExecutions+` WHERE x.id = ? AND `+filtre, append([]any{id}, args...)...))
 	if errors.Is(err, sql.ErrNoRows) {
 		return e, ErrIntrouvable
 	}
-	return e, err
+	if err != nil {
+		return e, err
+	}
+	var site sql.NullInt64
+	if err := d.DB.QueryRowContext(ctx, `SELECT site_id FROM boitiers WHERE id = ?`, e.BoitierID).Scan(&site); err != nil {
+		return e, err
+	}
+	var siteID *int64
+	if site.Valid {
+		siteID = &site.Int64
+	}
+	if !auth.PeutVoirSite(u, siteID) {
+		return ligneExecution{}, ErrIntrouvable
+	}
+	return e, nil
+}
+
+// filtreExecutions is auth.FiltreBoitiers for the executions' lists:
+// those of a box without a site are left to the admins, as lireExecution.
+func filtreExecutions(u *app.Utilisateur) (string, []any) {
+	filtre, args := auth.FiltreBoitiers(u, "b")
+	if !u.EstAdmin() {
+		filtre += " AND b.site_id IS NOT NULL"
+	}
+	return filtre, args
 }
 
 // executionVisible reads the request's execution {exec}; unknown or
@@ -340,7 +364,7 @@ func (h *hub) pageHistorique(w http.ResponseWriter, r *http.Request) {
 		f.Etat = ""
 	}
 	v := vueHistorique{Filtres: f}
-	filtre, args := auth.FiltreBoitiers(u, "b")
+	filtre, args := filtreExecutions(u)
 	where := ` WHERE ` + filtre
 	if f.Boitier != 0 {
 		where += ` AND x.boitier_id = ?`
@@ -408,7 +432,7 @@ func (h *hub) pageHistorique(w http.ResponseWriter, r *http.Request) {
 		erreurInterne(w, r, err)
 		return
 	}
-	filtreB, argsB := auth.FiltreBoitiers(u, "b")
+	filtreB, argsB := filtreExecutions(u)
 	for _, c := range []struct {
 		dest *[]choixFiltre
 		q    string

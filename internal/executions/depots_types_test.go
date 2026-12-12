@@ -167,9 +167,10 @@ func TestDepotTypeEleve(t *testing.T) {
 	if j := b.journal("executions.audit.file_downloaded"); len(j) != 1 || !strings.HasSuffix(j[0], " notes.txt") {
 		t.Errorf("journal du dépôt autre : %q", j)
 	}
-	// Box without a site: technician refused, like a version without a site.
+	// Box without a site: technician refused, its executions are the
+	// admin's only (404, as an invisible execution).
 	b.d.DB.Exec(`UPDATE boitiers SET site_id = NULL WHERE id = 1`)
-	if w := obtenir(b.hub(marc), chemin(startup)); w.Code != http.StatusForbidden {
+	if w := obtenir(b.hub(marc), chemin(startup)); w.Code != http.StatusNotFound {
 		t.Errorf("Marc, boîtier sans site : %d", w.Code)
 	}
 	// The admin: in clear, logged.
