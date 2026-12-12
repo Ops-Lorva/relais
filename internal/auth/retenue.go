@@ -5,8 +5,6 @@ import (
 	"database/sql"
 	"errors"
 	"log"
-	"strconv"
-	"strings"
 	"time"
 
 	"github.com/Ops-Lorva/relais/internal/app"
@@ -58,28 +56,18 @@ func mdpRetenu(ctx context.Context, d *app.Deps, id int64, adresse string, maint
 	return n == 0, err
 }
 
-// mdpEchec counts a failed password of the account at maintenant.
+// mdpEchec counts a failed password of the account at maintenant, in one
+// statement: simultaneous failures are all counted.
 func mdpEchec(ctx context.Context, d *app.Deps, id int64, maintenant time.Time) error {
-	var n, derniere int64
-	err := d.DB.QueryRowContext(ctx, `SELECT failures, updated_at FROM auth_throttles WHERE user_id = ? AND kind = ?`, id, kindPassword).Scan(&n, &derniere)
-	if err != nil && !errors.Is(err, sql.ErrNoRows) {
-		return err
-	}
-	if maintenant.Sub(time.Unix(derniere, 0)) > mdpOubli {
-		n = 0
-	}
-	n++
-	var jusqua int64
-	if n >= mdpLibres {
-		delai := mdpDelaiMax
-		if k := n - mdpLibres; k < 8 {
-			delai = min(mdpDelai<<k, mdpDelaiMax)
-		}
-		jusqua = maintenant.Add(delai).Unix()
-	}
-	_, err = d.DB.ExecContext(ctx, `INSERT INTO auth_throttles (user_id, kind, failures, locked_until, updated_at) VALUES (?, ?, ?, ?, ?)
-		ON CONFLICT (user_id, kind) DO UPDATE SET failures = excluded.failures, locked_until = excluded.locked_until, updated_at = excluded.updated_at`,
-		id, kindPassword, n, jusqua, maintenant.Unix())
+	const n = `CASE WHEN auth_throttles.updated_at < ?4 THEN 1 ELSE auth_throttles.failures + 1 END`
+	_, err := d.DB.ExecContext(ctx, `INSERT INTO auth_throttles (user_id, kind, failures, locked_until, updated_at) VALUES (?1, ?2, 1, 0, ?3)
+		ON CONFLICT (user_id, kind) DO UPDATE SET
+			failures = `+n+`,
+			locked_until = CASE WHEN `+n+` < ?5 THEN 0
+				WHEN `+n+` - ?5 < 8 THEN ?3 + min(?6 << (`+n+` - ?5), ?7) ELSE ?3 + ?7 END,
+			updated_at = ?3`,
+		id, kindPassword, maintenant.Unix(), maintenant.Add(-mdpOubli).Unix(),
+		mdpLibres, int64(mdpDelai/time.Second), int64(mdpDelaiMax/time.Second))
 	return err
 }
 
@@ -88,6 +76,30 @@ func mdpReussite(ctx context.Context, d *app.Deps, id int64) error {
 	_, err := d.DB.ExecContext(ctx, `UPDATE auth_throttles SET failures = 0, locked_until = 0 WHERE user_id = ? AND kind = ? AND (failures > 0 OR locked_until > 0)`,
 		id, kindPassword)
 	return err
+}
+
+// CheckCurrentPassword checks mdp, typed again from adresse by the
+// signed-in owner of account id whose hash is hash, under the login's
+// per-account throttle: a held-back account answers false, as a wrong
+// password would, a wrong password counts and a right one clears.
+func CheckCurrentPassword(ctx context.Context, d *app.Deps, id int64, hash, mdp, adresse string) (bool, error) {
+	retenu, err := mdpRetenu(ctx, d, id, adresse, horloge())
+	if err != nil {
+		return false, err
+	}
+	bon := VerifierMotDePasse(hash, mdp)
+	if bon && !retenu {
+		if retenu, err = mdpRetenu(ctx, d, id, adresse, horloge()); err != nil {
+			return false, err
+		}
+	}
+	switch {
+	case retenu:
+		return false, nil
+	case !bon:
+		return false, mdpEchec(ctx, d, id, horloge())
+	}
+	return true, mdpReussite(ctx, d, id)
 }
 
 // ClearPasswordThrottle clears the account's password throttle within
@@ -99,10 +111,13 @@ func ClearPasswordThrottle(ctx context.Context, tx *sql.Tx, id int64) error {
 	return err
 }
 
-// echecs counts second-factor failures per account: echecsMax within
-// echecsFenetre lock the account for dureeBlocage. Kept in the database;
-// a read or write error is logged and counts as "not locked", as the
-// limits per address still apply.
+// echecs counts second-factor failures per account: echecsMax attempts
+// without a success, none of them more than echecsFenetre after the one
+// before, lock the account for dureeBlocage. Each attempt is counted
+// before its check (reserver) and refunded by a success, so that a burst
+// of simultaneous attempts gets no more than echecsMax checks. Kept in the
+// database; a read or write error is logged and counts as "not locked", as
+// the limits per address still apply.
 type echecs struct{ d *app.Deps }
 
 // bloque says whether the account is locked at instant maintenant.
@@ -116,37 +131,38 @@ func (e *echecs) bloque(id int64, maintenant time.Time) bool {
 	return maintenant.Unix() < jusqua
 }
 
-// noter counts a failure and says whether it has just locked the account.
-// The failures of the window are kept as Unix seconds in failures_at.
-func (e *echecs) noter(id int64, maintenant time.Time) bool {
-	ctx := context.Background()
-	var liste string
-	err := e.d.DB.QueryRowContext(ctx, `SELECT failures_at FROM auth_throttles WHERE user_id = ? AND kind = ?`, id, kindSecondFactor).Scan(&liste)
-	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+// reserver counts an attempt of the account at maintenant, in one
+// statement, and says whether it may be checked: the account is not
+// locked and the attempt is within the first echecsMax. rang is the
+// attempt's rank, for noter; 0 after an error.
+func (e *echecs) reserver(id int64, maintenant time.Time) (rang int64, ok bool) {
+	var jusqua int64
+	err := e.d.DB.QueryRowContext(context.Background(), `INSERT INTO auth_throttles (user_id, kind, failures, updated_at) VALUES (?1, ?2, 1, ?3)
+		ON CONFLICT (user_id, kind) DO UPDATE SET
+			failures = CASE WHEN auth_throttles.locked_until > ?3 THEN auth_throttles.failures
+				WHEN auth_throttles.updated_at <= ?4 THEN 1 ELSE auth_throttles.failures + 1 END,
+			updated_at = CASE WHEN auth_throttles.locked_until > ?3 THEN auth_throttles.updated_at ELSE ?3 END
+		RETURNING failures, locked_until`,
+		id, kindSecondFactor, maintenant.Unix(), maintenant.Add(-echecsFenetre).Unix()).Scan(&rang, &jusqua)
+	if err != nil {
+		log.Printf("auth: second-factor failures: %v", err)
+		return 0, true
+	}
+	return rang, maintenant.Unix() >= jusqua && rang <= echecsMax
+}
+
+// noter records the failure of the attempt of rank rang and says whether
+// it has just locked the account: the last attempt of the budget locks it.
+func (e *echecs) noter(id, rang int64, maintenant time.Time) bool {
+	if rang != echecsMax {
+		return false
+	}
+	if _, err := e.d.DB.ExecContext(context.Background(), `UPDATE auth_throttles SET failures = 0, failures_at = '', locked_until = ?, updated_at = ?
+		WHERE user_id = ? AND kind = ?`, maintenant.Add(dureeBlocage).Unix(), maintenant.Unix(), id, kindSecondFactor); err != nil {
 		log.Printf("auth: second-factor failures: %v", err)
 		return false
 	}
-	limite := maintenant.Add(-echecsFenetre).Unix()
-	var recents []string
-	for _, s := range strings.Split(liste, ",") {
-		if t, err := strconv.ParseInt(s, 10, 64); err == nil && t > limite {
-			recents = append(recents, s)
-		}
-	}
-	recents = append(recents, strconv.FormatInt(maintenant.Unix(), 10))
-	var jusqua int64
-	bloque := len(recents) >= echecsMax
-	if bloque {
-		recents, jusqua = nil, maintenant.Add(dureeBlocage).Unix()
-	}
-	if _, err := e.d.DB.ExecContext(ctx, `INSERT INTO auth_throttles (user_id, kind, failures, failures_at, locked_until, updated_at) VALUES (?, ?, ?, ?, ?, ?)
-		ON CONFLICT (user_id, kind) DO UPDATE SET failures = excluded.failures, failures_at = excluded.failures_at,
-			locked_until = CASE WHEN excluded.locked_until > 0 THEN excluded.locked_until ELSE auth_throttles.locked_until END,
-			updated_at = excluded.updated_at`,
-		id, kindSecondFactor, len(recents), strings.Join(recents, ","), jusqua, maintenant.Unix()); err != nil {
-		log.Printf("auth: second-factor failures: %v", err)
-	}
-	return bloque
+	return true
 }
 
 // reussite clears the account's failures (not a running lockout).

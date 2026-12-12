@@ -173,6 +173,13 @@ func connecter(w http.ResponseWriter, r *http.Request, d *app.Deps, passkey bool
 	var nom, hash string
 	var actif bool
 	err := d.DB.QueryRowContext(ctx, `SELECT id, nom, mdp_hash, actif FROM utilisateurs WHERE email = ?`, email).Scan(&id, &nom, &hash, &actif)
+	// What was typed is only written to the journal when it is an
+	// account's address: a password typed in the wrong field must not land
+	// there (nor on stdout, where the journal is copied).
+	saisie := "unknown"
+	if err == nil {
+		saisie = saisieBornee(email)
+	}
 	// Unknown e-mail or pending invitation (mdp_hash "!"): same argon2
 	// computation as a real account, so that the timing reveals nothing.
 	if err != nil || !strings.HasPrefix(hash, "$argon2id$") {
@@ -190,15 +197,23 @@ func connecter(w http.ResponseWriter, r *http.Request, d *app.Deps, passkey bool
 	// The password is checked even when the account is held back: the
 	// answer, and its time, are those of a wrong password.
 	bon := VerifierMotDePasse(hash, mdp)
+	if compte && bon && !retenu {
+		// Wrong passwords sent meanwhile may have held the account back
+		// during the check.
+		if retenu, err = mdpRetenu(ctx, d, id, adresse, horloge()); err != nil {
+			erreurInterne(w, r, err)
+			return
+		}
+	}
 	if compte && !bon && !retenu {
 		if err := mdpEchec(ctx, d, id, horloge()); err != nil {
 			log.Printf("auth: password throttle: %v", err)
 		}
 	}
 	if !bon || !actif || retenu {
-		// The same line whether the address is an account's or not: no
-		// account linked, the typed address bounded; never the password.
-		if _, err := journal.EcrireEchec(ctx, d.DB, nil, "", nil, "journal.login_failed", adresse+" · "+saisieBornee(email),
+		// No account linked, whether the address is an account's or not;
+		// never the password.
+		if _, err := journal.EcrireEchec(ctx, d.DB, nil, "", nil, "journal.login_failed", adresse+" · "+saisie,
 			app.CleLimite(adresse)); err != nil {
 			log.Printf("auth: journal : %v", err)
 		}

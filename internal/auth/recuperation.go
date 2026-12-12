@@ -120,6 +120,7 @@ func reinitialiser(ctx context.Context, d *app.Deps, id int64, acteurID *int64, 
 	if err := tx.Commit(); err != nil {
 		return err
 	}
+	fermerWSFinies(ctx, d)
 	PublierClesRevoquees(d, id, acteurID, acteur, empreintes)
 	var email string
 	d.DB.QueryRowContext(ctx, `SELECT email FROM utilisateurs WHERE id = ?`, id).Scan(&email)

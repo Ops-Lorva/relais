@@ -321,6 +321,16 @@ func TestEvenementsTraduits(t *testing.T) {
 	}
 }
 
+// TestHeldBackTranslated: the count of events a box's budget held back
+// (internal/techniciens) has its label.
+func TestHeldBackTranslated(t *testing.T) {
+	for _, langue := range []string{"en", "fr", "es"} {
+		if l := i18n.T(langue, "notifications.detail.held_back"); l == "notifications.detail.held_back" {
+			t.Errorf("%s: no label", langue)
+		}
+	}
+}
+
 // TestWebhookLangueDuCreateur: the form no longer offers a language; the
 // target takes its creator's, frozen at creation.
 func TestWebhookLangueDuCreateur(t *testing.T) {

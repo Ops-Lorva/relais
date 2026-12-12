@@ -190,9 +190,14 @@ func changerMotDePasse(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 		erreurInterne(w, r, err)
 		return
 	}
+	bon, err := auth.CheckCurrentPassword(ctx, d, u.ID, hash, ancien, app.AdresseClient(r, d.Cfg.ProxiesFiables))
+	if err != nil {
+		erreurInterne(w, r, err)
+		return
+	}
 	message, errMdp := "", auth.CheckNewPassword(nouveau)
 	switch {
-	case !auth.VerifierMotDePasse(hash, ancien):
+	case !bon:
 		message = i18n.TC(ctx, "profile.password.wrong")
 	case errMdp != nil:
 		message = messageErreur(ctx, errMdp)
@@ -203,9 +208,12 @@ func changerMotDePasse(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 		auth.AfficherSecurite(w, r, message, http.StatusBadRequest)
 		return
 	}
-	hash, err := auth.HacherMotDePasse(nouveau)
+	hash, err = auth.HacherMotDePasse(nouveau)
 	if err == nil {
 		err = remplacerMotDePasse(ctx, d, u.ID, hash, auth.SessionHash(ctx))
+	}
+	if err == nil {
+		auth.CloseEndedWebSockets(ctx, d)
 	}
 	if err == nil {
 		err = journal.Ecrire(ctx, d.DB, &u.ID, u.Nom, nil, "journal.password_changed", "")

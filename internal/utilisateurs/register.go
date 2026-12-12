@@ -8,6 +8,7 @@ import (
 	"log"
 	"net/http"
 	"strconv"
+	"time"
 
 	"github.com/Ops-Lorva/relais/internal/app"
 	"github.com/Ops-Lorva/relais/internal/auth"
@@ -25,6 +26,9 @@ var gabarits = ui.Analyser(gabaritsFS, "gabarits/*.html")
 var catalogues embed.FS
 
 func init() { i18n.Enregistrer(catalogues, "i18n") }
+
+// essaisMotDePasse: password changes allowed per address and per minute.
+const essaisMotDePasse = 10
 
 // Register mounts the package's routes.
 func Register(mux *http.ServeMux, d *app.Deps) {
@@ -56,7 +60,7 @@ func Register(mux *http.ServeMux, d *app.Deps) {
 	mux.HandleFunc("POST /profile/keys", auth.ExigerElevation(d, func(w http.ResponseWriter, r *http.Request) { ajouterCle(w, r, d) }))
 	mux.HandleFunc("POST /profile/keys/{id}/remove", func(w http.ResponseWriter, r *http.Request) { retirerCle(w, r, d) })
 	mux.HandleFunc("POST /profile/language", func(w http.ResponseWriter, r *http.Request) { changerLangue(w, r, d) })
-	mux.HandleFunc("POST /profile/password", func(w http.ResponseWriter, r *http.Request) { changerMotDePasse(w, r, d) })
+	mux.HandleFunc("POST /profile/password", auth.NewLimiteur(d, essaisMotDePasse, time.Minute).Limiter(func(w http.ResponseWriter, r *http.Request) { changerMotDePasse(w, r, d) }))
 	mux.HandleFunc("POST /profile/pin", func(w http.ResponseWriter, r *http.Request) { tirerPIN(w, r, d) })
 	mux.HandleFunc("POST /profile/pin/choose", func(w http.ResponseWriter, r *http.Request) { choisirPIN(w, r, d) })
 	mux.HandleFunc("POST /profile/identifier", func(w http.ResponseWriter, r *http.Request) { changerIdentifiant(w, r, d) })

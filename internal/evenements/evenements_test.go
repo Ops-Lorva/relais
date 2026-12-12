@@ -145,7 +145,7 @@ func TestEvenementsInternes(t *testing.T) {
 }
 
 // TestAccesJamaisPerdus: the events that take an access away
-// (internal/acces) reach a subscriber whose queue is full, in addition to
+// (internal/acces), and compte.securite, reach a subscriber whose queue is full, in addition to
 // what it already holds; only the others are lost.
 func TestAccesJamaisPerdus(t *testing.T) {
 	b := NouveauBus()
@@ -162,7 +162,7 @@ func TestAccesJamaisPerdus(t *testing.T) {
 		b.Publier(Evenement{Type: BoitierEnLigne})
 	}
 	perdus := b.Pertes()
-	garantis := []Type{UtilisateurDroits, UtilisateurDesactive, UtilisateurCleRetiree, BoitierDeplace}
+	garantis := []Type{UtilisateurDroits, UtilisateurDesactive, UtilisateurCleRetiree, BoitierDeplace, CompteSecurite}
 	for _, ty := range garantis {
 		b.Publier(Evenement{Type: ty})
 	}

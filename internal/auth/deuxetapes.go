@@ -53,11 +53,11 @@ func nouveauControle(d *app.Deps) *controle {
 // webAuthnActif says whether passkeys are configured (non-empty RP ID).
 func webAuthnActif(d *app.Deps) bool { return d.Cfg.RPID != "" }
 
-// echec records a second-factor failure of u; at the fifth within 15 min,
-// the account is locked, the journal records it and connexion.echecs is
-// published.
-func (c *controle) echec(r *http.Request, u *app.Utilisateur) {
-	if !c.echecs.noter(u.ID, horloge()) {
+// echec records the failure of u's second-factor attempt of rank rang
+// (echecs.reserver); when it locks the account, the journal records it and
+// connexion.echecs is published.
+func (c *controle) echec(r *http.Request, u *app.Utilisateur, rang int64) {
+	if !c.echecs.noter(u.ID, rang, horloge()) {
 		return
 	}
 	adresse := app.AdresseClient(r, c.d.Cfg.ProxiesFiables)
@@ -106,7 +106,8 @@ func (c *controle) verifier(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/devices", http.StatusSeeOther)
 		return
 	}
-	if c.echecs.bloque(u.ID, horloge()) {
+	rang, ok := c.echecs.reserver(u.ID, horloge())
+	if !ok {
 		ui.Erreur(w, r, http.StatusTooManyRequests, i18n.TC(ctx, "auth.error.too_many"))
 		return
 	}
@@ -132,8 +133,13 @@ func (c *controle) verifier(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if facteur == "" {
-		c.echec(r, u)
+		c.echec(r, u, rang)
 		c.afficherVerification(w, r, i18n.TC(ctx, "verify.error.refused"))
+		return
+	}
+	// Other attempts may have locked the account during the check.
+	if c.echecs.bloque(u.ID, horloge()) {
+		ui.Erreur(w, r, http.StatusTooManyRequests, i18n.TC(ctx, "auth.error.too_many"))
 		return
 	}
 	c.echecs.reussite(u.ID)
@@ -212,6 +218,11 @@ func (c *controle) verifierPasskey(w http.ResponseWriter, r *http.Request, usage
 		repondreJSON(w, http.StatusBadRequest, map[string]string{"erreur": "requete"})
 		return false
 	}
+	rang, ok := c.echecs.reserver(u.ID, horloge())
+	if !ok {
+		repondreJSON(w, http.StatusTooManyRequests, map[string]string{"erreur": "bloque"})
+		return false
+	}
 	id, err := c.wa.TerminerConnexion(ctx, c.d, s.hash, usage, p.Defi, p.Reponse)
 	if err == nil && id != u.ID {
 		err = deuxfa.ErrPasskeyRefusee
@@ -221,8 +232,13 @@ func (c *controle) verifierPasskey(w http.ResponseWriter, r *http.Request, usage
 			erreurInterne(w, r, err)
 			return false
 		}
-		c.echec(r, u)
+		c.echec(r, u, rang)
 		repondreJSON(w, http.StatusForbidden, map[string]string{"erreur": "refusee"})
+		return false
+	}
+	// Other attempts may have locked the account during the check.
+	if c.echecs.bloque(u.ID, horloge()) {
+		repondreJSON(w, http.StatusTooManyRequests, map[string]string{"erreur": "bloque"})
 		return false
 	}
 	c.echecs.reussite(u.ID)

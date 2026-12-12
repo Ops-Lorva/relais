@@ -265,6 +265,7 @@ func appliquerReset(w http.ResponseWriter, r *http.Request, d *app.Deps, c reset
 		ui.Erreur(w, r, http.StatusNotFound, i18n.TC(ctx, "reset.error.invalid"))
 		return
 	}
+	auth.CloseEndedWebSockets(ctx, d)
 	if err := journal.Ecrire(ctx, d.DB, &c.ID, c.Nom, nil, "journal.password_reset", c.Email); err != nil {
 		log.Printf("utilisateurs: journal : %v", err)
 	}

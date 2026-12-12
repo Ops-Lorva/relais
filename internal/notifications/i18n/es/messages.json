@@ -16,6 +16,7 @@
   "notifications.detail.ssh_adresse": "Dirección SSH",
   "notifications.detail.site": "Sitio",
   "notifications.detail.refus": "Rechazos seguidos",
+  "notifications.detail.held_back": "No notificados",
   "notifications.detail.profil": "Perfil",
   "notifications.detail.precedent": "Perfil anterior",
   "notifications.detail.nouveau": "Nuevo",

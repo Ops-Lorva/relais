@@ -111,7 +111,7 @@ func TestEcrireEchecBorne(t *testing.T) {
 		t.Fatal("nouvelle fenêtre")
 	}
 	var n int
-	db.QueryRowContext(ctx, `SELECT COUNT(*) FROM journal`).Scan(&n)
+	db.QueryRowContext(ctx, `SELECT COUNT(*) FROM journal WHERE action <> ?`, ActionNonEcrits).Scan(&n)
 	if n != 5 {
 		t.Fatalf("%d lignes", n)
 	}
@@ -122,5 +122,34 @@ func TestEcrireEchecBorne(t *testing.T) {
 	}
 	if len(large.vus) > suiviesMax {
 		t.Fatalf("%d sources suivies", len(large.vus))
+	}
+}
+
+// TestDroppedFailuresSummarized: the failures dropped by the ceiling of a
+// window are told by one summary line, with their count per action, when
+// the next window opens.
+func TestDroppedFailuresSummarized(t *testing.T) {
+	ctx := context.Background()
+	db := base(t)
+	t0 := time.Unix(1000, 0)
+	b := nouvelleBorne(time.Minute, 2)
+	for i, action := range []string{"a", "a", "a", "b", "a", "b"} {
+		if _, err := b.ecrire(ctx, db, nil, "x", nil, action, "d", "192.0.2."+strconv.Itoa(i), t0); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := b.ecrire(ctx, db, nil, "x", nil, "a", "d", "192.0.2.1", t0.Add(61*time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	var detail string
+	var n int
+	db.QueryRowContext(ctx, `SELECT detail, (SELECT COUNT(*) FROM journal WHERE action = 'journal.failures_not_logged') FROM journal
+		WHERE action = 'journal.failures_not_logged'`).Scan(&detail, &n)
+	if n != 1 || detail != "4 (a 2, b 2)" {
+		t.Fatalf("summary: %d %q", n, detail)
+	}
+	db.QueryRowContext(ctx, `SELECT COUNT(*) FROM journal WHERE action IN ('a', 'b')`).Scan(&n)
+	if n != 3 {
+		t.Fatalf("%d failure lines", n)
 	}
 }

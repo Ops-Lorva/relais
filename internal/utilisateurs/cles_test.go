@@ -3,7 +3,9 @@ package utilisateurs
 import (
 	"crypto/ed25519"
 	"crypto/rand"
+	"fmt"
 	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"strconv"
 	"strings"
@@ -189,5 +191,54 @@ func TestProfilTheme(t *testing.T) {
 		if !strings.Contains(corps, m) {
 			t.Errorf("profil sans %q", m)
 		}
+	}
+}
+
+// changerDepuis posts a password change from address adresse.
+func changerDepuis(h http.Handler, c *http.Cookie, adresse, ancien string) *httptest.ResponseRecorder {
+	form := url.Values{"ancien": {ancien}, "nouveau": {"nouveau mot de passe"}, "confirmation": {"nouveau mot de passe"}}
+	r := httptest.NewRequest("POST", "/profile/password", strings.NewReader(form.Encode()))
+	r.RemoteAddr = adresse + ":5000"
+	r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	r.AddCookie(c)
+	w := httptest.NewRecorder()
+	h.ServeHTTP(w, r)
+	return w
+}
+
+// TestChangePasswordThrottledPerAccount: guessing the current password
+// from a session holds the account back as failed logins do: after five
+// wrong ones, the right one is refused too.
+func TestChangePasswordThrottledPerAccount(t *testing.T) {
+	d, h := hub(t)
+	id, c := compte(t, d, "Bruno", "technicien")
+	ancien := "mot de passe initial"
+	hash, _ := auth.HacherMotDePasse(ancien)
+	d.DB.Exec(`UPDATE utilisateurs SET mdp_hash = ? WHERE id = ?`, hash, id)
+	for i := 1; i <= 5; i++ {
+		if w := changerDepuis(h, c, fmt.Sprintf("198.51.100.%d", i), "faux"); w.Code != http.StatusBadRequest {
+			t.Fatalf("wrong password %d: %d", i, w.Code)
+		}
+	}
+	if w := changerDepuis(h, c, "198.51.100.99", ancien); w.Code != http.StatusBadRequest {
+		t.Fatalf("right password while held back: %d", w.Code)
+	}
+	d.DB.QueryRow(`SELECT mdp_hash FROM utilisateurs WHERE id = ?`, id).Scan(&hash)
+	if !auth.VerifierMotDePasse(hash, ancien) {
+		t.Fatal("password changed while held back")
+	}
+}
+
+// TestChangePasswordLimitedPerAddress: the route is limited per address.
+func TestChangePasswordLimitedPerAddress(t *testing.T) {
+	d, h := hub(t)
+	_, c := compte(t, d, "Bruno", "technicien")
+	for i := 1; i <= 10; i++ {
+		if w := changerDepuis(h, c, "198.51.100.7", "faux"); w.Code != http.StatusBadRequest {
+			t.Fatalf("attempt %d: %d", i, w.Code)
+		}
+	}
+	if w := changerDepuis(h, c, "198.51.100.7", "faux"); w.Code != http.StatusTooManyRequests {
+		t.Fatalf("attempt beyond the limit: %d", w.Code)
 	}
 }

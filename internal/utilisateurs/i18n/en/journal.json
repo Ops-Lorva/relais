@@ -14,6 +14,7 @@
   "journal.user_disabled": "Disabled an account",
   "journal.user_enabled": "Re-enabled an account",
   "journal.password_changed": "Changed their password",
+  "journal.failures_not_logged": "Failures not logged",
   "journal.ssh_key_added": "Added an SSH key",
   "journal.ssh_key_removed": "Removed an SSH key",
   "journal.language_changed": "Changed their language",

@@ -242,14 +242,24 @@ func (c *controle) elever(w http.ResponseWriter, r *http.Request) {
 			repondreJSON(w, http.StatusForbidden, map[string]string{"elevation": "code"})
 			return
 		}
+		rang, ok := c.echecs.reserver(u.ID, horloge())
+		if !ok {
+			repondreJSON(w, http.StatusTooManyRequests, map[string]string{"elevation": "bloquee"})
+			return
+		}
 		ok, err := deuxfa.VerifierTOTP(ctx, c.d, u.ID, code, horloge())
 		if err != nil {
 			erreurInterne(w, r, err)
 			return
 		}
 		if !ok {
-			c.echec(r, u)
+			c.echec(r, u, rang)
 			repondreJSON(w, http.StatusForbidden, map[string]string{"elevation": "refusee"})
+			return
+		}
+		// Other attempts may have locked the account during the check.
+		if c.echecs.bloque(u.ID, horloge()) {
+			repondreJSON(w, http.StatusTooManyRequests, map[string]string{"elevation": "bloquee"})
 			return
 		}
 		c.echecs.reussite(u.ID)
