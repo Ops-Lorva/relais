@@ -35,6 +35,15 @@ Without `openssl`: `docker run --rm ghcr.io/ops-lorva/relais-hub:1.32.0 genkey` 
 
 **Copy the master key off the server right away**, into a password manager. Without it, nothing can be read any more: database, library, recordings, scripts, secrets. No backup can be restored either. It is never in a backup archive.
 
+Recommended: keep the key out of `.env`, as a Docker secret read through `RELAIS_MASTER_KEY_FILE`. The variable stays in the container's environment, where `docker inspect` shows it; the secret is a file mounted read-only in `/run/secrets`.
+
+```sh
+openssl rand -base64 32 > relais_master_key.txt
+sudo chown 10001 relais_master_key.txt && sudo chmod 600 relais_master_key.txt
+```
+
+Then, in `docker-compose.yml`, uncomment the `secrets:` lines of `relais-hub` and at the end of the file, and the `RELAIS_MASTER_KEY_FILE: /run/secrets/relais_master_key` line; leave `RELAIS_MASTER_KEY` out of `.env` (the two variables are exclusive). The uid 10001 is the hub's account in the container: Compose mounts the file with its owner and mode from the server.
+
 ## 2. Configuration
 
 Edit `.env`. One value must be filled in for every hub:
@@ -61,7 +70,7 @@ All variables:
 | Variable | Default | Role |
 |---|---|---|
 | `RELAIS_MASTER_KEY` | — | master key, 32 bytes in base64; required |
-| `RELAIS_MASTER_KEY_FILE` | — | file holding the key (Docker secret), instead of the previous one |
+| `RELAIS_MASTER_KEY_FILE` | — | file holding the key (Docker secret, recommended), instead of the previous one |
 | `RELAIS_PUBLIC_URL` | see below | public address of the hub |
 | `RELAIS_WEBAUTHN_RP_ID` | host of `RELAIS_PUBLIC_URL` | passkey identifier |
 | `RELAIS_WG_ENDPOINT` | host of `RELAIS_PUBLIC_URL`, port `RELAIS_WG_PORT` | public UDP `host:port` of the tunnel; `off` disables it |
@@ -222,6 +231,8 @@ docker compose pull && docker compose up -d
 ```
 
 Migrations run at startup. What changes from one version to the next: [Upgrade](upgrade.md).
+
+The compose file runs the hub without any capability (`cap_drop: [ALL]`), without privilege gain (`no-new-privileges`), on a read-only root (`read_only: true`) with `/tmp` in memory, and at most 1024 tasks (`pids_limit`). Keep these lines when you adapt the file. There is no memory limit by default, as uploads to the library run up to `RELAIS_MAX_UPLOAD`; `mem_limit: 2g` bounds it if you need to.
 
 ## Lost second factor
 

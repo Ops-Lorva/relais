@@ -4,6 +4,25 @@ services:
     container_name: relais-hub
     restart: unless-stopped
     env_file: .env
+    # The master key, preferably as a Docker secret rather than in .env:
+    # create relais_master_key.txt (chmod 600, owned by uid 10001), remove
+    # RELAIS_MASTER_KEY from .env, then uncomment these lines and those of
+    # "secrets:" at the end of the file.
+    # secrets:
+    #   - relais_master_key
+    # Hardening: no capability (the tunnel runs in userspace, every port is
+    # above 1024), no privilege gain, a read-only root. The hub only writes
+    # to /data, /backup, /run/relais-screen and /tmp (SQLite's temporary
+    # files). No memory limit by default: uploads to the library run up to
+    # RELAIS_MAX_UPLOAD; to bound it all the same, mem_limit: 2g.
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    read_only: true
+    tmpfs:
+      - /tmp:size=256m,mode=1777
+    pids_limit: 1024
     volumes:
       - relais_data:/data
       # Backup archives (RELAIS_BACKUP_DIR). To keep them on a disk of the host:
@@ -16,6 +35,7 @@ services:
     environment:
       RELAIS_SCREEN_SOCKET: /run/relais-screen/screen.sock
       RELAIS_SCREEN_PROXY: /run/relais-screen/proxy.sock
+      # With the secret above: RELAIS_MASTER_KEY_FILE: /run/secrets/relais_master_key
     # Port 8444 (agents) is never published.
     # No cap_add, no devices: the WireGuard tunnel runs inside the hub process.
     ports:
@@ -64,6 +84,10 @@ services:
       RELAIS_SCREEN_MAX: ${RELAIS_SCREEN_MAX:-4}
     volumes:
       - relais_screen:/run/relais-screen
+
+# secrets:
+#   relais_master_key:
+#     file: ./relais_master_key.txt
 
 volumes:
   relais_data:

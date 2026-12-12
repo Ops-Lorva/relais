@@ -35,6 +35,15 @@ Sans `openssl` : `docker run --rm ghcr.io/ops-lorva/relais-hub:1.32.0 genkey` im
 
 **Copiez tout de suite la clé maîtresse hors du serveur**, dans un coffre de mots de passe. Sans elle, plus rien ne se relit : base, bibliothèque, enregistrements, scripts, secrets. Aucune sauvegarde ne se restaure non plus. Elle n'est jamais dans une archive de sauvegarde.
 
+Recommandé : gardez la clé hors de `.env`, en secret Docker lu par `RELAIS_MASTER_KEY_FILE`. La variable reste dans l'environnement du conteneur, que `docker inspect` affiche ; le secret est un fichier monté en lecture seule dans `/run/secrets`.
+
+```sh
+openssl rand -base64 32 > relais_master_key.txt
+sudo chown 10001 relais_master_key.txt && sudo chmod 600 relais_master_key.txt
+```
+
+Puis, dans `docker-compose.yml`, décommentez les lignes `secrets:` de `relais-hub` et de la fin du fichier, et la ligne `RELAIS_MASTER_KEY_FILE: /run/secrets/relais_master_key` ; laissez `RELAIS_MASTER_KEY` hors de `.env` (les deux variables s'excluent). L'uid 10001 est le compte du hub dans le conteneur : Compose monte le fichier avec le propriétaire et les droits qu'il a sur le serveur.
+
 ## 2. Configuration
 
 Éditez `.env`. Une seule valeur est à remplir pour tout hub :
@@ -61,7 +70,7 @@ Toutes les variables :
 | Variable | Défaut | Rôle |
 |---|---|---|
 | `RELAIS_MASTER_KEY` | — | clé maîtresse, 32 octets en base64 ; obligatoire |
-| `RELAIS_MASTER_KEY_FILE` | — | fichier qui contient la clé (secret Docker), à la place de la précédente |
+| `RELAIS_MASTER_KEY_FILE` | — | fichier qui contient la clé (secret Docker, recommandé), à la place de la précédente |
 | `RELAIS_PUBLIC_URL` | voir plus bas | adresse publique du hub |
 | `RELAIS_WEBAUTHN_RP_ID` | hôte de `RELAIS_PUBLIC_URL` | identifiant des passkeys |
 | `RELAIS_WG_ENDPOINT` | hôte de `RELAIS_PUBLIC_URL`, port `RELAIS_WG_PORT` | `hôte:port` UDP public du tunnel ; `off` le désactive |
@@ -222,6 +231,8 @@ docker compose pull && docker compose up -d
 ```
 
 Les migrations s'appliquent au démarrage. Ce qui change d'une version à l'autre : [Mise à jour](upgrade.md).
+
+Le fichier compose fait tourner le hub sans aucune capacité (`cap_drop: [ALL]`), sans gain de privilège (`no-new-privileges`), sur une racine en lecture seule (`read_only: true`) avec `/tmp` en mémoire, et 1024 tâches au plus (`pids_limit`). Gardez ces lignes si vous adaptez le fichier. Pas de limite de mémoire par défaut, les envois à la bibliothèque allant jusqu'à `RELAIS_MAX_UPLOAD` ; `mem_limit: 2g` la borne s'il le faut.
 
 ## Second facteur perdu
 

@@ -4,6 +4,7 @@
 
 The hub is upgraded first, the boxes afterwards. A hub accepts agents older than itself: a box not yet upgraded remains usable.
 
+- [From 1.32 to 1.33](#from-132-to-133)
 - [From 1.3 to 1.4.0](#from-13-to-140)
 - [From 1.2.0 to 1.3.0](#from-120-to-130)
 - [From 1.1.0 to 1.2.0](#from-110-to-120)
@@ -11,6 +12,27 @@ The hub is upgraded first, the boxes afterwards. A hub accepts agents older than
 - [From a 0.6.x or a 0.7.0](#from-a-06x-or-a-070)
 - [From a version before 0.6](#from-a-version-before-06)
 - [Behaviour changes in 1.0](#behaviour-changes-in-10)
+
+## From 1.32 to 1.33
+
+Back up, change the image, restart, as usual. No migration. Two things to carry over into your own `docker-compose.yml`, under `relais-hub:` (compare with the [new file](../../docker-compose.yml)):
+
+```yaml
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    read_only: true
+    tmpfs:
+      - /tmp:size=256m,mode=1777
+    pids_limit: 1024
+```
+
+The hub needs no capability: the tunnel runs in its process, every port is above 1024. With a read-only root, it only writes to `/data`, `/backup`, `/run/relais-screen` and `/tmp`. If you added your own volumes or a jump host port below 1024 with `network_mode: host`, check the hub starts (`docker compose logs relais-hub`).
+
+Recommended, not required: move the master key from `.env` to a Docker secret ([Install the hub](hub-install.md#1-files)). The value does not change, only where it is read from.
+
+A new command, hub stopped, changes the master key: `relais-hub rotate-key` ([Security](security.md#changing-the-master-key)).
 
 ## From 1.3 to 1.4.0
 

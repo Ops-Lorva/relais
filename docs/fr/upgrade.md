@@ -4,6 +4,7 @@
 
 Le hub se met à jour d'abord, les boîtiers ensuite. Un hub accepte les agents plus anciens que lui : un boîtier pas encore mis à jour reste utilisable.
 
+- [De la 1.32 à la 1.33](#de-la-132-à-la-133)
 - [De la 1.3 à la 1.4.0](#de-la-13-à-la-140)
 - [De la 1.2.0 à la 1.3.0](#de-la-120-à-la-130)
 - [De la 1.1.0 à la 1.2.0](#de-la-110-à-la-120)
@@ -11,6 +12,27 @@ Le hub se met à jour d'abord, les boîtiers ensuite. Un hub accepte les agents 
 - [Depuis une 0.6.x ou une 0.7.0](#depuis-une-06x-ou-une-070)
 - [Depuis une version antérieure à la 0.6](#depuis-une-version-antérieure-à-la-06)
 - [Changements de comportement de la 1.0](#changements-de-comportement-de-la-10)
+
+## De la 1.32 à la 1.33
+
+Sauvegardez, changez l'image, relancez, comme d'habitude. Aucune migration. Deux choses à reporter dans votre propre `docker-compose.yml`, sous `relais-hub:` (comparez avec le [nouveau fichier](../../docker-compose.yml)) :
+
+```yaml
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    read_only: true
+    tmpfs:
+      - /tmp:size=256m,mode=1777
+    pids_limit: 1024
+```
+
+Le hub n'a besoin d'aucune capacité : le tunnel tourne dans son processus, tous les ports sont au-dessus de 1024. Racine en lecture seule, il n'écrit que dans `/data`, `/backup`, `/run/relais-screen` et `/tmp`. Si vous avez ajouté vos propres volumes, ou un port de rebond sous 1024 avec `network_mode: host`, vérifiez que le hub démarre (`docker compose logs relais-hub`).
+
+Recommandé, pas obligatoire : passer la clé maîtresse de `.env` à un secret Docker ([Installer le hub](hub-install.md#1-fichiers)). La valeur ne change pas, seulement l'endroit où elle se lit.
+
+Une commande nouvelle, hub arrêté, change la clé maîtresse : `relais-hub rotate-key` ([Sécurité](security.md#changer-la-clé-maîtresse)).
 
 ## De la 1.3 à la 1.4.0
 
