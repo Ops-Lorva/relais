@@ -124,6 +124,14 @@ Les **fichiers déposés** par les scripts (`relais_deposer`, dans `/var/lib/rel
 - Ne protège pas un **boîtier volé avec sa carte SD** : elle donne aussi la clé. Le PIN se cherche alors hors ligne, au coût d'argon2id : 19 Mio, 2 passes, environ une seconde par essai sur un Raspberry Pi. 8 chiffres font 10⁸ essais. Un PIN trouvé ouvre le mode technicien sur tous les boîtiers des sites de ce technicien.
 - Un agent 0.7 reçoit encore l'empreinte commune au parc, jusqu'à sa mise à jour.
 
+### Limites de connexion (hub)
+
+- par adresse : 5 essais de mot de passe par minute ; 20 essais de second facteur ou de revalidation par minute ;
+- par compte, quelle que soit l'adresse : après 5 mauvais mots de passe d'affilée, chaque nouvel échec retient le compte 1 min, puis 2, 4, 8, jusqu'à 15 min au plus. Pendant ce temps, même le bon mot de passe reçoit la réponse d'un mauvais. Une réussite remet le compte à zéro ; une journée sans échec l'oublie ;
+- une adresse qui s'est connectée au compte dans les 30 derniers jours n'est pas retenue : sous une attaque venue d'ailleurs, son titulaire entre encore depuis là. Une connexion par passkey ne l'est pas non plus ;
+- par compte, second facteur : 5 échecs en 15 min le bloquent 15 min ;
+- les compteurs par compte sont gardés en base : redémarrer le hub ne les remet pas à zéro. Ceux par adresse sont en mémoire.
+
 ### Limites d'essais de PIN (boîtier)
 
 Elles freinent la recherche en ligne :

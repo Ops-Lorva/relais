@@ -369,6 +369,7 @@ func servir() error {
 	majagent.Demarrer(ctx, d)
 	operations.Demarrer(ctx, d)
 	deuxfa.Demarrer(ctx, d)
+	auth.Demarrer(ctx, d)
 	if err := bastion.Demarrer(ctx, d); err != nil {
 		return fmt.Errorf("rebond SSH (RELAIS_SSH_LISTEN=%s) : %w", cfg.SSHListen, err)
 	}

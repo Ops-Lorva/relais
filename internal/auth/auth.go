@@ -179,7 +179,23 @@ func connecter(w http.ResponseWriter, r *http.Request, d *app.Deps, passkey bool
 		hash, actif = hashLeurre(), false
 	}
 	adresse := app.AdresseClient(r, d.Cfg.ProxiesFiables)
-	if !VerifierMotDePasse(hash, mdp) || !actif {
+	compte := err == nil && actif && strings.HasPrefix(hash, "$argon2id$")
+	retenu := false
+	if compte {
+		if retenu, err = mdpRetenu(ctx, d, id, adresse, horloge()); err != nil {
+			erreurInterne(w, r, err)
+			return
+		}
+	}
+	// The password is checked even when the account is held back: the
+	// answer, and its time, are those of a wrong password.
+	bon := VerifierMotDePasse(hash, mdp)
+	if compte && !bon && !retenu {
+		if err := mdpEchec(ctx, d, id, horloge()); err != nil {
+			log.Printf("auth: password throttle: %v", err)
+		}
+	}
+	if !bon || !actif || retenu {
 		// The same line whether the address is an account's or not: no
 		// account linked, the typed address bounded; never the password.
 		if _, err := journal.EcrireEchec(ctx, d.DB, nil, "", nil, "journal.login_failed", adresse+" · "+saisieBornee(email),
@@ -188,6 +204,10 @@ func connecter(w http.ResponseWriter, r *http.Request, d *app.Deps, passkey bool
 		}
 		ui.Afficher(w, r, gabarits, "connexion", ui.Page{Titre: i18n.TC(ctx, "login.title"), Nu: true, Message: i18n.TC(ctx, "login.error.refused"),
 			Donnees: formConnexion{Email: email, Passkey: passkey, Forgot: resetOffered(ctx, d)}})
+		return
+	}
+	if err := mdpReussite(ctx, d, id); err != nil {
+		erreurInterne(w, r, err)
 		return
 	}
 	a, err := deuxfa.AuMoinsUn(ctx, d, id)

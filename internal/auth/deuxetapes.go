@@ -6,7 +6,6 @@ import (
 	"log"
 	"net/http"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/Ops-Lorva/relais/internal/app"
@@ -46,54 +45,13 @@ func nouveauControle(d *app.Deps) *controle {
 	return &controle{
 		d:      d,
 		wa:     wa,
-		echecs: &echecs{parCompte: map[int64][]time.Time{}, bloques: map[int64]time.Time{}},
+		echecs: &echecs{d: d},
 		lim:    &limiteur{essais: map[string][]time.Time{}, fiables: d.Cfg.ProxiesFiables, max: essaisDeuxFA},
 	}
 }
 
 // webAuthnActif says whether passkeys are configured (non-empty RP ID).
 func webAuthnActif(d *app.Deps) bool { return d.Cfg.RPID != "" }
-
-// echecs counts second-factor failures per account.
-type echecs struct {
-	mu        sync.Mutex
-	parCompte map[int64][]time.Time
-	bloques   map[int64]time.Time // account → end of the lockout
-}
-
-// bloque says whether the account is locked at instant maintenant.
-func (e *echecs) bloque(id int64, maintenant time.Time) bool {
-	e.mu.Lock()
-	defer e.mu.Unlock()
-	return maintenant.Before(e.bloques[id])
-}
-
-// noter counts a failure and says whether it has just locked the account.
-func (e *echecs) noter(id int64, maintenant time.Time) bool {
-	e.mu.Lock()
-	defer e.mu.Unlock()
-	recents := e.parCompte[id][:0]
-	for _, t := range e.parCompte[id] {
-		if t.After(maintenant.Add(-echecsFenetre)) {
-			recents = append(recents, t)
-		}
-	}
-	recents = append(recents, maintenant)
-	if len(recents) < echecsMax {
-		e.parCompte[id] = recents
-		return false
-	}
-	delete(e.parCompte, id)
-	e.bloques[id] = maintenant.Add(dureeBlocage)
-	return true
-}
-
-// reussite clears the account's failures.
-func (e *echecs) reussite(id int64) {
-	e.mu.Lock()
-	defer e.mu.Unlock()
-	delete(e.parCompte, id)
-}
 
 // echec records a second-factor failure of u; at the fifth within 15 min,
 // the account is locked, the journal records it and connexion.echecs is

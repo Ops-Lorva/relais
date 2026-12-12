@@ -124,6 +124,14 @@ The **run folders** (`/var/lib/relais-script/executions`) are deleted as soon as
 - Does not protect a **box stolen with its SD card**: the card also yields the key. The PIN can then be searched offline, at the cost of argon2id: 19 MiB, 2 passes, about a second per try on a Raspberry Pi. 8 digits make 10⁸ tries. A PIN found opens technician mode on every box of that technician's sites.
 - A 0.7 agent still receives the fleet-wide hash until it is updated.
 
+### Sign-in limits (hub)
+
+- per address: 5 password attempts a minute; 20 second-factor or revalidation attempts a minute;
+- per account, whatever the address: after 5 wrong passwords in a row, each new failure holds the account back for 1 min, then 2, 4, 8, up to 15 min at most. Meanwhile even the right password gets the answer of a wrong one. A success clears the count; a day without failure forgets it;
+- an address that signed in to the account in the last 30 days is not held back: under an attack from elsewhere, its owner still enters from there. A passkey sign-in is not held back either;
+- per account, second factor: 5 failures within 15 min lock it for 15 min;
+- the per-account counts are kept in the database: restarting the hub does not reset them. The per-address counts are in memory.
+
 ### PIN attempt limits (box)
 
 They slow down online guessing:
