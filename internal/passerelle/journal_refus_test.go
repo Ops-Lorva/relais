@@ -57,9 +57,11 @@ func TestJournalConnexion(t *testing.T) {
 	_, jeton := h.boitier(t, "Relais-06")
 	premier := h.connecter(t, jeton)
 	premier.saluer()
-	if l := lignesJournal(t, h, "gateway.audit.connected"); len(l) != 1 || l[0] != "Relais-06|b|0.1.0 · 127.0.0.1" {
-		t.Fatalf("connexion : %q", l)
-	}
+	// The line is written once the welcome is sent: wait for it.
+	sousPeu(t, "connexion journalisée", func() bool {
+		l := lignesJournal(t, h, "gateway.audit.connected")
+		return len(l) == 1 && l[0] == "Relais-06|b|0.1.0 · 127.0.0.1"
+	})
 	second := h.connecter(t, jeton)
 	second.saluer()
 	sousPeu(t, "remplacement journalisé", func() bool {
