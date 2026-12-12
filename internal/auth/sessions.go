@@ -73,6 +73,7 @@ func (c *controle) fermerUneSession(w http.ResponseWriter, r *http.Request) {
 		erreurInterne(w, r, err)
 		return
 	}
+	fermerWS(hash)
 	if err := journal.Ecrire(ctx, c.d.DB, &u.ID, u.Nom, nil, "journal.session_closed", adresse); err != nil {
 		log.Printf("auth: journal: %v", err)
 	}
@@ -97,6 +98,7 @@ func (c *controle) fermerAutresSessions(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	n, _ := res.RowsAffected()
+	fermerWSFinies(ctx, c.d)
 	if err := journal.Ecrire(ctx, c.d.DB, &u.ID, u.Nom, nil, "journal.sessions_closed_others", strconv.FormatInt(n, 10)); err != nil {
 		log.Printf("auth: journal: %v", err)
 	}

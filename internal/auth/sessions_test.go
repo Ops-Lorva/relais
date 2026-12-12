@@ -125,6 +125,71 @@ func TestWebSocketCompteCommeActivite(t *testing.T) {
 	<-fini
 }
 
+// ouvrirWSTest serves /ws/test through the middleware and opens it with
+// cookie c; the returned channel closes when the handler returns, which it
+// does when its request's context ends.
+func ouvrirWSTest(t *testing.T, h http.Handler, ouvert <-chan struct{}, c *http.Cookie) <-chan struct{} {
+	t.Helper()
+	fini := make(chan struct{})
+	go func() {
+		defer close(fini)
+		r := httptest.NewRequest("GET", "/ws/test", nil)
+		r.RemoteAddr = "198.51.100.7:5000"
+		r.Header.Set("Connection", "Upgrade")
+		r.Header.Set("Upgrade", "websocket")
+		r.AddCookie(c)
+		h.ServeHTTP(httptest.NewRecorder(), r)
+	}()
+	select {
+	case <-ouvert:
+	case <-fini:
+		t.Fatal("WebSocket refusé")
+	}
+	return fini
+}
+
+// TestWebSocketFermeAvecSaSession: a session closed from My account ›
+// Security ends its WebSockets at once; a session that ends otherwise (12
+// hours, password reset) ends them within a tick of activity.
+func TestWebSocketFermeAvecSaSession(t *testing.T) {
+	d := apptest.Deps(t)
+	ouvert := make(chan struct{}, 4)
+	mux := http.NewServeMux()
+	Monter(mux, d)
+	mux.HandleFunc("GET /ws/test", func(w http.ResponseWriter, r *http.Request) {
+		ouvert <- struct{}{}
+		<-r.Context().Done()
+	})
+	h := Middleware(d, mux)
+	id := creerUtilisateur(t, d, "lea@example.test", mdpTest, "technicien", true)
+	ici := connexionNavigateur(t, h, "198.51.100.7", "test")
+	ailleurs := connexionNavigateur(t, h, "203.0.113.9", "test")
+	d.DB.Exec(`UPDATE sessions_web SET etat = 'ok', facteur = 'totp' WHERE utilisateur_id = ?`, id)
+
+	fini := ouvrirWSTest(t, h, ouvert, ailleurs)
+	var rowid int64
+	d.DB.QueryRow(`SELECT rowid FROM sessions_web WHERE jeton_hash = ?`, store.HashJeton(ailleurs.Value)).Scan(&rowid)
+	if w := requete(h, "POST", "/profile/security/sessions/"+strconv.FormatInt(rowid, 10)+"/close", url.Values{}, ici); w.Code != http.StatusSeeOther {
+		t.Fatalf("fermer une session : %d", w.Code)
+	}
+	select {
+	case <-fini:
+	case <-time.After(2 * time.Second):
+		t.Fatal("WebSocket d'une session fermée encore ouvert")
+	}
+
+	avant := pasActiviteWS
+	pasActiviteWS = 10 * time.Millisecond
+	t.Cleanup(func() { pasActiviteWS = avant })
+	fini = ouvrirWSTest(t, h, ouvert, ici)
+	d.DB.Exec(`UPDATE sessions_web SET expire_le = ? WHERE jeton_hash = ?`, time.Now().Unix(), store.HashJeton(ici.Value))
+	select {
+	case <-fini:
+	case <-time.After(2 * time.Second):
+		t.Fatal("WebSocket d'une session expirée encore ouvert")
+	}
+}
+
 // TestSessionsListeesEtFermees: Mon compte › Sécurité lists the open
 // sessions of the account, the current one marked; one closes, or all
 // the others; never another account's.

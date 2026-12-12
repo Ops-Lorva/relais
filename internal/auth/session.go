@@ -9,6 +9,7 @@ import (
 	"log"
 	"net/http"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/Ops-Lorva/relais/internal/app"
@@ -87,11 +88,13 @@ func toucher(ctx context.Context, d *app.Deps, hash string, now time.Time) error
 
 // garderActive counts the session hash as active, once per
 // pasActiviteWS, until the returned function is called: an open
-// WebSocket (terminal, screen) is activity without any request.
-func garderActive(d *app.Deps, hash string) (arreter func()) {
-	fin := make(chan struct{})
+// WebSocket (terminal, screen) is activity without any request. At each
+// tick, a session that has ended meanwhile (12 hours, password reset,
+// account disabled) calls fermer.
+func garderActive(d *app.Deps, hash string, fermer func()) (arreter func()) {
+	fin, pas := make(chan struct{}), pasActiviteWS
 	go func() {
-		t := time.NewTicker(pasActiviteWS)
+		t := time.NewTicker(pas)
 		defer t.Stop()
 		for {
 			select {
@@ -101,10 +104,82 @@ func garderActive(d *app.Deps, hash string) (arreter func()) {
 				if err := toucher(context.Background(), d, hash, horloge()); err != nil {
 					log.Printf("auth: session activity: %v", err)
 				}
+				if ouverte, err := sessionEnCours(context.Background(), d, hash); err != nil {
+					log.Printf("auth: session activity: %v", err)
+				} else if !ouverte {
+					fermer()
+				}
 			}
 		}
 	}()
 	return func() { close(fin) }
+}
+
+// sessionEnCours says whether the session hash has not ended.
+func sessionEnCours(ctx context.Context, d *app.Deps, hash string) (bool, error) {
+	var n int
+	err := d.DB.QueryRowContext(ctx, `SELECT COUNT(*) FROM sessions_web WHERE jeton_hash = ? AND expire_le > ?`, hash, time.Now().Unix()).Scan(&n)
+	return n > 0, err
+}
+
+// wsOuverts holds the cancel functions of the open WebSockets, by session
+// hash: closing a session ends them at once.
+var wsOuverts = struct {
+	sync.Mutex
+	m map[string]map[*context.CancelFunc]struct{}
+}{m: map[string]map[*context.CancelFunc]struct{}{}}
+
+// suivreWS records annuler for the session hash until the returned
+// function is called.
+func suivreWS(hash string, annuler context.CancelFunc) (retirer func()) {
+	cle := &annuler
+	wsOuverts.Lock()
+	if wsOuverts.m[hash] == nil {
+		wsOuverts.m[hash] = map[*context.CancelFunc]struct{}{}
+	}
+	wsOuverts.m[hash][cle] = struct{}{}
+	wsOuverts.Unlock()
+	return func() {
+		wsOuverts.Lock()
+		delete(wsOuverts.m[hash], cle)
+		if len(wsOuverts.m[hash]) == 0 {
+			delete(wsOuverts.m, hash)
+		}
+		wsOuverts.Unlock()
+	}
+}
+
+// fermerWS ends the open WebSockets of the session hash.
+func fermerWS(hash string) {
+	wsOuverts.Lock()
+	var l []context.CancelFunc
+	for a := range wsOuverts.m[hash] {
+		l = append(l, *a)
+	}
+	wsOuverts.Unlock()
+	for _, annuler := range l {
+		annuler()
+	}
+}
+
+// fermerWSFinies ends the open WebSockets of the sessions that have ended.
+func fermerWSFinies(ctx context.Context, d *app.Deps) {
+	wsOuverts.Lock()
+	hashes := make([]string, 0, len(wsOuverts.m))
+	for h := range wsOuverts.m {
+		hashes = append(hashes, h)
+	}
+	wsOuverts.Unlock()
+	for _, h := range hashes {
+		ouverte, err := sessionEnCours(ctx, d, h)
+		if err != nil {
+			log.Printf("auth: session WebSockets: %v", err)
+			continue
+		}
+		if !ouverte {
+			fermerWS(h)
+		}
+	}
 }
 
 // passkeyRecente says whether s was opened with a passkey less than
@@ -198,7 +273,13 @@ func Middleware(d *app.Deps, suivant http.Handler) http.Handler {
 			return
 		}
 		if strings.EqualFold(r.Header.Get("Upgrade"), "websocket") {
-			defer garderActive(d, s.hash)()
+			// The WebSocket lives as long as its session: closing the
+			// session cancels the context its handler reads from.
+			var annuler context.CancelFunc
+			ctx, annuler = context.WithCancel(ctx)
+			defer annuler()
+			defer suivreWS(s.hash, annuler)()
+			defer garderActive(d, s.hash, annuler)()
 		}
 		suivant.ServeHTTP(w, r.WithContext(ctx))
 	}))
@@ -404,6 +485,7 @@ func fermerSession(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 			time.Now().Unix(), store.HashJeton(c.Value), time.Now().Unix()); err != nil {
 			log.Printf("auth: fin de session : %v", err)
 		}
+		fermerWS(store.HashJeton(c.Value))
 	}
 	http.SetCookie(w, &http.Cookie{
 		Name:     nomCookie,
