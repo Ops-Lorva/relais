@@ -252,6 +252,9 @@ func appliquerReset(w http.ResponseWriter, r *http.Request, d *app.Deps, c reset
 		if empreintes, err = auth.RevoquerAcces(ctx, tx, c.ID, maintenant); err != nil {
 			return false, err
 		}
+		if err := auth.ClearPasswordThrottle(ctx, tx, c.ID); err != nil {
+			return false, err
+		}
 		return true, tx.Commit()
 	}()
 	if err != nil {

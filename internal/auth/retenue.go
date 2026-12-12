@@ -90,6 +90,15 @@ func mdpReussite(ctx context.Context, d *app.Deps, id int64) error {
 	return err
 }
 
+// ClearPasswordThrottle clears the account's password throttle within
+// tx: a password reset by link proved the mailbox, the failures before it
+// no longer hold the account back.
+func ClearPasswordThrottle(ctx context.Context, tx *sql.Tx, id int64) error {
+	_, err := tx.ExecContext(ctx, `UPDATE auth_throttles SET failures = 0, locked_until = 0 WHERE user_id = ? AND kind = ? AND (failures > 0 OR locked_until > 0)`,
+		id, kindPassword)
+	return err
+}
+
 // echecs counts second-factor failures per account: echecsMax within
 // echecsFenetre lock the account for dureeBlocage. Kept in the database;
 // a read or write error is logged and counts as "not locked", as the

@@ -458,3 +458,25 @@ func TestPasswordChangeClosesOtherSessions(t *testing.T) {
 		}
 	}
 }
+
+// A reset by link clears the account's password throttle: whoever proved
+// the mailbox signs in at once, from any address.
+func TestPasswordResetClearsThrottle(t *testing.T) {
+	d, _, envoyer, ask := resetHub(t)
+	if _, err := d.DB.Exec(`INSERT INTO auth_throttles (user_id, kind, failures, locked_until, updated_at) VALUES (30, 'password', 9, ?, ?)`,
+		time.Now().Add(15*time.Minute).Unix(), time.Now().Unix()); err != nil {
+		t.Fatal(err)
+	}
+	ask("client@example.test", "192.0.2.1")
+	lien := resetLink(t, d, "client@example.test")
+	if w := envoyer("POST", lien, url.Values{"mot_de_passe": {"a new password, long"}, "confirmation": {"a new password, long"}}, 0); w.Code != http.StatusSeeOther {
+		t.Fatalf("reset: %d", w.Code)
+	}
+	var echecs, jusqua int64
+	if err := d.DB.QueryRow(`SELECT failures, locked_until FROM auth_throttles WHERE user_id = 30 AND kind = 'password'`).Scan(&echecs, &jusqua); err != nil {
+		t.Fatal(err)
+	}
+	if echecs != 0 || jusqua != 0 {
+		t.Fatalf("throttle kept after the reset: %d failures, until %d", echecs, jusqua)
+	}
+}
