@@ -30,6 +30,7 @@ type pageSecurite struct {
 	Passkeys    bool // passkeys enabled
 	Ko          bool
 	EnAttente   *totpEnAttente
+	Sessions    []sessionOuverte
 }
 
 // totpEnAttente is a TOTP to confirm, displayed once.
@@ -54,6 +55,20 @@ func (c *controle) monterSecurite(mux *http.ServeMux) {
 	mux.HandleFunc("POST /profile/security/passkeys", c.inscrirePasskey)
 	mux.HandleFunc("POST /profile/security/passkeys/{id}/remove", ExigerElevation(c.d, c.retirer(deuxfa.RetirerPasskey, "journal.2fa_passkey_removed")))
 	mux.HandleFunc("POST /profile/security/recovery-codes", c.siFacteur(c.regenererCodes))
+	mux.HandleFunc("POST /profile/security/sessions/{id}/close", siComplete(c.fermerUneSession))
+	mux.HandleFunc("POST /profile/security/sessions/close-others", siComplete(c.fermerAutresSessions))
+}
+
+// siComplete keeps h to a complete session: one in forced registration
+// reaches /profile/security/ but does not manage the account's sessions.
+func siComplete(h http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if sessionDe(r.Context()).etat != etatOK {
+			http.Redirect(w, r, "/account/security", http.StatusSeeOther)
+			return
+		}
+		h(w, r)
+	}
 }
 
 // siFacteur requires elevation for a complete session; a session in
@@ -98,9 +113,16 @@ func (c *controle) afficherSecuriteKo(w http.ResponseWriter, r *http.Request, me
 		return
 	}
 	inscription := sessionDe(ctx).etat == etatInscription
+	var sessions []sessionOuverte
+	if !inscription {
+		if sessions, err = sessionsOuvertes(ctx, c.d, u.ID, sessionDe(ctx).hash); err != nil {
+			erreurInterne(w, r, err)
+			return
+		}
+	}
 	ui.Afficher(w, r, gabarits, "securite", ui.Page{Titre: i18n.TC(ctx, "security.title"), Nav: "compte.securite", Nu: inscription,
 		Message: message, Code: code,
-		Donnees: pageSecurite{Facteurs: f, Inscription: inscription, Passkeys: c.wa != nil, Ko: ko, EnAttente: attente}})
+		Donnees: pageSecurite{Facteurs: f, Inscription: inscription, Passkeys: c.wa != nil, Ko: ko, EnAttente: attente, Sessions: sessions}})
 }
 
 // changement records in the journal a factor change of u and publishes

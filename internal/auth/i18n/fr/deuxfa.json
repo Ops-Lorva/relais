@@ -38,5 +38,10 @@
   "security.2fa.title": "Double authentification",
   "security.totp.kind": "application",
   "security.passkey.kind": "passkey",
-  "security.totp.add_app": "Ajouter une application"
+  "security.totp.add_app": "Ajouter une application",
+  "security.sessions.title": "Sessions",
+  "security.sessions.current": "Cette session",
+  "security.sessions.pending": "second facteur en attente",
+  "security.sessions.close": "Fermer",
+  "security.sessions.close_others": "Fermer les autres sessions"
 }

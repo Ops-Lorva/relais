@@ -52,6 +52,14 @@
 {{- if $v.Passkeys}}<form class="inl" data-passkey="inscription" data-options="/profile/security/passkeys/options" data-url="/profile/security/passkeys" data-erreur="{{t "verify.error.passkey"}}"><input type="hidden" name="nom" value=""><button class="btn sm" type="submit">{{t "security.passkeys.add"}}</button></form>{{end}}</div>
 {{- end}}
 </div>
+<div class="card"><h2>{{t "security.sessions.title"}}</h2>
+<div class="rows">
+{{- range $v.Sessions}}<div{{if .Courante}} data-session-courante{{end}}><span>{{.Navigateur}} <span class="muted">· {{.Adresse}} · {{date .CreeLe}}{{if .Incomplete}} · {{t "security.sessions.pending"}}{{end}}</span></span><span>{{if .Courante}}<span class="badge ok">{{t "security.sessions.current"}}</span>{{else}}<form class="inl" method="post" action="/profile/security/sessions/{{.ID}}/close"><button class="btn sm" type="submit">{{t "security.sessions.close"}}</button></form>{{end}}</span></div>{{end}}
+</div>
+{{- if gt (len $v.Sessions) 1}}
+<div class="side-acts"><form class="inl" method="post" action="/profile/security/sessions/close-others"><button class="btn sm" type="submit">{{t "security.sessions.close_others"}}</button></form></div>
+{{- end}}
+</div>
 </div>
 {{- end}}
 <form method="post" action="/profile/security/recovery-codes" data-passkey-codes hidden></form>

@@ -22,7 +22,19 @@ const (
 	nomCookie    = "relais_session"
 	dureeSession = 12 * time.Hour
 	tailleJeton  = 32
+	// dureeInactivite: a session without activity for this long ends,
+	// within its 12 hours.
+	dureeInactivite = 2 * time.Hour
+	// pasActivite: the last activity of a session is written at most once
+	// per this interval, not at each request.
+	pasActivite = time.Minute
+	// tailleUserAgent bounds the user agent kept with a session.
+	tailleUserAgent = 256
 )
+
+// pasActiviteWS: interval at which an open WebSocket counts as activity
+// of its session; replaceable by the tests.
+var pasActiviteWS = pasActivite
 
 // cheminsPublics are served without a session: exact, or by prefix if
 // they end with "/". /agent/v1 is served by the router before this
@@ -65,6 +77,34 @@ var horloge = time.Now
 type session struct {
 	hash, etat, facteur string
 	cree                int64
+}
+
+// toucher writes now as the last activity of the session hash.
+func toucher(ctx context.Context, d *app.Deps, hash string, now time.Time) error {
+	_, err := d.DB.ExecContext(ctx, `UPDATE sessions_web SET last_seen_at = ? WHERE jeton_hash = ?`, now.Unix(), hash)
+	return err
+}
+
+// garderActive counts the session hash as active, once per
+// pasActiviteWS, until the returned function is called: an open
+// WebSocket (terminal, screen) is activity without any request.
+func garderActive(d *app.Deps, hash string) (arreter func()) {
+	fin := make(chan struct{})
+	go func() {
+		t := time.NewTicker(pasActiviteWS)
+		defer t.Stop()
+		for {
+			select {
+			case <-fin:
+				return
+			case <-t.C:
+				if err := toucher(context.Background(), d, hash, horloge()); err != nil {
+					log.Printf("auth: session activity: %v", err)
+				}
+			}
+		}
+	}()
+	return func() { close(fin) }
 }
 
 // passkeyRecente says whether s was opened with a passkey less than
@@ -157,6 +197,9 @@ func Middleware(d *app.Deps, suivant http.Handler) http.Handler {
 		if s.etat == etatOK && !gardeClient(w, r.WithContext(ctx), u) {
 			return
 		}
+		if strings.EqualFold(r.Header.Get("Upgrade"), "websocket") {
+			defer garderActive(d, s.hash)()
+		}
 		suivant.ServeHTTP(w, r.WithContext(ctx))
 	}))
 }
@@ -188,8 +231,9 @@ func utilisateurSession(r *http.Request, d *app.Deps) (*app.Utilisateur, *sessio
 	s := &session{hash: store.HashJeton(c.Value)}
 	var id int64
 	var facteur sql.NullString
-	err = d.DB.QueryRowContext(ctx, `SELECT utilisateur_id, etat, facteur, cree_le FROM sessions_web WHERE jeton_hash = ? AND expire_le > ?`,
-		s.hash, time.Now().Unix()).Scan(&id, &s.etat, &facteur, &s.cree)
+	var vu sql.NullInt64
+	err = d.DB.QueryRowContext(ctx, `SELECT utilisateur_id, etat, facteur, cree_le, last_seen_at FROM sessions_web WHERE jeton_hash = ? AND expire_le > ?`,
+		s.hash, time.Now().Unix()).Scan(&id, &s.etat, &facteur, &s.cree, &vu)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil, "", nil
 	}
@@ -197,6 +241,20 @@ func utilisateurSession(r *http.Request, d *app.Deps) (*app.Utilisateur, *sessio
 		return nil, nil, "", err
 	}
 	s.facteur = facteur.String
+	// Idle for two hours: the session ends here. A session without a
+	// last activity (opened before it was kept) starts counting now.
+	maintenant := horloge()
+	if vu.Valid && maintenant.Sub(time.Unix(vu.Int64, 0)) > dureeInactivite {
+		if _, err := d.DB.ExecContext(ctx, `UPDATE sessions_web SET expire_le = ? WHERE jeton_hash = ?`, time.Now().Unix(), s.hash); err != nil {
+			return nil, nil, "", err
+		}
+		return nil, nil, "", nil
+	}
+	if !vu.Valid || maintenant.Sub(time.Unix(vu.Int64, 0)) >= pasActivite {
+		if err := toucher(ctx, d, s.hash, maintenant); err != nil {
+			return nil, nil, "", err
+		}
+	}
 	u, langue, err := UtilisateurActif(ctx, d, id)
 	if u == nil || err != nil {
 		return nil, nil, "", err
@@ -317,8 +375,10 @@ func ouvrirSessionEtat(w http.ResponseWriter, r *http.Request, d *app.Deps, util
 	hash := store.HashJeton(jeton)
 	maintenant := time.Now()
 	if _, err := d.DB.ExecContext(r.Context(),
-		`INSERT INTO sessions_web (jeton_hash, utilisateur_id, cree_le, expire_le, etat, facteur) VALUES (?, ?, ?, ?, ?, ?)`,
-		hash, utilisateurID, maintenant.Unix(), maintenant.Add(dureeSession).Unix(), etat, nulSiVide(facteur)); err != nil {
+		`INSERT INTO sessions_web (jeton_hash, utilisateur_id, cree_le, expire_le, etat, facteur, client_address, user_agent, last_seen_at)
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		hash, utilisateurID, maintenant.Unix(), maintenant.Add(dureeSession).Unix(), etat, nulSiVide(facteur),
+		app.AdresseClient(r, d.Cfg.ProxiesFiables), userAgentBorne(r.UserAgent()), horloge().Unix()); err != nil {
 		return "", err
 	}
 	if _, err := d.DB.ExecContext(r.Context(), `UPDATE utilisateurs SET derniere_connexion = ? WHERE id = ?`,

@@ -16,5 +16,7 @@
   "password.error.blank": "Mot de passe vide",
   "journal.login": "Se connecte avec son mot de passe",
   "journal.login_failed": "Connexion refusée",
-  "journal.elevation": "Confirme son identité pour une action sensible"
+  "journal.elevation": "Confirme son identité pour une action sensible",
+  "journal.session_closed": "Ferme une de ses sessions",
+  "journal.sessions_closed_others": "Ferme ses autres sessions"
 }

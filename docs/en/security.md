@@ -243,6 +243,8 @@ What a compromised hub still gets on a lite host: an unprivileged shell, TCP con
 
 ## A compromised account
 
+My account › Security lists the open sessions of the account (opening, address, browser) and closes one, or all the others. A session ends after 2 hours without activity (an open terminal or screen counts as activity), 12 hours at most.
+
 1. Disable it (Settings › Users, "Disable"). Its sessions, terminals and jumps close; its SSH keys, API keys and SSH config token are revoked. Its SSH keys leave the boxes within a minute.
 2. Reset its second factor and password before enabling it again. Enabling it does not bring its keys back: they stay listed as "Revoked" in its profile, and its owner adds them again.
 

@@ -38,5 +38,10 @@
   "security.2fa.title": "Two-factor authentication",
   "security.totp.kind": "app",
   "security.passkey.kind": "passkey",
-  "security.totp.add_app": "Add an app"
+  "security.totp.add_app": "Add an app",
+  "security.sessions.title": "Sessions",
+  "security.sessions.current": "This session",
+  "security.sessions.pending": "second factor pending",
+  "security.sessions.close": "Close",
+  "security.sessions.close_others": "Close the other sessions"
 }

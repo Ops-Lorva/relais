@@ -243,6 +243,8 @@ Ce qu'un hub compromis obtient encore sur un hôte lite : un shell sans privilè
 
 ## Un compte compromis
 
+Mon compte › Sécurité liste les sessions ouvertes du compte (ouverture, adresse, navigateur) et en ferme une, ou toutes les autres. Une session prend fin après 2 heures sans activité (un terminal ou un écran ouvert compte comme activité), 12 heures au plus.
+
 1. Désactivez-le (Réglages › Utilisateurs, « Désactiver »). Ses sessions, terminaux et rebonds se ferment ; ses clés SSH, ses clés d'API et son jeton de configuration SSH sont révoqués. Ses clés SSH quittent les boîtiers en moins d'une minute.
 2. Réinitialisez son second facteur et son mot de passe avant de le réactiver. La réactivation ne rend pas ses clés : elles restent affichées « Révoquée » dans son profil, et leur titulaire les ajoute de nouveau.
 

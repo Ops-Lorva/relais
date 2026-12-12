@@ -16,5 +16,7 @@
   "password.error.blank": "Password is blank",
   "journal.login": "Signs in with their password",
   "journal.login_failed": "Sign-in refused",
-  "journal.elevation": "Confirms their identity for a sensitive action"
+  "journal.elevation": "Confirms their identity for a sensitive action",
+  "journal.session_closed": "Closes one of their sessions",
+  "journal.sessions_closed_others": "Closes their other sessions"
 }
