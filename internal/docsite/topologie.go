@@ -149,6 +149,7 @@ func ConstruireTopologie(equipements []Equipement, ports map[int64][]Port) Topol
 		e, ok := parID[id]
 		return ok && slices.Contains(TypesInfra, e.Type)
 	}
+	noms := nomsUniques(equipements)
 	var aretes []arete
 	vues := map[[4]int64]bool{}
 	clients := map[int64]map[int64]bool{}
@@ -161,7 +162,10 @@ func ConstruireTopologie(equipements []Equipement, ports map[int64][]Port) Topol
 			if p.Avant.Vide() {
 				continue
 			}
-			bout, via, support := suivre(p.Avant, parID, ports)
+			bout, via, support := suivre(p.Avant, parID, ports, noms)
+			if bout.ID != 0 && bout.Port == 0 {
+				bout.Port = portVers(ports[bout.ID], e.ID, p.Numero)
+			}
 			switch {
 			case bout.Texte != "":
 				textes[e.ID] = append(textes[e.ID], NoeudTopo{Texte: bout.Texte,
@@ -313,16 +317,78 @@ type bout struct {
 	Texte string
 }
 
+// nomsUniques maps the lower-case name of each device to its id, for the
+// names that a single device of the site carries.
+func nomsUniques(equipements []Equipement) map[string]int64 {
+	noms := map[string]int64{}
+	for _, e := range equipements {
+		cle := strings.ToLower(strings.TrimSpace(e.Nom))
+		if _, deja := noms[cle]; deja {
+			noms[cle] = 0
+		} else {
+			noms[cle] = e.ID
+		}
+	}
+	return noms
+}
+
+// lienNomme reads free text that names a device of the site, alone or
+// followed by one of its port numbers ("sw-core-01 1"): typed before
+// that device's sheet existed, it stayed text, yet it means that device
+// (front side; port 0 when not given, 1 for a single-port device). ok is
+// false for any other text.
+func lienNomme(texte string, noms map[string]int64, parID map[int64]Equipement, ports map[int64][]Port) (Lien, bool) {
+	texte = strings.ToLower(strings.TrimSpace(texte))
+	port := 0
+	id := noms[texte]
+	if id == 0 {
+		i := strings.LastIndexByte(texte, ' ')
+		if i < 0 {
+			return Lien{}, false
+		}
+		n, err := strconv.Atoi(texte[i+1:])
+		if err != nil {
+			return Lien{}, false
+		}
+		id, port = noms[strings.TrimSpace(texte[:i])], n
+		if id == 0 || n < 1 || n > len(ports[id]) {
+			return Lien{}, false
+		}
+	}
+	if port == 0 && parID[id].Ports == 1 {
+		port = 1
+	}
+	return Lien{ID: id, Port: port, Face: FaceAvant}, true
+}
+
+// portVers returns the front port of a device's ports that is plugged
+// straight into port n of device id, 0 if none: the port of a link named
+// by text without its port.
+func portVers(ports []Port, id int64, n int) int {
+	for _, p := range ports {
+		if p.Avant.ID == id && p.Avant.Port == n {
+			return p.Numero
+		}
+	}
+	return 0
+}
+
 // suivre follows link l through the panels: entering through one side of
 // a panel port, it comes out through the other side of the same port.
-// Returns the end, the panels crossed and the first medium met. A panel
-// passed twice, an unknown port or an empty side stop it: nothing.
-func suivre(l Lien, parID map[int64]Equipement, ports map[int64][]Port) (bout, []string, string) {
+// Free text that names a device of the site is followed as that device
+// (lienNomme). Returns the end, the panels crossed and the first medium
+// met. A panel passed twice, an unknown port or an empty side stop it:
+// nothing.
+func suivre(l Lien, parID map[int64]Equipement, ports map[int64][]Port, noms map[string]int64) (bout, []string, string) {
 	var via []string
 	support := ""
 	passe := map[[2]int64]bool{}
 	for {
 		if l.ID == 0 {
+			if x, ok := lienNomme(l.Texte, noms, parID, ports); ok {
+				l = x
+				continue
+			}
 			return bout{Texte: strings.TrimSpace(l.Texte)}, via, support
 		}
 		e, ok := parID[l.ID]
@@ -384,6 +450,7 @@ type topologieDonnees struct {
 	Tete fiche.TeteSite
 	Site site
 	Topo Topologie
+	Plan TopologyLayout
 }
 
 // topologiePage returns the site's topology, read by anyone who sees its
@@ -402,6 +469,7 @@ func topologiePage(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	for k := range x.Topo.Arbres {
 		poserChemins(&x.Topo.Arbres[k], s.CheminEquipements()+"/")
 	}
+	x.Plan = LayOutTopology(x.Topo.Arbres, s.CheminBaies()+"/")
 	afficherFormulaire(w, r, d, "topologie", s.Nom, s, func(t fiche.TeteSite) any {
 		t.Onglet = "topology"
 		x.Tete = t

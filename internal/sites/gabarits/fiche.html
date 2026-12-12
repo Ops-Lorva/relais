@@ -7,7 +7,7 @@
 {{- if .Doc.ADocumenter}}<div class="r"><span class="muted" style="font-size:12.5px">{{t "sites.doc.todo"}}</span><a class="badge up mono" href="{{.Doc.CheminADocumenter}}">{{.Doc.ADocumenter}}</a></div>{{end}}</header>
 {{- if .Doc.Reseaux}}<div>
 {{- range .Doc.Reseaux}}<div class="ligne-res"><span><a href="{{.Chemin}}">{{.Nom}}</a>{{if .O.Vues}} <a class="badge up mono" href="{{.CheminReleve}}" title="{{t "sites.doc.todo"}}">{{.O.Vues}}</a>{{end}}</span><span class="mono muted">{{if .VLAN}}{{t "sitedoc.field.vlan"}} {{.VLAN}}{{end}}</span><span class="mono">{{.SousReseau}}</span>
-{{- if .O.Total}}<span class="jauge" aria-hidden="true"><i class="pris" style="width:{{printf "%.2f" .O.PctPrises}}%"></i><i class="vue" style="width:{{printf "%.2f" .O.PctVues}}%"></i><i class="dhcp" style="width:{{printf "%.2f" .O.PctDHCP}}%"></i></span><span class="mono num">{{.O.Charge}} %</span>{{else}}<span></span><span class="num">—</span>{{end}}</div>{{end}}
+{{- if .O.Total}}<span class="jauge" aria-hidden="true"><i class="pris" title="{{tn "sitedoc.count.taken" .O.Prises}}" style="width:{{printf "%.2f" .O.PctPrises}}%"></i><i class="vue"{{with .O.Vues}} title="{{tn "sitedoc.count.seen" .}}"{{end}} style="width:{{printf "%.2f" .O.PctVues}}%"></i><i class="dhcp" title="{{tn "sitedoc.count.dhcp" .O.DHCP}}" style="width:{{printf "%.2f" .O.PctDHCP}}%"></i></span><span class="mono num">{{.O.Charge}} %</span>{{else}}<span></span><span class="num">—</span>{{end}}</div>{{end}}
 </div>{{else}}<div class="empty">{{t "sites.none"}}</div>{{end}}</section>
 <section class="pan"><header><h2><a href="/sites/{{$id}}/equipment">{{t "ui.site.tab.equipment"}}</a></h2>{{with .Doc.Equipements}}<span class="badge">{{.}}</span>{{end}}</header>
 {{- if .Doc.Types}}<div class="types">

@@ -238,7 +238,14 @@ func TestChangePasswordLimitedPerAddress(t *testing.T) {
 			t.Fatalf("attempt %d: %d", i, w.Code)
 		}
 	}
-	if w := changerDepuis(h, c, "198.51.100.7", "faux"); w.Code != http.StatusTooManyRequests {
+	w := changerDepuis(h, c, "198.51.100.7", "faux")
+	if w.Code != http.StatusTooManyRequests {
 		t.Fatalf("attempt beyond the limit: %d", w.Code)
+	}
+	if s, err := strconv.Atoi(w.Header().Get("Retry-After")); err != nil || s < 1 || s > 60 {
+		t.Errorf("Retry-After %q", w.Header().Get("Retry-After"))
+	}
+	if !strings.Contains(w.Body.String(), "1 min") {
+		t.Errorf("wait missing from the page:\n%s", w.Body.String())
 	}
 }

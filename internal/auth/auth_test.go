@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"regexp"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -289,8 +290,16 @@ func TestLimiteConnexion(t *testing.T) {
 		}
 	}
 	form.Set("mot_de_passe", "un mot de passe long")
-	if w := requete(h, "POST", "/login", form); w.Code != http.StatusTooManyRequests {
+	w := requete(h, "POST", "/login", form)
+	if w.Code != http.StatusTooManyRequests {
 		t.Fatalf("6e essai : %d", w.Code)
+	}
+	// The wait is known: the oldest attempt leaves the one-minute window.
+	if s, err := strconv.Atoi(w.Header().Get("Retry-After")); err != nil || s < 1 || s > 60 {
+		t.Errorf("Retry-After %q", w.Header().Get("Retry-After"))
+	}
+	if !strings.Contains(w.Body.String(), "Réessayez dans 1 min") {
+		t.Errorf("délai absent de la page :\n%s", w.Body.String())
 	}
 }
 

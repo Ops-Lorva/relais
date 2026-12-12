@@ -78,6 +78,9 @@ th.coche,td.coche{width:28px;padding-right:0}
 .jauge i{display:block;height:100%}
 .jauge .pris,.pt.pris{background:var(--cable)}
 .jauge .dhcp,.pt.dhcp{background:var(--warn)}
+/* free DHCP range: reserved, not load (the percent leaves it out), so
+   hatched rather than filled like the taken and seen segments */
+.jauge .dhcp{background:repeating-linear-gradient(-45deg,color-mix(in srgb,var(--warn) 70%,transparent) 0 2px,transparent 2px 5px)}
 .jauge .vue,.pt.vue{background:var(--ok)}
 .charge{display:inline-flex;align-items:center;gap:8px}
 .legende{display:flex;flex-wrap:wrap;gap:6px 18px;margin:8px 0 16px;font-size:13px;color:var(--muted)}
@@ -398,8 +401,10 @@ a.cn.on:hover{background:var(--cable);color:var(--cable-ink)}
 .savebar{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}
 /* settings forms: label on the left in a fixed column, field right next to it */
 .form{display:grid;grid-template-columns:150px minmax(0,1fr);gap:10px 14px;align-items:start;font-size:13.5px;max-width:600px}
-.form>label{color:var(--muted);font-weight:500}
-.form>label,.form>span:not(.grp){line-height:34px}
+/* a label wraps with text line height; padding keeps a one-line label
+   as tall as its 34px field (18 + 2×8) */
+.form>label{color:var(--muted);font-weight:500;line-height:18px;padding:8px 0}
+.form>span:not(.grp){line-height:34px}
 .form .in,.form .sel{box-sizing:border-box;width:100%;height:34px;padding:0 10px;font-size:13.5px;border:1px solid var(--line);border-radius:6px;background:var(--sunk);color:var(--ink)}
 .form textarea.in{height:auto;padding:6px 10px}
 .form .in.court{width:88px;flex:none}
@@ -656,7 +661,7 @@ dialog.elevation .box{background:var(--paper);color:var(--ink);border:1px solid 
 :is(.nu,dialog:not(.dlg)) .termbar{margin-bottom:0}
 :is(.nu,dialog:not(.dlg)) .cols{align-items:stretch}
 :is(.nu,dialog:not(.dlg)) .form{align-items:stretch;font-size:inherit;max-width:none}
-:is(.nu,dialog:not(.dlg)) .form>label{line-height:inherit;font-weight:inherit;margin-top:0}
+:is(.nu,dialog:not(.dlg)) .form>label{line-height:inherit;font-weight:inherit;margin-top:0;padding:0}
 :is(.nu,dialog:not(.dlg)) .form>span:not(.grp){line-height:inherit;justify-self:auto}
 :is(.nu,dialog:not(.dlg)) .code{border:0;display:block}
 :is(.nu,dialog:not(.dlg)) .gauge{width:auto;border-radius:5px;background:var(--sunk)}
@@ -999,30 +1004,24 @@ label.chip{position:relative}
 .pan>header details.menu>.card{width:280px;padding:10px}
 .pan>header details.menu .prow .btn{width:auto;flex:0 0 auto}
 .t fieldset:disabled .cell::placeholder,fieldset:disabled .t .cell::placeholder{color:transparent}
-/* topology: tree of the infrastructure, top to bottom. Each child
-   carries its half of the bar that links it to its siblings; sibling
-   leaves stack under their parent, along a stem on the left. */
-.topo{--nw:196px;--fil:color-mix(in srgb,var(--muted) 55%,var(--line));padding:20px 16px 22px;background:var(--sunk)}
-.topo ul{list-style:none;margin:0;padding:0}
-.topo .ilot+.ilot{margin-top:22px;padding-top:22px;border-top:1px dashed var(--line)}
-.topo .arbre{width:max-content;margin:0 auto}
-.topo li{position:relative;display:flex;flex-direction:column;align-items:center;padding:14px 6px 0}
-.topo .arbre>li{padding-top:0}
-.topo ul ul{display:flex;justify-content:center;position:relative;padding-top:14px}
-.topo ul ul::before{content:"";position:absolute;top:0;left:50%;height:14px;border-left:2px solid var(--fil);margin-left:-1px}
-.topo ul ul>li::before,.topo ul ul>li::after{content:"";position:absolute;top:0;width:50%;height:14px;border-top:2px solid var(--fil)}
-.topo ul ul>li::before{right:50%}
-.topo ul ul>li::after{left:50%;border-left:2px solid var(--fil);margin-left:-1px}
-.topo ul ul>li:first-child::before,.topo ul ul>li:last-child::after{border-top:0}
-/* stacked leaves: stem 16 px from the parent's left edge, centred */
-.topo ul.empile{flex-direction:column;align-items:flex-start;padding:10px 0 0 72px}
-.topo ul.empile::before{left:52px;height:10px}
-.topo ul.empile>li{padding:8px 0 0}
-.topo ul.empile>li::before{left:-21px;right:auto;width:21px;height:calc(50% + 4px);border-top:0;border-left:2px solid var(--fil);border-bottom:2px solid var(--fil);border-bottom-left-radius:6px}
-.topo ul.empile>li::after{left:-21px;top:0;bottom:0;width:0;height:auto;border-top:0;margin-left:0}
-.topo ul.empile>li:last-child::after{display:none}
-.topo .amont{position:relative;display:flex;gap:10px;justify-content:center;padding-bottom:14px}
-.topo .amont::after{content:"";position:absolute;left:50%;bottom:0;height:14px;border-left:2px solid var(--fil);margin-left:-1px}
+/* topology: one plan laid out by the server (docsite.LayOutTopology),
+   which computes the boxes' heights from their lines: inside the plan a
+   line is 18px tall and never wraps. Rack frames behind, links in an SVG
+   layer, nodes on top; a wide plan scrolls sideways. */
+.topo{--fil:color-mix(in srgb,var(--muted) 55%,var(--line));padding:8px 0;background:var(--sunk);overflow-x:auto}
+.topo-plan{position:relative;margin:0 auto}
+.topo-fils{position:absolute;left:0;top:0;z-index:1;pointer-events:none}
+.topo-fils path{fill:none;stroke:var(--fil);stroke-width:2;stroke-linejoin:round}
+.topo-baie{position:absolute;z-index:0;box-sizing:border-box;border:1px dashed color-mix(in srgb,var(--muted) 60%,var(--line));border-radius:var(--r2);color:var(--muted);text-decoration:none}
+.topo-baie span{position:absolute;top:3px;left:9px;max-width:calc(100% - 18px);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:600 11px/14px var(--sans);letter-spacing:.04em;text-transform:uppercase}
+.topo-baie:hover{border-color:var(--cable);color:var(--cable)}
+.topo-plan>.noeud{position:absolute;z-index:2;box-sizing:border-box;gap:0;line-height:18px;overflow:hidden}
+.topo-plan>.noeud .nom{line-height:18px}
+.topo-plan>.noeud>span,.topo-plan .noeud .liaison>span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.topo-plan>.noeud .liaison{white-space:nowrap;overflow-wrap:normal}
+.topo-plan>.noeud .aussi{display:flex;flex-direction:column;margin-top:0}
+.topo-plan>.noeud .aussi>span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.noeud.en-amont .liaison{margin:3px 0 0;padding:3px 0 0;border-bottom:0;border-top:1px dashed var(--line)}
 /* node: name, type, address, rack; border in the type's colour */
 .noeud{position:relative;display:flex;flex-direction:column;gap:1px;width:var(--nw,196px);padding:6px 10px 7px;background:var(--paper);border:1px solid var(--line);border-left:3px solid var(--teinte,var(--line));border-radius:var(--r1);color:var(--ink);text-decoration:none;font-size:12.5px;line-height:1.35}
 a.noeud:hover{border-color:var(--cable);border-left-color:var(--teinte,var(--cable))}
@@ -1036,7 +1035,6 @@ a.noeud:hover .nom{color:var(--cable)}
 .noeud .aussi{color:var(--loc-ink);font-size:11.5px;margin-top:2px}
 .noeud .aussi .mono{font-size:11.5px;white-space:nowrap}
 .noeud.nomme{border-style:dashed;border-left-width:1px;background:var(--paper)}
-.amont .noeud .liaison{margin:3px 0 0;padding:3px 0 0;border-bottom:0;border-top:1px dashed var(--line)}
 .noeud.t-pare-feu{--teinte:var(--ko)}
 .noeud.t-routeur{--teinte:var(--warn)}
 .noeud.t-switch{--teinte:var(--cable)}

@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"net/url"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -293,7 +294,7 @@ func compterNoeuds(n NoeudTopo) int {
 // tree, clickable nodes, clients counted without being shown, and the
 // devices without links apart.
 func TestPageTopologie(t *testing.T) {
-	_, envoyer := hub(t)
+	d, envoyer := hub(t)
 	for _, f := range []url.Values{
 		{"nom": {"FW-01"}, "type": {"pare-feu"}, "ports": {"4"}, "adresse": {"192.0.2.1"}},
 		{"nom": {"SW-01"}, "type": {"switch"}, "ports": {"24"}},
@@ -318,12 +319,294 @@ func TestPageTopologie(t *testing.T) {
 	contient(t, "arbre", corps, `href="/sites/1/equipment/1"`, `href="/sites/1/equipment/2"`, `href="/sites/1/equipment/4"`, "192.0.2.1",
 		`<span class="mono">2 ↔ 24</span>`, "1 client", "Sans lien", `href="/sites/1/equipment/5"`)
 	exclut(t, "arbre", corps, "CAM-01", `href="/sites/1/equipment/3"`, `<p class="muted">`)
+	// One plan: each device once, the links as paths, no island separator.
+	contient(t, "plan", corps, `<div class="topo-plan" style="width:`, `<svg class="topo-fils"`, `<path d="M`)
+	if n := strings.Count(corps, `href="/sites/1/equipment/2"`); n != 1 {
+		t.Errorf("SW-01 dessiné %d fois", n)
+	}
+	exclut(t, "plan", corps, `class="ilot"`, "topo-baie", "ZgotmplZ")
+	// A rack: a dashed frame that leads to it.
+	if w := envoyer("POST", "/sites/1/racks/new", url.Values{"nom": {"Baie A"}, "hauteur": {"42"}}, "marc"); w.Code != http.StatusSeeOther {
+		t.Fatal(w.Code)
+	}
+	if _, err := d.DB.Exec(`UPDATE site_equipements SET baie_id = (SELECT id FROM site_baies WHERE nom = 'Baie A'), position_u = 1, hauteur_u = 1 WHERE nom = 'FW-01'`); err != nil {
+		t.Fatal(err)
+	}
+	contient(t, "baie", envoyer("GET", "/sites/1/topology", nil, "zoe").Body.String(), `<a class="topo-baie" href="/sites/1/racks/`, `<span>Baie A</span>`)
 	// The tab on the site's other pages.
 	contient(t, "équipements", envoyer("GET", "/sites/1/equipment", nil, "zoe").Body.String(), `href="/sites/1/topology"`)
 	// Invisible or unknown site: 404.
 	for _, c := range []string{"/sites/2/topology", "/sites/9/topology"} {
 		if w := envoyer("GET", c, nil, "marc"); w.Code != http.StatusNotFound {
 			t.Errorf("%s : %d", c, w.Code)
+		}
+	}
+}
+
+// TestTopologyTextNamesADevice: free text that names a device of the site,
+// alone or followed by one of its ports ("sw-core-01 1", typed before
+// that device's sheet existed), is that device: one tree, each device
+// once, instead of one island per link with "ghost" ends.
+func TestTopologyTextNamesADevice(t *testing.T) {
+	var p plan
+	p.eq(1, "fw-01", "pare-feu", 4)
+	p.eq(2, "sw-core-01", "switch", 8)
+	p.eq(3, "sw-access-01", "switch", 8)
+	p.eq(4, "ap-01", "borne", 1)
+	p.eq(5, "ap-02", "borne", 1)
+	p.texte(1, 1, "SW-CORE-01 1")
+	p.texte(2, 2, "sw-access-01 8")
+	p.relier(4, 1, FaceAvant, 3, 1, FaceAvant)
+	p.texte(5, 1, "sw-access-01") // no port: the access switch's port 2 says ap-02
+	p.ports[3][1].Avant = Lien{ID: 5, Port: 1, Face: FaceAvant}
+	x := p.topologie()
+	if len(x.Arbres) != 1 {
+		t.Fatalf("%d arbres", len(x.Arbres))
+	}
+	verifierDessin(t, "texte nommant un équipement", x.Arbres[0],
+		"fw-01\n  sw-core-01 [1 ↔ 1]\n    sw-access-01 [2 ↔ 8]\n      ap-01 [1 ↔ 1]\n      ap-02 [2 ↔ 1]\n")
+	// Text that names no device, or a port the device does not have,
+	// stays a named end.
+	var q plan
+	q.eq(1, "fw-01", "pare-feu", 4)
+	q.eq(2, "sw-core-01", "switch", 8)
+	q.texte(1, 1, "sw-core-01 9")
+	q.texte(1, 2, "Arrivée opérateur")
+	verifierDessin(t, "texte libre", q.topologie().Arbres[0], "^ « sw-core-01 9 » [1]\n^ « Arrivée opérateur » [2]\nfw-01\n")
+}
+
+// baie puts device id into rack baieID, named nom.
+func (p *plan) baie(id, baieID int64, nom string) {
+	for k := range p.equipements {
+		if p.equipements[k].ID == id {
+			p.equipements[k].BaieID, p.equipements[k].Baie = baieID, nom
+		}
+	}
+}
+
+type rect struct{ x, y, w, h int }
+
+func (a rect) chevauche(b rect) bool {
+	return a.x < b.x+b.w && b.x < a.x+a.w && a.y < b.y+b.h && b.y < a.y+a.h
+}
+
+func (a rect) contient(b rect) bool {
+	return a.x <= b.x && a.y <= b.y && b.x+b.w <= a.x+a.w && b.y+b.h <= a.y+a.h
+}
+
+func boite(n PlacedNode) rect { return rect{n.X, n.Y, topoNodeW, n.H} }
+
+// planSite is a small site: firewall, core and access switches in rack A,
+// a second access switch in rack B behind a panel, three access points
+// outside any rack, a server (a client), an operator line, and a second
+// link between the two access switches.
+func planSite() plan {
+	var p plan
+	p.eq(1, "fw-01", "pare-feu", 4)
+	p.eq(2, "sw-core-01", "switch", 24)
+	p.eq(3, "sw-access-01", "switch", 24)
+	p.eq(4, "pp-b", "panneau", 24)
+	p.eq(5, "sw-access-02", "switch", 24)
+	p.eq(6, "ap-01", "borne", 1)
+	p.eq(7, "ap-02", "borne", 1)
+	p.eq(8, "ap-03", "borne", 1)
+	p.eq(9, "srv-01", "serveur", 2)
+	p.baie(1, 10, "Rack A")
+	p.baie(2, 10, "Rack A")
+	p.baie(3, 10, "Rack A")
+	p.baie(4, 11, "Rack B")
+	p.baie(5, 11, "Rack B")
+	p.baie(9, 11, "Rack B")
+	p.texte(1, 1, "Arrivée opérateur")
+	p.relier(1, 2, FaceAvant, 2, 24, FaceAvant)
+	p.relier(2, 1, FaceAvant, 3, 24, FaceAvant)
+	p.relier(2, 2, FaceAvant, 4, 1, FaceArriere)
+	p.relier(4, 1, FaceAvant, 5, 24, FaceAvant)
+	p.relier(3, 1, FaceAvant, 6, 1, FaceAvant)
+	p.relier(3, 2, FaceAvant, 7, 1, FaceAvant)
+	p.relier(5, 1, FaceAvant, 8, 1, FaceAvant)
+	p.relier(5, 2, FaceAvant, 9, 1, FaceAvant)
+	p.relier(3, 23, FaceAvant, 5, 23, FaceAvant)
+	return p
+}
+
+// TestTopologyLayout: one drawn node per device, none overlapping; the
+// devices of a rack inside one dashed frame that holds no other node;
+// one edge per tree link and per upstream end.
+func TestTopologyLayout(t *testing.T) {
+	p := planSite()
+	topo := p.topologie()
+	if len(topo.Arbres) != 1 {
+		t.Fatalf("%d arbres", len(topo.Arbres))
+	}
+	l := LayOutTopology(topo.Arbres, "/sites/1/racks/")
+	vus := map[int64]int{}
+	nommes := 0
+	for _, n := range l.Nodes {
+		if n.Texte != "" {
+			nommes++
+			continue
+		}
+		vus[n.ID]++
+	}
+	for _, id := range []int64{1, 2, 3, 5, 6, 7, 8} {
+		if vus[id] != 1 {
+			t.Errorf("équipement %d dessiné %d fois", id, vus[id])
+		}
+	}
+	if len(vus) != 7 || nommes != 1 {
+		t.Errorf("nœuds : %v, %d nommés", vus, nommes)
+	}
+	for i, a := range l.Nodes {
+		if a.X < 0 || a.Y < 0 || a.X+topoNodeW > l.Width || a.Y+a.H > l.Height {
+			t.Errorf("%s hors du plan", a.Nom)
+		}
+		for _, b := range l.Nodes[i+1:] {
+			if boite(a).chevauche(boite(b)) {
+				t.Errorf("%s chevauche %s", a.Nom+a.Texte, b.Nom+b.Texte)
+			}
+		}
+	}
+	if len(l.Edges) != 7 {
+		t.Errorf("%d liens tracés, 7 attendus", len(l.Edges))
+	}
+	verifierFils(t, l)
+	membres := map[string][]int64{"Rack A": {1, 2, 3}, "Rack B": {5}}
+	if len(l.Racks) != 2 {
+		t.Fatalf("cadres : %+v", l.Racks)
+	}
+	for i, c := range l.Racks {
+		cadre := rect{c.X, c.Y, c.W, c.H}
+		if c.Path != "/sites/1/racks/"+map[string]string{"Rack A": "10", "Rack B": "11"}[c.Name] {
+			t.Errorf("cadre %s : chemin %q", c.Name, c.Path)
+		}
+		for _, n := range l.Nodes {
+			dedans := n.Texte == "" && slices.Contains(membres[c.Name], n.ID)
+			if dedans && !cadre.contient(boite(n)) {
+				t.Errorf("%s hors du cadre %s", n.Nom, c.Name)
+			}
+			if !dedans && cadre.chevauche(boite(n)) {
+				t.Errorf("%s%s dans le cadre %s", n.Nom, n.Texte, c.Name)
+			}
+		}
+		for _, d := range l.Racks[i+1:] {
+			if cadre.chevauche(rect{d.X, d.Y, d.W, d.H}) {
+				t.Errorf("cadres %s et %s se chevauchent", c.Name, d.Name)
+			}
+		}
+	}
+}
+
+// TestTopologyLayoutScatteredRack: devices of one rack far apart in the
+// tree, and a second island: each is still framed, no frame takes in a
+// node of another rack, the islands do not overlap.
+func TestTopologyLayoutScatteredRack(t *testing.T) {
+	p := planSite()
+	p.baie(6, 12, "Rack C")
+	p.baie(8, 12, "Rack C")
+	p.eq(20, "sw-annex", "switch", 8)
+	p.eq(21, "ap-annex", "borne", 1)
+	p.baie(20, 12, "Rack C")
+	p.relier(20, 1, FaceAvant, 21, 1, FaceAvant)
+	topo := p.topologie()
+	if len(topo.Arbres) != 2 {
+		t.Fatalf("%d arbres", len(topo.Arbres))
+	}
+	l := LayOutTopology(topo.Arbres, "/r/")
+	for i, a := range l.Nodes {
+		for _, b := range l.Nodes[i+1:] {
+			if boite(a).chevauche(boite(b)) {
+				t.Errorf("%s chevauche %s", a.Nom+a.Texte, b.Nom+b.Texte)
+			}
+		}
+	}
+	for _, n := range l.Nodes {
+		if n.Texte != "" || n.BaieID == 0 {
+			continue
+		}
+		dans := 0
+		for _, c := range l.Racks {
+			if c.ID == n.BaieID && (rect{c.X, c.Y, c.W, c.H}).contient(boite(n)) {
+				dans++
+			}
+		}
+		if dans != 1 {
+			t.Errorf("%s dans %d cadres de sa baie", n.Nom, dans)
+		}
+	}
+	for i, c := range l.Racks {
+		for _, n := range l.Nodes {
+			if (n.Texte != "" || n.BaieID != c.ID) && (rect{c.X, c.Y, c.W, c.H}).chevauche(boite(n)) {
+				t.Errorf("%s%s dans un cadre de %s", n.Nom, n.Texte, c.Name)
+			}
+		}
+		for _, d := range l.Racks[i+1:] {
+			if (rect{c.X, c.Y, c.W, c.H}).chevauche(rect{d.X, d.Y, d.W, d.H}) {
+				t.Errorf("cadres %s et %s se chevauchent", c.Name, d.Name)
+			}
+		}
+	}
+}
+
+// extremites returns the first and last points of an edge path made of
+// M, V and H commands.
+func extremites(t *testing.T, d string) (x0, y0, x, y int) {
+	t.Helper()
+	var cmd byte
+	var nums []int
+	lire := func() {
+		switch cmd {
+		case 'M':
+			x, y = nums[0], nums[1]
+			x0, y0 = x, y
+		case 'V':
+			y = nums[0]
+		case 'H':
+			x = nums[0]
+		}
+	}
+	for i := 0; i < len(d); {
+		c := d[i]
+		switch {
+		case c == 'M' || c == 'V' || c == 'H':
+			if cmd != 0 {
+				lire()
+			}
+			cmd, nums = c, nil
+			i++
+		case c == ' ':
+			i++
+		default:
+			j := i
+			for j < len(d) && d[j] >= '0' && d[j] <= '9' || j < len(d) && d[j] == '-' {
+				j++
+			}
+			n, err := strconv.Atoi(d[i:j])
+			if err != nil {
+				t.Fatalf("chemin %q", d)
+			}
+			nums = append(nums, n)
+			i = j
+		}
+	}
+	lire()
+	return
+}
+
+// verifierFils: each edge leaves the bottom of a node and ends on the top
+// of another (its child), or on the left edge of a stacked leaf.
+func verifierFils(t *testing.T, l TopologyLayout) {
+	t.Helper()
+	for _, d := range l.Edges {
+		x0, y0, x, y := extremites(t, d)
+		depart := slices.ContainsFunc(l.Nodes, func(n PlacedNode) bool {
+			return y0 == n.Y+n.H && x0 > n.X && x0 < n.X+topoNodeW
+		})
+		arrivee := slices.ContainsFunc(l.Nodes, func(n PlacedNode) bool {
+			return (y == n.Y && x == n.X+topoNodeW/2) || (x == n.X && y > n.Y && y < n.Y+n.H)
+		})
+		if !depart || !arrivee {
+			t.Errorf("lien %q : départ %v, arrivée %v", d, depart, arrivee)
 		}
 	}
 }

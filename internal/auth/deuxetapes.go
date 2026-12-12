@@ -108,7 +108,7 @@ func (c *controle) verifier(w http.ResponseWriter, r *http.Request) {
 	}
 	rang, ok := c.echecs.reserver(u.ID, horloge())
 	if !ok {
-		ui.Erreur(w, r, http.StatusTooManyRequests, i18n.TC(ctx, "auth.error.too_many"))
+		tropDEssais(w, r, c.echecs.attente(u.ID, horloge()))
 		return
 	}
 	code := strings.TrimSpace(r.PostFormValue("code"))
@@ -139,7 +139,7 @@ func (c *controle) verifier(w http.ResponseWriter, r *http.Request) {
 	}
 	// Other attempts may have locked the account during the check.
 	if c.echecs.bloque(u.ID, horloge()) {
-		ui.Erreur(w, r, http.StatusTooManyRequests, i18n.TC(ctx, "auth.error.too_many"))
+		tropDEssais(w, r, c.echecs.attente(u.ID, horloge()))
 		return
 	}
 	c.echecs.reussite(u.ID)

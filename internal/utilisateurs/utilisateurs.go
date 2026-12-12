@@ -434,6 +434,7 @@ func listerComptes(ctx context.Context, d *app.Deps) ([]ligne, error) {
 		case invitation.Valid:
 			x.Invitation = "expiree"
 		}
+		x.Groupe = nomAffiche(i18n.LangueDe(ctx), x.GroupeID, x.Groupe)
 		l = append(l, x)
 	}
 	if err := rows.Err(); err != nil {

@@ -12,6 +12,7 @@ import (
 	"log"
 	"net/http"
 	"net/netip"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -293,15 +294,41 @@ func (l *Limiteur) Allow(cle string) bool { return l.l.permettre(cle, time.Now()
 
 func (l *limiteur) limiter(h http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		if !l.permettre(app.CleLimite(app.AdresseClient(r, l.fiables)), time.Now()) {
-			ui.Erreur(w, r, http.StatusTooManyRequests, i18n.TC(r.Context(), "auth.error.too_many"))
+		if ok, attente := l.permettreOuAttendre(app.CleLimite(app.AdresseClient(r, l.fiables)), time.Now()); !ok {
+			tropDEssais(w, r, attente)
 			return
 		}
 		h(w, r)
 	}
 }
 
+// tropDEssais answers 429. A known wait (attente > 0) is sent as
+// Retry-After and shown, rounded up: seconds under a minute, minutes
+// beyond. Only for refusals that already answer 429: a held-back password
+// still reads as a wrong one.
+func tropDEssais(w http.ResponseWriter, r *http.Request, attente time.Duration) {
+	ctx := r.Context()
+	message := i18n.TC(ctx, "auth.error.too_many")
+	if attente > 0 {
+		s := int64((attente + time.Second - 1) / time.Second)
+		w.Header().Set("Retry-After", strconv.FormatInt(s, 10))
+		duree := i18n.TC(ctx, "auth.wait.seconds", s)
+		if s >= 60 {
+			duree = i18n.TC(ctx, "auth.wait.minutes", (s+59)/60)
+		}
+		message = i18n.TC(ctx, "auth.error.too_many_wait", duree)
+	}
+	ui.Erreur(w, r, http.StatusTooManyRequests, message)
+}
+
 func (l *limiteur) permettre(cle string, maintenant time.Time) bool {
+	ok, _ := l.permettreOuAttendre(cle, maintenant)
+	return ok
+}
+
+// permettreOuAttendre is permettre that also returns, on a refusal, the
+// wait until the oldest counted attempt leaves the window.
+func (l *limiteur) permettreOuAttendre(cle string, maintenant time.Time) (bool, time.Duration) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	fenetre := l.fenetre
@@ -328,8 +355,8 @@ func (l *limiteur) permettre(cle string, maintenant time.Time) bool {
 	}
 	if len(recents) >= max {
 		l.essais[cle] = recents
-		return false
+		return false, recents[len(recents)-max].Add(fenetre).Sub(maintenant)
 	}
 	l.essais[cle] = append(recents, maintenant)
-	return true
+	return true, 0
 }

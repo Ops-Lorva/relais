@@ -1,5 +1,7 @@
 {
   "rights.title": "Rights groups",
+  "rights.shipped.admin": "Administrator",
+  "rights.shipped.technician": "Technician",
   "rights.new": "New group",
   "rights.group": "Group",
   "rights.col.name": "Name",

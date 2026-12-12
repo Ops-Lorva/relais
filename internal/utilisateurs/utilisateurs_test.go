@@ -767,3 +767,40 @@ func TestFailuresNotLoggedTranslated(t *testing.T) {
 		}
 	}
 }
+
+// TestSiteCountPlural: the site counts of the account sheet agree with
+// their number, in each language.
+func TestSiteCountPlural(t *testing.T) {
+	d, h := hub(t)
+	adminID, admin := compte(t, d, "Bruno", "admin")
+	lea, _ := compte(t, d, "Léa", "technicien")
+	if _, err := d.DB.Exec(`INSERT INTO sites (id, nom) VALUES (1, 'Clinique Nord')`); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		langue, chemin, attendu string
+	}{
+		{"en", "/settings/users/new", "<b>1</b> site, and any added later"},
+		{"es", "/settings/users/new", "<b>1</b> sitio, y los que se añadan"},
+		{"fr", "/settings/users/new", "<b>1</b> site, et les suivants"},
+		{"en", "/settings/users/" + itoa(adminID), "<b>1</b> site · Administrator group"},
+		{"es", "/settings/users/" + itoa(adminID), "<b>1</b> sitio · grupo Administrador"},
+		{"fr", "/settings/users/" + itoa(adminID), "<b>1</b> site · groupe Administrateur"},
+	} {
+		if _, err := d.DB.Exec(`UPDATE utilisateurs SET langue = ? WHERE id = ?`, c.langue, adminID); err != nil {
+			t.Fatal(err)
+		}
+		if corps := requete(h, "GET", c.chemin, nil, admin).Body.String(); !strings.Contains(corps, c.attendu) {
+			t.Errorf("%s %s : %q absent", c.langue, c.chemin, c.attendu)
+		}
+	}
+	if _, err := d.DB.Exec(`INSERT INTO sites (id, nom) VALUES (2, 'Cabinet Est')`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := d.DB.Exec(`UPDATE utilisateurs SET langue = 'en' WHERE id = ?`, adminID); err != nil {
+		t.Fatal(err)
+	}
+	if corps := requete(h, "GET", "/settings/users/"+itoa(lea), nil, admin).Body.String(); !strings.Contains(corps, "<b>2</b> sites, and any added later") {
+		t.Error("pluriel absent pour 2 sites")
+	}
+}

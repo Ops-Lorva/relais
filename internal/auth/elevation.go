@@ -229,8 +229,8 @@ func (c *controle) elever(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	u, s := app.UtilisateurDe(ctx), sessionDe(ctx)
 	if !s.passkeyRecente() {
-		if !c.lim.permettre(app.CleLimite(app.AdresseClient(r, c.lim.fiables)), time.Now()) {
-			ui.Erreur(w, r, http.StatusTooManyRequests, i18n.TC(ctx, "auth.error.too_many"))
+		if ok, attente := c.lim.permettreOuAttendre(app.CleLimite(app.AdresseClient(r, c.lim.fiables)), time.Now()); !ok {
+			tropDEssais(w, r, attente)
 			return
 		}
 		if c.echecs.bloque(u.ID, horloge()) {

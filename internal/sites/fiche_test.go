@@ -311,3 +311,19 @@ func TestDeposerPlan(t *testing.T) {
 		t.Error("le plan compte parmi les résultats")
 	}
 }
+
+// TestApercuJaugeDHCP: on the overview, the gauge's segments say what they
+// count; a free DHCP range is not load.
+func TestApercuJaugeDHCP(t *testing.T) {
+	d, mux := preparer(t)
+	if _, err := d.DB.Exec(`INSERT INTO site_reseaux (site_id, nom, sous_reseau, dhcp_debut, dhcp_fin, cree_le, modifie_le)
+		VALUES (1, 'Bureaux', '10.60.0.0/24', '10.60.0.100', '10.60.0.199', 0, 0)`); err != nil {
+		t.Fatal(err)
+	}
+	b := faire(t, mux, admin, "GET", "/sites/1", nil).Body.String()
+	for _, m := range []string{`<i class="dhcp" title="100 en DHCP"`, `<span class="mono num">0 %</span>`} {
+		if !strings.Contains(b, m) {
+			t.Errorf("aperçu : %q absent", m)
+		}
+	}
+}

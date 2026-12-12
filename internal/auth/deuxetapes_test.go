@@ -14,6 +14,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -408,6 +409,10 @@ func TestEchecsRepetes(t *testing.T) {
 	}
 	if w := requete(h, "POST", "/login/verify", url.Values{"code": {codeSuivant(t, secret)}}, c); w.Code != http.StatusTooManyRequests {
 		t.Fatalf("bon code après 5 échecs : %d", w.Code)
+	} else if s, err := strconv.Atoi(w.Header().Get("Retry-After")); err != nil || s < 14*60 || s > 15*60 {
+		t.Errorf("Retry-After %q", w.Header().Get("Retry-After"))
+	} else if !strings.Contains(w.Body.String(), "15 min") {
+		t.Errorf("délai absent de la page :\n%s", w.Body.String())
 	}
 	// The lockout applies to the account, wherever it comes from.
 	_, autre := connecterMdp(t, h, "lea@example.test")
