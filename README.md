@@ -28,6 +28,14 @@ The agent always calls the hub, never the other way round.
 
 Below, "box" also stands for a server running the lite agent, within these limits.
 
+## Screenshots
+
+<table>
+<tr><td align="center" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/img/screens/terminal-dark.png"><img src="docs/img/screens/terminal-light.png" alt="Terminal in the browser on a box" width="440"></picture><br><sub>Terminal in the browser, through the box</sub></td><td align="center" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/img/screens/site-overview-dark.png"><img src="docs/img/screens/site-overview-light.png" alt="Overview of a site" width="440"></picture><br><sub>A site: networks, equipment, racks</sub></td></tr>
+<tr><td align="center" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/img/screens/networks-dark.png"><img src="docs/img/screens/networks-light.png" alt="Address plan of a network" width="440"></picture><br><sub>A network and its address plan</sub></td><td align="center" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/img/screens/rack-dark.png"><img src="docs/img/screens/rack-light.png" alt="Front view of a rack" width="440"></picture><br><sub>A rack, front view</sub></td></tr>
+<tr><td align="center" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/img/screens/mcp-request-dark.png"><img src="docs/img/screens/mcp-request-light.png" alt="Command requested by an AI assistant, waiting for approval" width="440"></picture><br><sub>A command asked by an AI assistant, waiting for a person</sub></td></tr>
+</table>
+
 ## What you do with it
 
 **From the hub, remotely**

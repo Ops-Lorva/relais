@@ -28,6 +28,14 @@ C'est toujours l'agent qui appelle le hub, jamais l'inverse.
 
 Dans la suite, « boîtier » désigne aussi un serveur qui porte l'agent lite, dans ces limites.
 
+## Captures d'écran
+
+<table>
+<tr><td align="center" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/img/screens/terminal-dark.png"><img src="docs/img/screens/terminal-light.png" alt="Terminal dans le navigateur sur un boîtier" width="440"></picture><br><sub>Terminal dans le navigateur, à travers le boîtier</sub></td><td align="center" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/img/screens/site-overview-dark.png"><img src="docs/img/screens/site-overview-light.png" alt="Aperçu d'un site" width="440"></picture><br><sub>Un site : réseaux, équipements, baies</sub></td></tr>
+<tr><td align="center" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/img/screens/networks-dark.png"><img src="docs/img/screens/networks-light.png" alt="Plan d'adresses d'un réseau" width="440"></picture><br><sub>Un réseau et son plan d'adresses</sub></td><td align="center" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/img/screens/rack-dark.png"><img src="docs/img/screens/rack-light.png" alt="Vue de face d'une baie" width="440"></picture><br><sub>Une baie, vue de face</sub></td></tr>
+<tr><td align="center" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/img/screens/mcp-request-dark.png"><img src="docs/img/screens/mcp-request-light.png" alt="Commande demandée par un assistant IA, en attente d'approbation" width="440"></picture><br><sub>Une commande demandée par un assistant IA, en attente d'une personne</sub></td></tr>
+</table>
+
 ## Ce que l'on fait avec
 
 **Depuis le hub, à distance**
