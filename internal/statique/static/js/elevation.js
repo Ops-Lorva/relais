@@ -229,7 +229,14 @@
 
   document.addEventListener('submit', function (ev) {
     var form = ev.target;
-    if (!form.matches || !form.matches('form[data-elevation],form[data-elevation-si]')) return;
+    if (!form.matches || !form.matches('form[data-elevation],form[data-elevation-si],form[data-elevation-change]')) return;
+    // data-elevation-change="champ": elevation only when this select no
+    // longer shows the choice the page was served with.
+    var ch = form.getAttribute('data-elevation-change');
+    if (ch && !form.hasAttribute('data-elevation')) {
+      var s = form.elements[ch], o = s && s.options && s.options[s.selectedIndex];
+      if (!o || o.defaultSelected) return;
+    }
     // data-elevation-si="champ=valeur": elevation only for this choice.
     var si = form.getAttribute('data-elevation-si');
     if (si && !form.hasAttribute('data-elevation')) {
