@@ -28,7 +28,6 @@
   "users.error.name_required": "Name required",
   "users.error.email_invalid": "Invalid email address",
   "users.error.role_invalid": "Invalid role",
-  "users.error.password_short": "At least {0} characters",
   "users.groups.count.one": "{0} group",
   "users.groups.count.other": "{0} groups",
   "users.account": "Account",

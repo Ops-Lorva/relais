@@ -97,6 +97,20 @@ func TestCreer(t *testing.T) {
 	}
 }
 
+// An account created with a password follows the rule of every chosen
+// password.
+func TestCreerMotDePasseRegle(t *testing.T) {
+	d := apptest.Deps(t)
+	sites(t, d)
+	for _, mdp := range []string{"court", strings.Repeat("a", 1025), strings.Repeat(" ", 14)} {
+		if _, _, err := Creer(context.Background(), d, Nouveau{Nom: "Léa", Email: "lea@exemple.fr", Role: "technicien", MotDePasse: mdp}, 0); err == nil {
+			t.Errorf("password of %d bytes accepted", len(mdp))
+		} else if code, ok := codeSaisie(err); !ok || code != http.StatusBadRequest {
+			t.Errorf("password of %d bytes: %v is not an input error", len(mdp), err)
+		}
+	}
+}
+
 func TestCreerParFormulaire(t *testing.T) {
 	d, h := hub(t)
 	_, admin := compte(t, d, "Bruno", "admin")

@@ -120,6 +120,25 @@ func TestMotDePasse(t *testing.T) {
 	}
 }
 
+// The setup's password follows the rule of every chosen password.
+func TestInstallationPasswordRule(t *testing.T) {
+	d, h := hub(t)
+	jeton := jetonInstallation(t, d)
+	for _, x := range []struct{ mdp, message string }{
+		{strings.Repeat("a", PasswordMaxBytes+1), "Mot de passe trop long"},
+		{strings.Repeat(" ", 16), "Mot de passe vide"},
+		{"court", "Au moins 12 caractères"},
+	} {
+		f := url.Values{"jeton": {jeton}, "email": {"bruno@example.test"}, "mot_de_passe": {x.mdp}, "confirmation": {x.mdp}}
+		if w := requete(h, "POST", "/setup", f); w.Code != http.StatusOK || w.Header().Get("Location") != "" || !strings.Contains(w.Body.String(), x.message) {
+			t.Errorf("password of %d bytes: %d", len(x.mdp), w.Code)
+		}
+	}
+	if n, err := nombreUtilisateurs(context.Background(), d); err != nil || n != 0 {
+		t.Fatalf("%d accounts", n)
+	}
+}
+
 func TestInstallationJetonUnique(t *testing.T) {
 	d, h := hub(t)
 	jeton := jetonInstallation(t, d)

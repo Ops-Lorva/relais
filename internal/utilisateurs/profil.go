@@ -188,12 +188,12 @@ func changerMotDePasse(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 		erreurInterne(w, r, err)
 		return
 	}
-	message := ""
+	message, errMdp := "", auth.CheckNewPassword(nouveau)
 	switch {
 	case !auth.VerifierMotDePasse(hash, ancien):
 		message = i18n.TC(ctx, "profile.password.wrong")
-	case len([]rune(nouveau)) < minMotDePasse:
-		message = messageErreur(ctx, errCourt)
+	case errMdp != nil:
+		message = messageErreur(ctx, errMdp)
 	case nouveau != r.PostFormValue("confirmation"):
 		message = i18n.TC(ctx, "profile.password.mismatch")
 	}

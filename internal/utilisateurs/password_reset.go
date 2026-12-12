@@ -209,9 +209,9 @@ func afficherReset(w http.ResponseWriter, r *http.Request, code int, c resetComp
 func appliquerReset(w http.ResponseWriter, r *http.Request, d *app.Deps, c resetCompte) {
 	ctx := r.Context()
 	mdp := r.PostFormValue("mot_de_passe")
-	switch {
-	case len([]rune(mdp)) < minMotDePasse:
-		afficherReset(w, r, http.StatusBadRequest, c, messageErreur(ctx, errCourt))
+	switch err := auth.CheckNewPassword(mdp); {
+	case err != nil:
+		afficherReset(w, r, http.StatusBadRequest, c, messageErreur(ctx, err))
 		return
 	case mdp != r.PostFormValue("confirmation"):
 		afficherReset(w, r, http.StatusBadRequest, c, i18n.TC(ctx, "profile.password.mismatch"))

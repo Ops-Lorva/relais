@@ -10,5 +10,8 @@
   "login.reset_done": "Mot de passe changé",
   "auth.error.origin": "Origine refusée",
   "auth.error.forbidden": "Accès refusé",
-  "auth.error.too_many": "Trop d'essais"
+  "auth.error.too_many": "Trop d'essais",
+  "password.error.short": "Au moins {0} caractères",
+  "password.error.long": "Mot de passe trop long",
+  "password.error.blank": "Mot de passe vide"
 }

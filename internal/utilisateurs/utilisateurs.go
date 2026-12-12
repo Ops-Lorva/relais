@@ -43,13 +43,15 @@ var (
 	errRole         = errors.New("rôle invalide")
 	errGroupe       = errors.New("groupe de droits inconnu")
 	errGroupeSites  = errors.New("groupe de gestion sans tous les sites")
-	errCourt        = errors.New("mot de passe trop court")
 	errLangue       = errors.New("langue inconnue")
 )
 
 // messageErreur returns the displayed text of an input error, in the
 // request's language.
 func messageErreur(ctx context.Context, err error) string {
+	if m, ok := auth.PasswordErrorMessage(ctx, err); ok {
+		return m
+	}
 	switch {
 	case errors.Is(err, ErrEmailPris):
 		return i18n.TC(ctx, "users.error.email_taken")
@@ -67,8 +69,6 @@ func messageErreur(ctx context.Context, err error) string {
 		return i18n.TC(ctx, "users.error.rights_all_sites")
 	case errors.Is(err, errRole):
 		return i18n.TC(ctx, "users.error.role_invalid")
-	case errors.Is(err, errCourt):
-		return i18n.TC(ctx, "users.error.password_short", minMotDePasse)
 	case errors.Is(err, errLangue):
 		return i18n.TC(ctx, "profile.language.unknown")
 	case errors.Is(err, ErrDejaAcceptee):
@@ -80,8 +80,6 @@ func messageErreur(ctx context.Context, err error) string {
 	}
 	return err.Error()
 }
-
-const minMotDePasse = 12
 
 // mdpInvitation is the hash of an account that has not yet accepted its
 // invitation: VerifierMotDePasse always refuses it.
@@ -109,8 +107,8 @@ func Creer(ctx context.Context, d *app.Deps, n Nouveau, parID int64) (id int64, 
 	}
 	motDePasse, hash := n.MotDePasse, mdpInvitation
 	if motDePasse != "" {
-		if len([]rune(motDePasse)) < minMotDePasse {
-			return 0, "", errCourt
+		if err := auth.CheckNewPassword(motDePasse); err != nil {
+			return 0, "", err
 		}
 		if hash, err = auth.HacherMotDePasse(motDePasse); err != nil {
 			return 0, "", err
@@ -568,7 +566,8 @@ func codeSaisie(err error) (int, bool) {
 	switch err {
 	case ErrEmailPris, ErrDernierAdmin:
 		return http.StatusConflict, true
-	case errNom, errEmail, errRole, errGroupe, errGroupeSites, errCourt, errLangue, ErrSiteInconnu:
+	case errNom, errEmail, errRole, errGroupe, errGroupeSites, errLangue, ErrSiteInconnu,
+		auth.ErrPasswordShort, auth.ErrPasswordLong, auth.ErrPasswordBlank:
 		return http.StatusBadRequest, true
 	}
 	return 0, false

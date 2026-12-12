@@ -121,6 +121,8 @@ func TestChangerMotDePasse(t *testing.T) {
 		{url.Values{"ancien": {"faux"}, "nouveau": {"nouveau mot de passe"}, "confirmation": {"nouveau mot de passe"}}, "Ancien mot de passe incorrect"},
 		{url.Values{"ancien": {ancien}, "nouveau": {"court"}, "confirmation": {"court"}}, "Au moins 12 caractères"},
 		{url.Values{"ancien": {ancien}, "nouveau": {"nouveau mot de passe"}, "confirmation": {"autre mot de passe"}}, "Les deux mots de passe diffèrent"},
+		{url.Values{"ancien": {ancien}, "nouveau": {strings.Repeat("a", 1025)}, "confirmation": {strings.Repeat("a", 1025)}}, "Mot de passe trop long"},
+		{url.Values{"ancien": {ancien}, "nouveau": {strings.Repeat(" ", 14)}, "confirmation": {strings.Repeat(" ", 14)}}, "Mot de passe vide"},
 	} {
 		w := requete(h, "POST", "/profile/password", cas.form, c)
 		if w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), cas.message) {

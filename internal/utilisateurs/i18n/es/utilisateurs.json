@@ -28,7 +28,6 @@
   "users.error.name_required": "Nombre obligatorio",
   "users.error.email_invalid": "Correo electrónico no válido",
   "users.error.role_invalid": "Rol no válido",
-  "users.error.password_short": "Al menos {0} caracteres",
   "users.groups.count.one": "{0} grupo",
   "users.groups.count.other": "{0} grupos",
   "users.account": "Cuenta",

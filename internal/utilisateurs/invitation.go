@@ -243,11 +243,12 @@ func accepterInvitation(w http.ResponseWriter, r *http.Request, d *app.Deps, v i
 	// A client gives its name; nothing else of the form is read, its role
 	// and its sites stay those of the invitation.
 	v.Saisi = strings.TrimSpace(r.PostFormValue("nom"))
+	errMdp := auth.CheckNewPassword(mdp)
 	switch {
 	case v.Client && (v.Saisi == "" || len([]rune(v.Saisi)) > 100):
 		v.Message, v.Ko = i18n.TC(ctx, "users.error.name_required"), true
-	case len([]rune(mdp)) < minMotDePasse:
-		v.Message, v.Ko = i18n.TC(ctx, "users.error.password_short", minMotDePasse), true
+	case errMdp != nil:
+		v.Message, v.Ko = messageErreur(ctx, errMdp), true
 	case mdp != r.PostFormValue("confirmation"):
 		v.Message, v.Ko = i18n.TC(ctx, "profile.password.mismatch"), true
 	}

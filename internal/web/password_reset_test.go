@@ -263,6 +263,8 @@ func TestPasswordResetClientAccount(t *testing.T) {
 	for _, f := range []url.Values{
 		{"mot_de_passe": {"short"}, "confirmation": {"short"}},
 		{"mot_de_passe": {"a new password, long"}, "confirmation": {"something else entirely"}},
+		{"mot_de_passe": {strings.Repeat("a", 1025)}, "confirmation": {strings.Repeat("a", 1025)}},
+		{"mot_de_passe": {strings.Repeat(" ", 14)}, "confirmation": {strings.Repeat(" ", 14)}},
 	} {
 		if w := envoyer("POST", lien, f, 0); w.Code != http.StatusBadRequest {
 			t.Errorf("invalid password accepted: %d", w.Code)

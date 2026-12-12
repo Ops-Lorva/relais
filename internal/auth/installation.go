@@ -14,7 +14,6 @@ import (
 	"strings"
 	"sync"
 	"time"
-	"unicode/utf8"
 
 	"github.com/Ops-Lorva/relais/internal/app"
 	"github.com/Ops-Lorva/relais/internal/chiffrement"
@@ -96,8 +95,9 @@ func installer(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 		refus(i18n.TC(ctx, "setup.error.email"))
 		return
 	}
-	if utf8.RuneCountInString(mdp) < LongueurMinMotDePasse {
-		refus(i18n.TC(ctx, "setup.error.password_short"))
+	if err := CheckNewPassword(mdp); err != nil {
+		m, _ := PasswordErrorMessage(ctx, err)
+		refus(m)
 		return
 	}
 	if mdp != r.PostFormValue("confirmation") {

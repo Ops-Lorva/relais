@@ -10,7 +10,6 @@
   "setup.submit": "Créer l'administrateur",
   "setup.error.token": "Jeton refusé",
   "setup.error.email": "Adresse e-mail invalide",
-  "setup.error.password_short": "Mot de passe trop court",
   "setup.error.password_mismatch": "Les mots de passe diffèrent",
   "journal.hub_installed": "Installe le hub",
   "setup.step.account": "Compte",

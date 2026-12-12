@@ -106,6 +106,11 @@ func TestInvitationUsageUnique(t *testing.T) {
 	if r := accepter(h, jeton, "court", "court"); r.StatusCode != http.StatusBadRequest {
 		t.Fatalf("mot de passe court : %d", r.StatusCode)
 	}
+	for _, mdp := range []string{strings.Repeat("a", 1025), strings.Repeat(" ", 14)} {
+		if r := accepter(h, jeton, mdp, mdp); r.StatusCode != http.StatusBadRequest {
+			t.Fatalf("password of %d bytes: %d", len(mdp), r.StatusCode)
+		}
+	}
 	r := accepter(h, jeton, "un mot de passe assez long", "un mot de passe assez long")
 	if r.StatusCode != http.StatusSeeOther || r.Header.Get("Location") != "/account/security" {
 		t.Fatalf("acceptation : %d %q", r.StatusCode, r.Header.Get("Location"))
