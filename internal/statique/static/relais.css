@@ -78,9 +78,9 @@ th.coche,td.coche{width:28px;padding-right:0}
 .jauge i{display:block;height:100%}
 .jauge .pris,.pt.pris{background:var(--cable)}
 .jauge .dhcp,.pt.dhcp{background:var(--warn)}
-/* free DHCP range: reserved, not load (the percent leaves it out); the
-   plan's tint (.cases .c.dhcp), lighter than the taken segments */
-.jauge .dhcp{background:color-mix(in srgb,var(--warn) 40%,var(--sunk))}
+/* free DHCP range: reserved, not load (the percent leaves it out), so
+   hatched rather than filled like the taken and seen segments */
+.jauge .dhcp{background:repeating-linear-gradient(-45deg,color-mix(in srgb,var(--warn) 70%,transparent) 0 2px,transparent 2px 5px)}
 .jauge .vue,.pt.vue{background:var(--ok)}
 .charge{display:inline-flex;align-items:center;gap:8px}
 .legende{display:flex;flex-wrap:wrap;gap:6px 18px;margin:8px 0 16px;font-size:13px;color:var(--muted)}
