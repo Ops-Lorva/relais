@@ -450,6 +450,7 @@ type topologieDonnees struct {
 	Tete fiche.TeteSite
 	Site site
 	Topo Topologie
+	Plan TopologyLayout
 }
 
 // topologiePage returns the site's topology, read by anyone who sees its
@@ -468,6 +469,7 @@ func topologiePage(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	for k := range x.Topo.Arbres {
 		poserChemins(&x.Topo.Arbres[k], s.CheminEquipements()+"/")
 	}
+	x.Plan = LayOutTopology(x.Topo.Arbres, s.CheminBaies()+"/")
 	afficherFormulaire(w, r, d, "topologie", s.Nom, s, func(t fiche.TeteSite) any {
 		t.Onglet = "topology"
 		x.Tete = t

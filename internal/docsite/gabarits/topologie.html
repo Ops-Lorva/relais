@@ -1,21 +1,26 @@
 {{define "contenu"}}{{with .Donnees}}{{$s := .Site}}{{template "tete-site" .Tete}}
 {{- if .Topo.Vide}}<div class="tw"><div class="empty">{{t "sitedoc.topology.none"}}</div></div>
 {{- else}}
-<div class="tw topo">{{range .Topo.Arbres}}<div class="ilot"><ul class="arbre"><li>{{template "topo-noeud" .}}</li></ul></div>{{end}}</div>
+{{- /* One plan laid out by the server (LayOutTopology): rack frames
+     behind, the links as SVG paths, the nodes on top. */}}
+<div class="tw topo"><div class="topo-plan" style="width:{{.Plan.Width}}px;height:{{.Plan.Height}}px">
+{{- range .Plan.Racks}}<a class="topo-baie" href="{{.Path}}" style="left:{{.X}}px;top:{{.Y}}px;width:{{.W}}px;height:{{.H}}px"><span>{{.Name}}</span></a>{{end}}
+<svg class="topo-fils" width="{{.Plan.Width}}" height="{{.Plan.Height}}" aria-hidden="true">{{range .Plan.Edges}}<path d="{{.}}"/>{{end}}</svg>
+{{- range .Plan.Nodes}}{{template "topo-noeud" .}}{{end}}
+</div></div>
 {{- with .Topo.SansLien}}
 <section class="pan topo-seuls"><header><h2>{{t "sitedoc.topology.unlinked"}} <span class="badge">{{len .}}</span></h2></header>
 <div class="corps">{{range .}}<a class="noeud t-{{.Type}}" href="{{$s.CheminEquipements}}/{{.ID}}">{{template "topo-fiche" .}}</a>{{end}}</div></section>
 {{- end}}{{end}}{{end}}{{end}}
 
-{{- /* topo-noeud: a node and its children, recursive. A named end
-     (free text) is not clickable. */}}
+{{- /* topo-noeud: a placed node. A named end (free text) is not
+     clickable; upstream of the root, its link comes under its name. */}}
 {{define "topo-noeud"}}
-{{- if .Amont}}<div class="amont">{{range .Amont}}<div class="noeud nomme"><span class="nom">{{.Texte}}</span>{{template "topo-lien" .Lien}}</div>{{end}}</div>{{end}}
-{{- if .Texte}}<div class="noeud nomme">{{template "topo-lien" .Lien}}<span class="nom">{{.Texte}}</span></div>
-{{- else}}<a class="noeud t-{{.Type}}" href="{{.Chemin}}">{{template "topo-lien" .Lien}}{{template "topo-fiche" .Equipement}}
+{{- if .Upstream}}<div class="noeud nomme en-amont" style="left:{{.X}}px;top:{{.Y}}px;height:{{.H}}px"><span class="nom">{{.Texte}}</span>{{template "topo-lien" .Lien}}</div>
+{{- else if .Texte}}<div class="noeud nomme" style="left:{{.X}}px;top:{{.Y}}px;height:{{.H}}px">{{template "topo-lien" .Lien}}<span class="nom">{{.Texte}}</span></div>
+{{- else}}<a class="noeud t-{{.Type}}" href="{{.Chemin}}" style="left:{{.X}}px;top:{{.Y}}px;height:{{.H}}px">{{template "topo-lien" .Lien}}{{template "topo-fiche" .Equipement}}
 {{- with .Clients}}<span class="clients">{{tn "sitedoc.topology.clients" .}}</span>{{end}}
-{{- range .Aussi}}<span class="aussi">{{t "sitedoc.topology.also" .Vers}} <span class="mono">{{.Ports}}</span></span>{{end}}</a>{{end}}
-{{- with .Enfants}}<ul{{if $.Pile}} class="empile"{{end}}>{{range .}}<li>{{template "topo-noeud" .}}</li>{{end}}</ul>{{end}}
+{{- range .Aussi}}<span class="aussi" title="{{t "sitedoc.topology.also" .Vers}} {{.Ports}}"><span>{{t "sitedoc.topology.also" .Vers}}</span> <span class="mono">{{.Ports}}</span></span>{{end}}</a>{{end}}
 {{- end}}
 
 {{- /* topo-fiche: name, type, primary address and rack of a device. */}}
@@ -27,5 +32,5 @@
      connector) and the panels crossed. */}}
 {{define "topo-lien"}}{{if .Ports}}<span class="liaison"><span class="mono">{{.Ports}}</span>
 {{- if .Support}} · {{t (print "sitedoc.support." .Support)}}{{else if .Connecteur}} · {{t (print "sitedoc.connector." .Connecteur)}}{{end}}
-{{- with .Via}}<span class="via">{{t "sitedoc.topology.via" $.Panneaux}}</span>{{end}}</span>{{end}}{{end}}
+{{- with .Via}}<span class="via" title="{{t "sitedoc.topology.via" $.Panneaux}}">{{t "sitedoc.topology.via" $.Panneaux}}</span>{{end}}</span>{{end}}{{end}}
 {{template "contenu" .}}
