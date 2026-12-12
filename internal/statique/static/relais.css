@@ -401,8 +401,10 @@ a.cn.on:hover{background:var(--cable);color:var(--cable-ink)}
 .savebar{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}
 /* settings forms: label on the left in a fixed column, field right next to it */
 .form{display:grid;grid-template-columns:150px minmax(0,1fr);gap:10px 14px;align-items:start;font-size:13.5px;max-width:600px}
-.form>label{color:var(--muted);font-weight:500}
-.form>label,.form>span:not(.grp){line-height:34px}
+/* a label wraps with text line height; padding keeps a one-line label
+   as tall as its 34px field (18 + 2×8) */
+.form>label{color:var(--muted);font-weight:500;line-height:18px;padding:8px 0}
+.form>span:not(.grp){line-height:34px}
 .form .in,.form .sel{box-sizing:border-box;width:100%;height:34px;padding:0 10px;font-size:13.5px;border:1px solid var(--line);border-radius:6px;background:var(--sunk);color:var(--ink)}
 .form textarea.in{height:auto;padding:6px 10px}
 .form .in.court{width:88px;flex:none}
@@ -659,7 +661,7 @@ dialog.elevation .box{background:var(--paper);color:var(--ink);border:1px solid 
 :is(.nu,dialog:not(.dlg)) .termbar{margin-bottom:0}
 :is(.nu,dialog:not(.dlg)) .cols{align-items:stretch}
 :is(.nu,dialog:not(.dlg)) .form{align-items:stretch;font-size:inherit;max-width:none}
-:is(.nu,dialog:not(.dlg)) .form>label{line-height:inherit;font-weight:inherit;margin-top:0}
+:is(.nu,dialog:not(.dlg)) .form>label{line-height:inherit;font-weight:inherit;margin-top:0;padding:0}
 :is(.nu,dialog:not(.dlg)) .form>span:not(.grp){line-height:inherit;justify-self:auto}
 :is(.nu,dialog:not(.dlg)) .code{border:0;display:block}
 :is(.nu,dialog:not(.dlg)) .gauge{width:auto;border-radius:5px;background:var(--sunk)}

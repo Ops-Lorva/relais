@@ -284,3 +284,29 @@ func TestPolicesSansClignotement(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// TestFormLabelWraps: a .form label that wraps keeps its lines close
+// (line height of text, not of a 34px field); a one-line label stays as
+// tall as the field beside it (18 + 2×8 = 34), and the dialog and public
+// forms take the padding off with the line height.
+func TestFormLabelWraps(t *testing.T) {
+	css, _ := FS.ReadFile("static/relais.css")
+	s := string(css)
+	regle := func(sel string) string {
+		i := strings.Index(s, "\n"+sel+"{")
+		if i < 0 {
+			t.Fatalf("règle %q absente", sel)
+		}
+		i++
+		return s[i : i+strings.Index(s[i:], "}")]
+	}
+	if r := regle(".form>label"); !strings.Contains(r, "line-height:18px") || !strings.Contains(r, "padding:8px 0") {
+		t.Errorf(".form>label : %s", r)
+	}
+	if strings.Contains(s, ".form>label,.form>span:not(.grp){line-height:34px}") {
+		t.Error("le libellé garde la hauteur de ligne d'un champ")
+	}
+	if r := regle(":is(.nu,dialog:not(.dlg)) .form>label"); !strings.Contains(r, "padding:0") {
+		t.Errorf("fenêtre : %s", r)
+	}
+}
