@@ -332,6 +332,7 @@ func servir() error {
 	if cfg.AuditStdout {
 		journal.CopierVers(os.Stdout)
 	}
+	avertirProxy(cfg, log.Writer())
 	ctx, arreter := signal.NotifyContext(context.Background(), syscall.SIGTERM, os.Interrupt)
 	defer arreter()
 
@@ -401,6 +402,16 @@ func servir() error {
 		s.Shutdown(fin)
 	}
 	return err
+}
+
+// avertirProxy writes to w one line of warning when the public address is
+// in https, so behind a TLS proxy, and no proxy is trusted: every client
+// then has the proxy's address, in the limits and in the journal.
+func avertirProxy(cfg app.Config, w io.Writer) {
+	if strings.HasPrefix(cfg.URLPublique, "https://") && len(cfg.ProxiesFiables) == 0 {
+		log.New(w, "", log.LstdFlags).Print("warning: RELAIS_PUBLIC_URL is https but RELAIS_TRUSTED_PROXIES is empty: " +
+			"rate limits and journalled addresses will be those of the proxy")
+	}
 }
 
 // sante queries /health on the local web port; 0 if the hub answers ok.

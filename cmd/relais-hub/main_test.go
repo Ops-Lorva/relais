@@ -574,3 +574,33 @@ func TestServeursHTTP(t *testing.T) {
 		}
 	}
 }
+
+// TestAvertissementProxy: an https public address without trusted
+// proxies gets one warning line at startup; anything else, none.
+func TestAvertissementProxy(t *testing.T) {
+	cle := base64.StdEncoding.EncodeToString(make([]byte, chiffrement.TailleCle))
+	cas := []struct {
+		env  map[string]string
+		veut bool
+	}{
+		{map[string]string{"RELAIS_PUBLIC_URL": "https://relais.example.test"}, true},
+		{map[string]string{"RELAIS_PUBLIC_URL": "https://relais.example.test", "RELAIS_TRUSTED_PROXIES": "172.18.0.0/16"}, false},
+		{map[string]string{"RELAIS_PUBLIC_URL": "http://192.0.2.10:8470"}, false},
+		{map[string]string{}, false},
+	}
+	for _, c := range cas {
+		c.env["RELAIS_MASTER_KEY"] = cle
+		cfg, err := app.ChargerConfig(func(k string) string { return c.env[k] })
+		if err != nil {
+			t.Fatal(err)
+		}
+		var sortie bytes.Buffer
+		avertirProxy(cfg, &sortie)
+		if got := sortie.String(); c.veut != (got != "") || strings.Count(got, "\n") > 1 {
+			t.Errorf("%v : %q", c.env, got)
+		}
+		if c.veut && !strings.Contains(sortie.String(), "RELAIS_TRUSTED_PROXIES") {
+			t.Errorf("warning without the variable: %q", sortie.String())
+		}
+	}
+}
