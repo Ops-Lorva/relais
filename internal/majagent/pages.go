@@ -260,6 +260,7 @@ func (s *service) donneesCarte(ctx context.Context) (donneesCarte, error) {
 	if err != nil {
 		return f, err
 	}
+	enRetard := false
 	defer rows.Close()
 	for rows.Next() {
 		var b boitierCarte
@@ -273,8 +274,16 @@ func (s *service) donneesCarte(ctx context.Context) (donneesCarte, error) {
 		if f.Cible != "" && b.Version != "" && comparerVersions(b.Version, f.Cible) < 0 {
 			b.Cible = f.Cible
 		}
+		if b.Cible != "" || b.Version == "" {
+			enRetard = true
+		}
 		b.Reglages = etats[b.ID]
 		f.Boitiers = append(f.Boitiers, b)
+	}
+	// Nothing to offer when every box already runs the hub's last package
+	// or a later one (installed from the APT repository).
+	if !enRetard {
+		f.Cible = ""
 	}
 	return f, rows.Err()
 }
