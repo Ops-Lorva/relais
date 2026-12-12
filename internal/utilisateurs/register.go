@@ -40,11 +40,11 @@ func Register(mux *http.ServeMux, d *app.Deps) {
 		pageFiche(w, r, d, id)
 	})))
 	mux.HandleFunc("POST /users", gerer(func(w http.ResponseWriter, r *http.Request) { creer(w, r, d) }))
-	mux.HandleFunc("POST /users/{id}", gerer(pasClient(d, func(w http.ResponseWriter, r *http.Request) { modifier(w, r, d) })))
-	mux.HandleFunc("POST /users/{id}/disable", gerer(pasClient(d, func(w http.ResponseWriter, r *http.Request) { desactiver(w, r, d) })))
-	mux.HandleFunc("POST /users/{id}/enable", gerer(pasClient(d, func(w http.ResponseWriter, r *http.Request) { reactiver(w, r, d) })))
-	mux.HandleFunc("POST /users/{id}/invite", gerer(pasClient(d, func(w http.ResponseWriter, r *http.Request) { renvoyer(w, r, d) })))
-	mux.HandleFunc("POST /users/{id}/reset-2fa", gerer(pasClient(d, auth.ExigerElevation(d, func(w http.ResponseWriter, r *http.Request) { reinitialiserDeuxFA(w, r, d) }))))
+	mux.HandleFunc("POST /users/{id}", gerer(pasClient(d, pasAdmin(d, func(w http.ResponseWriter, r *http.Request) { modifier(w, r, d) }))))
+	mux.HandleFunc("POST /users/{id}/disable", gerer(pasClient(d, pasAdmin(d, func(w http.ResponseWriter, r *http.Request) { desactiver(w, r, d) }))))
+	mux.HandleFunc("POST /users/{id}/enable", gerer(pasClient(d, pasAdmin(d, func(w http.ResponseWriter, r *http.Request) { reactiver(w, r, d) }))))
+	mux.HandleFunc("POST /users/{id}/invite", gerer(pasClient(d, pasAdmin(d, func(w http.ResponseWriter, r *http.Request) { renvoyer(w, r, d) }))))
+	mux.HandleFunc("POST /users/{id}/reset-2fa", gerer(pasClient(d, pasAdmin(d, auth.ExigerElevation(d, func(w http.ResponseWriter, r *http.Request) { reinitialiserDeuxFA(w, r, d) })))))
 	mux.HandleFunc("GET /invite/{jeton}", func(w http.ResponseWriter, r *http.Request) { servirInvitation(w, r, d) })
 	mux.HandleFunc("POST /invite/{jeton}", func(w http.ResponseWriter, r *http.Request) { servirInvitation(w, r, d) })
 	routesReset(mux, d)
@@ -86,6 +86,29 @@ func pasClient(d *app.Deps, h http.HandlerFunc) http.HandlerFunc {
 		}
 		if client {
 			ui.Erreur(w, r, http.StatusNotFound, i18n.TC(r.Context(), "users.error.not_found"))
+			return
+		}
+		h(w, r)
+	}
+}
+
+// pasAdmin keeps the changes of an admin account {id} to the admins: a
+// holder of utilisateurs.gerer who is not admin would otherwise take over
+// or lock out an administrator (403).
+func pasAdmin(d *app.Deps, h http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if app.UtilisateurDe(r.Context()).EstAdmin() {
+			h(w, r)
+			return
+		}
+		var role string
+		err := d.DB.QueryRowContext(r.Context(), `SELECT role FROM utilisateurs WHERE id = ?`, idChemin(r)).Scan(&role)
+		if err != nil && !errors.Is(err, sql.ErrNoRows) {
+			erreurInterne(w, r, err)
+			return
+		}
+		if role == "admin" {
+			ui.Erreur(w, r, http.StatusForbidden, i18n.TC(r.Context(), "auth.error.forbidden"))
 			return
 		}
 		h(w, r)

@@ -634,9 +634,32 @@ func modifier(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 		case x.Role == "admin" && ancienRole != "admin" && !u.EstAdmin():
 			ui.Erreur(w, r, http.StatusForbidden, i18n.TC(ctx, "auth.error.forbidden"))
 			return
+		case id == u.ID && x.Groupe != 0 && x.Groupe != ancienGroupe && !u.EstAdmin():
+			// Nor themselves a group holding a right they do not have.
+			au, e := groupeAuDela(ctx, d.DB, u, x.Groupe)
+			if e != nil {
+				erreurInterne(w, r, e)
+				return
+			}
+			if au {
+				ui.Erreur(w, r, http.StatusForbidden, i18n.TC(ctx, "auth.error.forbidden"))
+				return
+			}
+			if !auth.Eleve(ctx) {
+				auth.ExigerElevation(d, func(w http.ResponseWriter, r *http.Request) { modifier(w, r, d) })(w, r)
+				return
+			}
 		case (x.Role != ancienRole || (x.Groupe != 0 && x.Groupe != ancienGroupe)) && !auth.Eleve(ctx):
 			auth.ExigerElevation(d, func(w http.ResponseWriter, r *http.Request) { modifier(w, r, d) })(w, r)
 			return
+		}
+	}
+	// The sites and site groups before, to write journal.user_rights_changed
+	// only when the rights change.
+	var ancienSites, ancienGroupesSites []int64
+	if err == nil {
+		if ancienSites, err = sitesDe(ctx, d.DB, id); err == nil {
+			ancienGroupesSites, err = groupesDe(ctx, d, id)
 		}
 	}
 	// Name and address only change if they are posted.
@@ -716,7 +739,19 @@ func modifier(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 		d.DB.QueryRowContext(ctx, `SELECT email FROM utilisateurs WHERE id = ?`, id).Scan(&email)
 		err = journal.Ecrire(ctx, d.DB, &u.ID, u.Nom, nil, "journal.user_updated", ancienNom+" · "+ancienEmail+" → "+nom+" · "+email)
 	}
+	var groupe int64
+	var tous bool
+	var nouveauxSites, nouveauxGroupesSites []int64
 	if err == nil {
+		err = d.DB.QueryRowContext(ctx, `SELECT IFNULL(groupe_droits_id, 0), tous_sites FROM utilisateurs WHERE id = ?`, id).Scan(&groupe, &tous)
+	}
+	if err == nil {
+		if nouveauxSites, err = sitesDe(ctx, d.DB, id); err == nil {
+			nouveauxGroupesSites, err = groupesDe(ctx, d, id)
+		}
+	}
+	if err == nil && (x.Role != ancienRole || groupe != ancienGroupe || tous != ancienTous ||
+		!slices.Equal(nouveauxSites, ancienSites) || !slices.Equal(nouveauxGroupesSites, ancienGroupesSites)) {
 		err = journal.Ecrire(ctx, d.DB, &u.ID, u.Nom, nil, "journal.user_rights_changed", nom+" · "+resumeDroits(ctx, d, x.Role, x.Tous, x.Sel.Sites))
 	}
 	if err != nil {
@@ -727,9 +762,6 @@ func modifier(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	// notified (catalog).
 	// Detail only when the role, the rights group or the "all sites" reach
 	// changed: without it the event closes sessions but notifies no one.
-	var groupe int64
-	var tous bool
-	d.DB.QueryRowContext(ctx, `SELECT IFNULL(groupe_droits_id, 0), tous_sites FROM utilisateurs WHERE id = ?`, id).Scan(&groupe, &tous)
 	var detail map[string]string
 	if x.Role != ancienRole || groupe != ancienGroupe || tous != ancienTous {
 		detail = map[string]string{"nom": nom, "groupe": nomGroupeDroits(ctx, d, id)}

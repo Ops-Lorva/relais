@@ -72,7 +72,7 @@ Créez les vôtres en cochant les droits voulus.
 À savoir :
 
 - Les droits de gestion et d'administration portent sur tout le hub. Ils demandent un compte ouvert à **tous les sites** ; la fiche refuse l'autre cas. « Relire les sessions de tous » fait exception : il suit les sites du compte.
-- Le droit « Utilisateurs et groupes de droits » permet de se donner tous les autres. Réservez-le.
+- Le droit « Utilisateurs et groupes de droits » porte sur les comptes : son titulaire met un autre compte dans n'importe quel groupe sauf Administrateur, et peut donc encore atteindre tous les autres droits par un compte qu'il crée. Un titulaire qui n'est pas administrateur ne modifie aucun compte administrateur (fiche, désactivation, invitation, second facteur), ne crée ni n'étend aucun groupe de droits avec un droit qu'il n'a pas, et ne se place pas lui-même dans un groupe qui en a un. Réservez-le.
 - Seul un administrateur donne le groupe « Administrateur », à un autre compte comme à lui-même. Fixer ou changer le rôle ou le groupe de droits d'un compte redemande le second facteur, et les administrateurs reçoivent la notification « Droits modifiés » (cochée par défaut).
 - Un droit retiré vaut dès la requête suivante. Un terminal déjà ouvert reste ouvert jusqu'à sa fermeture.
 - Les droits règlent ce que le hub accepte. Un compte reste connu des boîtiers de ses sites par son PIN de la page locale, quel que soit son groupe ; ses clés SSH ne leur parviennent qu'avec le droit « Console série et shell du boîtier », que le rebond SSH exige aussi.

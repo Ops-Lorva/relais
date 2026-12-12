@@ -31,7 +31,36 @@ var (
 	errGroupeNomPris = errors.New("groupe de droits : nom déjà pris")
 	errGroupeSysteme = errors.New("groupe de droits : non modifiable")
 	errGroupeOccupe  = errors.New("groupe de droits : des comptes l'ont")
+	// errGroupeAuDela: a non-admin gives a group, or an account through
+	// its group, a right they do not hold themselves.
+	errGroupeAuDela = errors.New("rights group: a right its author does not hold")
 )
+
+// auDela says whether g holds a right that u, not admin, does not have.
+func auDela(u *app.Utilisateur, g app.Droits) bool {
+	if u.EstAdmin() {
+		return false
+	}
+	for c := range g {
+		if droits.Connu(c) && !u.Peut(c) {
+			return true
+		}
+	}
+	return false
+}
+
+// groupeAuDela says whether rights group id holds a right that u, not
+// admin, does not have; an unknown group is left to groupePermis.
+func groupeAuDela(ctx context.Context, q lecteur, u *app.Utilisateur, id int64) (bool, error) {
+	if id == 0 || u.EstAdmin() {
+		return false, nil
+	}
+	g, ok, err := lireGroupe(ctx, q, id)
+	if err != nil || !ok {
+		return false, err
+	}
+	return g.Systeme || auDela(u, g.Droits), nil
+}
 
 // groupeDroits is a current group.
 type groupeDroits struct {
@@ -266,10 +295,17 @@ func EcrireGroupeDroits(ctx context.Context, d *app.Deps, u *app.Utilisateur, id
 		}
 	}
 	apres := app.Droits{}
+	ajoutes := app.Droits{}
 	for _, c := range voulus {
 		if droits.Connu(c) {
 			apres[c] = true
+			if !avant[c] {
+				ajoutes[c] = true
+			}
 		}
+	}
+	if auDela(u, ajoutes) {
+		return 0, errGroupeAuDela
 	}
 	for c := range avant {
 		if !apres[c] {
@@ -317,6 +353,10 @@ func enregistrerGroupeDroits(w http.ResponseWriter, r *http.Request, d *app.Deps
 	}
 	nom, voulus := r.PostForm.Get("nom"), r.PostForm["droits"]
 	id, err := EcrireGroupeDroits(ctx, d, app.UtilisateurDe(ctx), id, nom, voulus)
+	if errors.Is(err, errGroupeAuDela) {
+		ui.Erreur(w, r, http.StatusForbidden, i18n.TC(ctx, "auth.error.forbidden"))
+		return
+	}
 	if message, ok := messageGroupe(ctx, err); ok {
 		coches := app.Droits{}
 		for _, c := range voulus {
