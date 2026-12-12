@@ -327,3 +327,35 @@ func TestPageTopologie(t *testing.T) {
 		}
 	}
 }
+
+// TestTopologyTextNamesADevice: free text that names a device of the site,
+// alone or followed by one of its ports ("sw-core-01 1", typed before
+// that device's sheet existed), is that device: one tree, each device
+// once, instead of one island per link with "ghost" ends.
+func TestTopologyTextNamesADevice(t *testing.T) {
+	var p plan
+	p.eq(1, "fw-01", "pare-feu", 4)
+	p.eq(2, "sw-core-01", "switch", 8)
+	p.eq(3, "sw-access-01", "switch", 8)
+	p.eq(4, "ap-01", "borne", 1)
+	p.eq(5, "ap-02", "borne", 1)
+	p.texte(1, 1, "SW-CORE-01 1")
+	p.texte(2, 2, "sw-access-01 8")
+	p.relier(4, 1, FaceAvant, 3, 1, FaceAvant)
+	p.texte(5, 1, "sw-access-01") // no port: the access switch's port 2 says ap-02
+	p.ports[3][1].Avant = Lien{ID: 5, Port: 1, Face: FaceAvant}
+	x := p.topologie()
+	if len(x.Arbres) != 1 {
+		t.Fatalf("%d arbres", len(x.Arbres))
+	}
+	verifierDessin(t, "texte nommant un équipement", x.Arbres[0],
+		"fw-01\n  sw-core-01 [1 ↔ 1]\n    sw-access-01 [2 ↔ 8]\n      ap-01 [1 ↔ 1]\n      ap-02 [2 ↔ 1]\n")
+	// Text that names no device, or a port the device does not have,
+	// stays a named end.
+	var q plan
+	q.eq(1, "fw-01", "pare-feu", 4)
+	q.eq(2, "sw-core-01", "switch", 8)
+	q.texte(1, 1, "sw-core-01 9")
+	q.texte(1, 2, "Arrivée opérateur")
+	verifierDessin(t, "texte libre", q.topologie().Arbres[0], "^ « sw-core-01 9 » [1]\n^ « Arrivée opérateur » [2]\nfw-01\n")
+}
