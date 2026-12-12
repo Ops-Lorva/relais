@@ -642,7 +642,9 @@ func modifier(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	// Name and address only change if they are posted.
 	_, avecNom := r.PostForm["nom"]
 	_, avecEmail := r.PostForm["email"]
-	var ancienNom, ancienEmail string
+	var ancienNom, ancienEmail, ancienRole string
+	var ancienGroupe int64
+	var ancienTous bool
 	if err == nil {
 		err = func() error {
 			tx, err := d.DB.BeginTx(ctx, nil)
@@ -655,6 +657,10 @@ func modifier(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 				return errIntrouvable(err)
 			}
 			ancienNom = nom
+			ancienRole = ancien
+			if err := tx.QueryRowContext(ctx, `SELECT IFNULL(groupe_droits_id, 0), tous_sites FROM utilisateurs WHERE id = ?`, id).Scan(&ancienGroupe, &ancienTous); err != nil {
+				return err
+			}
 			if err := tx.QueryRowContext(ctx, `SELECT email FROM utilisateurs WHERE id = ?`, id).Scan(&ancienEmail); err != nil {
 				return err
 			}
@@ -719,8 +725,17 @@ func modifier(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	}
 	// internal/acces closes what the account no longer sees; the admins are
 	// notified (catalog).
+	// Detail only when the role, the rights group or the "all sites" reach
+	// changed: without it the event closes sessions but notifies no one.
+	var groupe int64
+	var tous bool
+	d.DB.QueryRowContext(ctx, `SELECT IFNULL(groupe_droits_id, 0), tous_sites FROM utilisateurs WHERE id = ?`, id).Scan(&groupe, &tous)
+	var detail map[string]string
+	if x.Role != ancienRole || groupe != ancienGroupe || tous != ancienTous {
+		detail = map[string]string{"nom": nom, "groupe": nomGroupeDroits(ctx, d, id)}
+	}
 	d.Evenements.Publier(evenements.Evenement{Type: evenements.UtilisateurDroits, Quand: time.Now(), SujetID: &id, ActeurID: &u.ID,
-		Acteur: u.Nom, Detail: map[string]string{"nom": nom, "groupe": nomGroupeDroits(ctx, d, id)}})
+		Acteur: u.Nom, Detail: detail})
 	ficheEnregistree(w, r, d, http.StatusOK, id, i18n.TC(ctx, "users.saved"), false, nil)
 }
 

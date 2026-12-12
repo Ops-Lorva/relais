@@ -196,6 +196,11 @@ func (s *service) recevoir(ctx context.Context, e evenements.Evenement) error {
 		})
 		return nil
 	}
+	// utilisateur.droits without a detail only closes sessions
+	// (internal/acces): nothing to tell anyone.
+	if e.Type == evenements.UtilisateurDroits && e.Detail["nom"] == "" {
+		return nil
+	}
 	return s.distribuer(ctx, e)
 }
 
