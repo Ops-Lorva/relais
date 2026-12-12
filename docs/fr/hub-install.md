@@ -87,6 +87,7 @@ Toutes les variables :
 | `RELAIS_DATA_DIR` | `/data` | données (volume `relais_data`) |
 | `RELAIS_BACKUP_DIR` | `/backup` | archives de sauvegarde (volume `relais_backup`) |
 | `RELAIS_MAX_UPLOAD` | `4294967296` | plus gros envoi dans la bibliothèque, en octets |
+| `RELAIS_SCREEN_MAX` | `4` | écrans web d'équipements simultanés, environ 250 Mo chacun ; augmentez le `mem_limit` de `relais-screen` avec |
 | `RELAIS_OUI_URL` | registre de l'IEEE | liste publique des préfixes MAC, téléchargée une fois par mois pour nommer les fabricants ; `off` : aucun téléchargement |
 | `RELAIS_AGENT_APT_URL`, `RELAIS_AGENT_APT_KEY_FILE` | dépôt officiel | dépôt APT signé qui authentifie les paquets de l'agent |
 | `TZ` | `Europe/Paris` | fuseau des journaux du conteneur |

@@ -87,6 +87,7 @@ All variables:
 | `RELAIS_DATA_DIR` | `/data` | data (`relais_data` volume) |
 | `RELAIS_BACKUP_DIR` | `/backup` | backup archives (`relais_backup` volume) |
 | `RELAIS_MAX_UPLOAD` | `4294967296` | largest upload to the library, in bytes |
+| `RELAIS_SCREEN_MAX` | `4` | simultaneous device web screens, about 250 MB each; raise `mem_limit` of `relais-screen` with it |
 | `RELAIS_OUI_URL` | IEEE registry | public list of MAC prefixes, downloaded once a month to name vendors; `off`: no download |
 | `RELAIS_AGENT_APT_URL`, `RELAIS_AGENT_APT_KEY_FILE` | official repository | signed APT repository that authenticates agent packages |
 | `TZ` | `Europe/Paris` | time zone of the container logs |
