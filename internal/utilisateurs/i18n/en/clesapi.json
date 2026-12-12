@@ -18,5 +18,10 @@
   "profile.api_keys.go_until": "Go until {0}",
   "profile.api_keys.go_duration": "Go mode duration",
   "profile.api_keys.go_hours": "{0} h",
-  "profile.api_keys.error.go_duration": "Duration refused"
+  "profile.api_keys.error.go_duration": "Duration refused",
+  "profile.api_keys.expires_on": "expires on {0}",
+  "profile.api_keys.expiry": "Expiry",
+  "profile.api_keys.expiry_none": "Never expires",
+  "profile.api_keys.expiry_days": "{0} days",
+  "profile.api_keys.error.expiry": "Expiry refused"
 }

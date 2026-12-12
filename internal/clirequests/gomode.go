@@ -69,10 +69,11 @@ func DisableGo(ctx context.Context, d *app.Deps, keyID, ownerID int64) error {
 }
 
 // GoActive says whether Go mode is on now for key keyID, and until when.
-// A revoked or unknown key: off.
+// A revoked, expired or unknown key: off.
 func GoActive(ctx context.Context, d *app.Deps, keyID int64) (bool, int64, error) {
 	var until sql.NullInt64
-	err := d.DB.QueryRowContext(ctx, `SELECT go_until FROM cles_api WHERE id = ? AND revoque_le IS NULL`, keyID).Scan(&until)
+	err := d.DB.QueryRowContext(ctx, `SELECT go_until FROM cles_api WHERE id = ? AND revoque_le IS NULL
+		AND (expires_at IS NULL OR expires_at > ?)`, keyID, time.Now().Unix()).Scan(&until)
 	if errors.Is(err, sql.ErrNoRows) {
 		return false, 0, nil
 	}

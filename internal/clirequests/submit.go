@@ -235,10 +235,12 @@ func validate(s *Submission) error {
 	return nil
 }
 
-// keyOf checks that API key id is in service and belongs to user.
+// keyOf checks that API key id is in service (neither revoked nor
+// expired) and belongs to user.
 func keyOf(ctx context.Context, d *app.Deps, id, user int64) error {
 	var n int
-	if err := d.DB.QueryRowContext(ctx, `SELECT COUNT(*) FROM cles_api WHERE id = ? AND utilisateur_id = ? AND revoque_le IS NULL`, id, user).Scan(&n); err != nil {
+	if err := d.DB.QueryRowContext(ctx, `SELECT COUNT(*) FROM cles_api WHERE id = ? AND utilisateur_id = ? AND revoque_le IS NULL
+		AND (expires_at IS NULL OR expires_at > ?)`, id, user, time.Now().Unix()).Scan(&n); err != nil {
 		return err
 	}
 	if n == 0 {

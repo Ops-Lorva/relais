@@ -6,6 +6,7 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/Ops-Lorva/relais/internal/app"
 	"github.com/Ops-Lorva/relais/internal/droits"
@@ -134,5 +135,37 @@ func TestDesactiverRevoqueClesAPI(t *testing.T) {
 	}
 	if n := entier(t, d, `SELECT COUNT(*) FROM cles_api WHERE utilisateur_id = ? AND revoque_le IS NULL`, id); n != 0 {
 		t.Fatal("clé encore en cours après désactivation")
+	}
+}
+
+// TestClesAPIExpiration: an expiry is chosen at creation, none by
+// default; only the offered durations are accepted; the list shows it.
+func TestClesAPIExpiration(t *testing.T) {
+	d, h := hub(t)
+	accorderClesAPI(t, d)
+	id, c := technicien(t, d, "Lea")
+	el := eleve(t, d, c)
+	if corps := requete(h, "GET", "/account/field", nil, c).Body.String(); !strings.Contains(corps, `name="expire"`) {
+		t.Fatal("choix d'expiration absent")
+	}
+	if w := requete(h, "POST", "/profile/api-keys", url.Values{"nom": {"Sans fin"}, "elevation": {el}}, c); w.Code != http.StatusSeeOther {
+		t.Fatalf("sans expiration : %d", w.Code)
+	}
+	if n := entier(t, d, `SELECT COUNT(*) FROM cles_api WHERE nom = 'Sans fin' AND expires_at IS NULL`); n != 1 {
+		t.Fatal("expiration posée par défaut")
+	}
+	if w := requete(h, "POST", "/profile/api-keys", url.Values{"nom": {"Bizarre"}, "expire": {"12"}, "elevation": {el}}, c); w.Code != http.StatusBadRequest {
+		t.Fatalf("durée non proposée : %d", w.Code)
+	}
+	if w := requete(h, "POST", "/profile/api-keys", url.Values{"nom": {"Un mois"}, "expire": {"30"}, "elevation": {el}}, c); w.Code != http.StatusSeeOther {
+		t.Fatalf("30 jours : %d", w.Code)
+	}
+	fin := entier(t, d, `SELECT expires_at FROM cles_api WHERE nom = 'Un mois' AND utilisateur_id = ?`, id)
+	if ecart := time.Unix(fin, 0).Sub(time.Now().Add(30 * 24 * time.Hour)); ecart > time.Minute || ecart < -time.Minute {
+		t.Fatalf("expiration %v", time.Unix(fin, 0))
+	}
+	requete(h, "GET", "/account/field", nil, c) // the key shown once
+	if corps := requete(h, "GET", "/account/field", nil, c).Body.String(); !strings.Contains(corps, "data-expire") {
+		t.Fatal("expiration absente de la liste")
 	}
 }

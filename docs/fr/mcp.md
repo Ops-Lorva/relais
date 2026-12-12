@@ -26,7 +26,7 @@ Sans ce droit, la section n'apparaît pas dans le profil, et une clé déjà cr�
 
 Un compte peut avoir plusieurs clés. La carte donne, pour chacune, sa date de création et de dernière utilisation, et le bouton « Révoquer ». La création et la révocation sont écrites au journal ; chaque appel d'outil aussi (« Lit la documentation par clé d'API », avec l'outil et ses arguments ; « Écrit la documentation par clé d'API », avec l'outil et sa cible, jamais le contenu d'un fichier), à côté de l'entrée qu'écrit la page elle-même.
 
-Une clé révoquée, ou celle d'un compte désactivé, est refusée aussitôt (`401`). Désactiver un compte révoque ses clés ; elles ne reviennent pas à la réactivation.
+À la création, une clé peut recevoir une expiration de 30, 90 ou 365 jours ; par défaut elle n'expire pas. La carte affiche la date d'expiration. Une clé révoquée ou expirée, ou celle d'un compte désactivé, est refusée aussitôt (`401`), et le mode Go d'une clé expirée s'arrête. Désactiver un compte révoque ses clés ; elles ne reviennent pas à la réactivation.
 
 ## Brancher un client MCP
 

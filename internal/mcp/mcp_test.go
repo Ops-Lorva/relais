@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/Ops-Lorva/relais/internal/app"
 	"github.com/Ops-Lorva/relais/internal/app/apptest"
@@ -640,5 +641,24 @@ func TestRefusJournalises(t *testing.T) {
 	}
 	if len(l) != 2 || l[0] != "0||192.0.2.10 · 401" || !strings.HasPrefix(l[1], "3|Marc|192.0.2.10 · 403 · #") {
 		t.Fatalf("journal : %q", l)
+	}
+}
+
+// TestCleExpiree: a key past its expiry is refused as an unknown one;
+// before it, it serves.
+func TestCleExpiree(t *testing.T) {
+	d, h, _ := banc(t)
+	corps := map[string]any{"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": map[string]any{"protocolVersion": "2025-11-25", "capabilities": map[string]any{}, "clientInfo": map[string]any{"name": "banc", "version": "1"}}}
+	if _, err := d.DB.Exec(`UPDATE cles_api SET expires_at = ? WHERE utilisateur_id = 2`, time.Now().Add(time.Hour).Unix()); err != nil {
+		t.Fatal(err)
+	}
+	if w := poster(h, cleLea, corps, nil); w.Code != http.StatusOK {
+		t.Fatalf("avant l'expiration : %d", w.Code)
+	}
+	if _, err := d.DB.Exec(`UPDATE cles_api SET expires_at = ? WHERE utilisateur_id = 2`, time.Now().Add(-time.Second).Unix()); err != nil {
+		t.Fatal(err)
+	}
+	if w := poster(h, cleLea, corps, nil); w.Code != http.StatusUnauthorized {
+		t.Fatalf("clé expirée : %d", w.Code)
 	}
 }

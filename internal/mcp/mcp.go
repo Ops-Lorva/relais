@@ -242,7 +242,8 @@ func (s *serveur) authentifier(r *http.Request) (*app.Utilisateur, int64, error)
 		return nil, 0, nil
 	}
 	var id, utilisateurID int64
-	err := s.d.DB.QueryRowContext(r.Context(), `SELECT id, utilisateur_id FROM cles_api WHERE hash = ? AND revoque_le IS NULL`, store.HashJeton(cle)).
+	err := s.d.DB.QueryRowContext(r.Context(), `SELECT id, utilisateur_id FROM cles_api WHERE hash = ? AND revoque_le IS NULL
+		AND (expires_at IS NULL OR expires_at > ?)`, store.HashJeton(cle), time.Now().Unix()).
 		Scan(&id, &utilisateurID)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, 0, nil

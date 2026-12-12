@@ -26,7 +26,7 @@ Without this right, the section does not show in the profile, and an existing ke
 
 An account can have several keys. The card shows, for each, when it was created and last used, and a "Revoke" button. Creation and revocation are written to the audit log; so is each tool call ("Reads the documentation with an API key", with the tool and its arguments; "Writes the documentation with an API key", with the tool and its target, never a file's content), next to the entry the page itself writes.
 
-A revoked key, or one of a disabled account, is refused at once (`401`). Disabling an account revokes its keys; they do not come back when it is enabled again.
+At creation, a key can be given an expiry of 30, 90 or 365 days; by default it never expires. The card shows the expiry date. A revoked or expired key, or one of a disabled account, is refused at once (`401`), and an expired key's Go mode stops. Disabling an account revokes its keys; they do not come back when it is enabled again.
 
 ## Connecting an MCP client
 

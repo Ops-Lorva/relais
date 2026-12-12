@@ -38,7 +38,25 @@ type cleAPI struct {
 	Nom       string
 	CreeLe    int64
 	UtiliseLe sql.NullInt64
+	ExpireLe  sql.NullInt64 // NULL: never
 	GoUntil   int64
+}
+
+// expirations are the lifetimes offered at a key's creation, in days;
+// none (the default) keeps it until it is revoked.
+var expirations = []int{30, 90, 365}
+
+// Expirations returns the offered lifetimes, for the template.
+func (vueProfil) Expirations() []int { return expirations }
+
+// expirationPostee reads the "expire" field: 0 for none, otherwise one
+// of expirations; false for anything else.
+func expirationPostee(v string) (int, bool) {
+	if v == "" {
+		return 0, true
+	}
+	n, err := strconv.Atoi(v)
+	return n, err == nil && slices.Contains(expirations, n)
 }
 
 // goDurations are the Go mode durations offered, in hours; the default
@@ -54,7 +72,7 @@ func (cleAPI) GoDefault() int { return int(clirequests.DefaultGoDuration / time.
 // clesAPIDe returns the user's non-revoked keys, from the most recent to
 // the oldest.
 func clesAPIDe(ctx context.Context, d *app.Deps, utilisateurID int64) ([]cleAPI, error) {
-	rows, err := d.DB.QueryContext(ctx, `SELECT id, nom, cree_le, utilise_le FROM cles_api WHERE utilisateur_id = ? AND revoque_le IS NULL ORDER BY cree_le DESC, id DESC`, utilisateurID)
+	rows, err := d.DB.QueryContext(ctx, `SELECT id, nom, cree_le, utilise_le, expires_at FROM cles_api WHERE utilisateur_id = ? AND revoque_le IS NULL ORDER BY cree_le DESC, id DESC`, utilisateurID)
 	if err != nil {
 		return nil, err
 	}
@@ -62,7 +80,7 @@ func clesAPIDe(ctx context.Context, d *app.Deps, utilisateurID int64) ([]cleAPI,
 	var l []cleAPI
 	for rows.Next() {
 		var c cleAPI
-		if err := rows.Scan(&c.ID, &c.Nom, &c.CreeLe, &c.UtiliseLe); err != nil {
+		if err := rows.Scan(&c.ID, &c.Nom, &c.CreeLe, &c.UtiliseLe, &c.ExpireLe); err != nil {
 			return nil, err
 		}
 		l = append(l, c)
@@ -89,13 +107,24 @@ func creerCleAPI(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 		pageProfil(w, r, d, http.StatusBadRequest, i18n.TC(ctx, "profile.api_keys.error.name"), true)
 		return
 	}
+	jours, ok := expirationPostee(r.PostFormValue("expire"))
+	if !ok {
+		pageProfil(w, r, d, http.StatusBadRequest, i18n.TC(ctx, "profile.api_keys.error.expiry"), true)
+		return
+	}
 	brut := make([]byte, 32)
 	if _, err := rand.Read(brut); err != nil {
 		erreurInterne(w, r, err)
 		return
 	}
 	cle := prefixeCleAPI + base64.RawURLEncoding.EncodeToString(brut)
-	res, err := d.DB.ExecContext(ctx, `INSERT INTO cles_api (utilisateur_id, nom, hash, cree_le) VALUES (?, ?, ?, ?)`, u.ID, nom, store.HashJeton(cle), time.Now().Unix())
+	maintenant := time.Now()
+	var expire any
+	if jours > 0 {
+		expire = maintenant.AddDate(0, 0, jours).Unix()
+	}
+	res, err := d.DB.ExecContext(ctx, `INSERT INTO cles_api (utilisateur_id, nom, hash, cree_le, expires_at) VALUES (?, ?, ?, ?, ?)`,
+		u.ID, nom, store.HashJeton(cle), maintenant.Unix(), expire)
 	var id int64
 	if err == nil {
 		id, err = res.LastInsertId()

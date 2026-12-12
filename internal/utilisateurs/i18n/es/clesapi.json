@@ -18,5 +18,10 @@
   "profile.api_keys.go_until": "Go hasta el {0}",
   "profile.api_keys.go_duration": "Duración del modo Go",
   "profile.api_keys.go_hours": "{0} h",
-  "profile.api_keys.error.go_duration": "Duración rechazada"
+  "profile.api_keys.error.go_duration": "Duración rechazada",
+  "profile.api_keys.expires_on": "caduca el {0}",
+  "profile.api_keys.expiry": "Caducidad",
+  "profile.api_keys.expiry_none": "No caduca",
+  "profile.api_keys.expiry_days": "{0} días",
+  "profile.api_keys.error.expiry": "Caducidad rechazada"
 }
