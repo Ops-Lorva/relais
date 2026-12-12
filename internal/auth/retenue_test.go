@@ -7,6 +7,8 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -145,5 +147,69 @@ func TestPurgeRetenues(t *testing.T) {
 	d.DB.QueryRow(`SELECT kind FROM auth_throttles`).Scan(&reste)
 	if reste != "second_factor" {
 		t.Fatalf("reste %q", reste)
+	}
+}
+
+// TestSecondFactorBurstBounded: wrong codes sent all at once against one
+// account, each from its own address, are not all checked: at most
+// echecsMax of them reach the code check, the rest is refused with 429.
+func TestSecondFactorBurstBounded(t *testing.T) {
+	d, h := hub(t)
+	id := creerUtilisateur(t, d, "lea@example.test", mdpTest, "technicien", true)
+	totpPour(t, d, id)
+	_, c := connecterMdp(t, h, "lea@example.test")
+	const n = 60
+	var checked atomic.Int64
+	var wg sync.WaitGroup
+	start := make(chan struct{})
+	for i := range n {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			<-start
+			r := httptest.NewRequest("POST", "/login/verify", strings.NewReader(url.Values{"code": {fmt.Sprintf("%06d", i)}}.Encode()))
+			r.RemoteAddr = fmt.Sprintf("198.51.100.%d:4000", i+1)
+			r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+			r.AddCookie(c)
+			w := httptest.NewRecorder()
+			h.ServeHTTP(w, r)
+			if w.Code != http.StatusTooManyRequests {
+				checked.Add(1)
+			}
+		}()
+	}
+	close(start)
+	wg.Wait()
+	if got := checked.Load(); got > echecsMax {
+		t.Fatalf("%d codes checked out of %d, at most %d expected", got, n, echecsMax)
+	}
+	var jusqua int64
+	d.DB.QueryRow(`SELECT locked_until FROM auth_throttles WHERE user_id = ? AND kind = 'second_factor'`, id).Scan(&jusqua)
+	if jusqua <= horloge().Unix() {
+		t.Fatalf("account not locked after the burst: %d", jusqua)
+	}
+}
+
+// TestSecondFactorLockedDuringCheck: a right code whose check ends after
+// the account was locked (by a burst of other attempts) is refused.
+func TestSecondFactorLockedDuringCheck(t *testing.T) {
+	d, h := hub(t)
+	id := creerUtilisateur(t, d, "lea@example.test", mdpTest, "technicien", true)
+	secret := totpPour(t, d, id)
+	_, c := connecterMdp(t, h, "lea@example.test")
+	code := codeSuivant(t, secret)
+	// The lock lands while the code is checked, as if other attempts had
+	// just used up the budget: when the code's step is recorded.
+	if _, err := d.DB.Exec(fmt.Sprintf(`CREATE TEMP TRIGGER lock_during_check AFTER UPDATE OF dernier_pas ON totp BEGIN
+		INSERT INTO auth_throttles (user_id, kind, locked_until, updated_at) VALUES (NEW.utilisateur_id, 'second_factor', %d, %d)
+		ON CONFLICT (user_id, kind) DO UPDATE SET locked_until = excluded.locked_until; END`,
+		horloge().Add(dureeBlocage).Unix(), horloge().Unix())); err != nil {
+		t.Fatal(err)
+	}
+	if w := requete(h, "POST", "/login/verify", url.Values{"code": {code}}, c); w.Code != http.StatusTooManyRequests {
+		t.Fatalf("right code after the lock: %d %q", w.Code, w.Header().Get("Location"))
+	}
+	if e, _ := etatSession(t, d, c); e != etatDeuxFA {
+		t.Fatalf("session state %q", e)
 	}
 }
