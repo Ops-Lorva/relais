@@ -7,6 +7,7 @@ import (
 	"io"
 	"log"
 	"net/http"
+	"net/netip"
 	"net/url"
 	"strconv"
 	"sync"
@@ -107,7 +108,11 @@ func (e *ecrans) servir() http.HandlerFunc {
 		}
 		defer ws.CloseNow()
 		ws.SetReadLimit(tailleMessageMax)
-		flux, engine, err := e.ouvrirEcran(ctx, op, id, lite, version, cible, largeur, hauteur)
+		var seuls []netip.AddrPort
+		if !u.Peut(droits.WebLibre) {
+			seuls = hotesDe(cible)
+		}
+		flux, engine, err := e.ouvrirEcran(ctx, op, id, lite, version, cible, largeur, hauteur, seuls)
 		if err != nil {
 			cle := cleRefus(err)
 			var se screenError
@@ -240,9 +245,9 @@ func (e *ecrans) servir() http.HandlerFunc {
 // ouvrirEcran opens the screen with op and returns the engine that serves
 // it. When relais-screen does not answer, a full box falls back to its own
 // screen.
-func (e *ecrans) ouvrirEcran(ctx context.Context, op screenOpener, id int64, lite bool, version, cible string, largeur, hauteur int) (io.ReadWriteCloser, string, error) {
+func (e *ecrans) ouvrirEcran(ctx context.Context, op screenOpener, id int64, lite bool, version, cible string, largeur, hauteur int, seuls []netip.AddrPort) (io.ReadWriteCloser, string, error) {
 	if op.engine() == engineHub {
-		flux, err := op.open(ctx, id, cible, largeur, hauteur)
+		flux, err := op.open(ctx, id, cible, largeur, hauteur, seuls)
 		if !errors.Is(err, errScreenDown) || lite {
 			return flux, engineHub, err
 		}
@@ -254,8 +259,35 @@ func (e *ecrans) ouvrirEcran(ctx context.Context, op screenOpener, id int64, lit
 	}
 	octx, annuler := context.WithTimeout(ctx, 15*time.Second)
 	defer annuler()
-	flux, err := op.open(octx, id, cible, largeur, hauteur)
+	flux, err := op.open(octx, id, cible, largeur, hauteur, seuls)
 	return flux, engineBox, err
+}
+
+// hotesDe returns the hosts the screen of cible (agentproto.CibleWeb form)
+// is bound to without web.libre: its host and port, and for http 443 of
+// the same host, where devices redirect. Never empty for a valid cible: a
+// session bound to nothing would be free.
+func hotesDe(cible string) []netip.AddrPort {
+	u, err := url.Parse(cible)
+	if err != nil {
+		return []netip.AddrPort{{}}
+	}
+	a, err := netip.ParseAddr(u.Hostname())
+	if err != nil {
+		return []netip.AddrPort{{}}
+	}
+	port := uint16(80)
+	if u.Scheme == "https" {
+		port = 443
+	}
+	if p, err := strconv.ParseUint(u.Port(), 10, 16); err == nil {
+		port = uint16(p)
+	}
+	l := []netip.AddrPort{netip.AddrPortFrom(a, port)}
+	if u.Scheme == "http" && port != 443 {
+		l = append(l, netip.AddrPortFrom(a, 443))
+	}
+	return l
 }
 
 // activite says whether an RFB message from the browser carries a

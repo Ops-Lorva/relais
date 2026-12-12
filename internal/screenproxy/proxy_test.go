@@ -9,6 +9,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/netip"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -377,5 +378,51 @@ func TestFluxConnAddresses(t *testing.T) {
 	}
 	if err := c.Close(); err != nil {
 		t.Fatal("second Close:", err)
+	}
+}
+
+// TestSessionBoundToHosts: a session opened with OpenOnly reaches its hosts
+// and refuses any other one, by plain http as by CONNECT, before any
+// stream is opened.
+func TestSessionBoundToHosts(t *testing.T) {
+	f := newFixture(t)
+	f.backend("10.0.0.1:80", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { io.WriteString(w, "ok") }))
+	s, err := f.proxy.OpenOnly(1, []netip.AddrPort{netip.MustParseAddrPort("10.0.0.1:80"), netip.MustParseAddrPort("10.0.0.1:443")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	rep, err := f.client(s).Get("http://10.0.0.1/")
+	if err != nil {
+		t.Fatal(err)
+	}
+	rep.Body.Close()
+	if rep.StatusCode != 200 {
+		t.Fatalf("bound host: %d", rep.StatusCode)
+	}
+	for _, u := range []string{"http://10.0.0.2/", "http://10.0.0.1:8080/"} {
+		rep, err := f.client(s).Get(u)
+		if err != nil {
+			t.Fatal(err)
+		}
+		rep.Body.Close()
+		if rep.StatusCode != http.StatusForbidden {
+			t.Errorf("%s: %d", u, rep.StatusCode)
+		}
+	}
+	for _, h := range []string{"10.0.0.2:443", "10.0.0.1:8443"} {
+		if rep, _ := connect(t, f.dial(s.Token()), h); rep.StatusCode != http.StatusForbidden {
+			t.Errorf("CONNECT %s: %d", h, rep.StatusCode)
+		}
+	}
+	if rep, _ := connect(t, f.dial(s.Token()), "10.0.0.1:443"); rep.StatusCode == http.StatusForbidden {
+		t.Errorf("CONNECT bound host refused")
+	}
+	for _, c := range f.agents.callList() {
+		if c.o.Cible != "10.0.0.1:80" && c.o.Cible != "10.0.0.1:443" {
+			t.Errorf("stream opened to %s", c.o.Cible)
+		}
+	}
+	if _, err := f.proxy.OpenOnly(1, nil); err == nil {
+		t.Error("OpenOnly without host accepted")
 	}
 }

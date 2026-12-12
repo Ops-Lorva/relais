@@ -8,6 +8,7 @@ import (
 	"log"
 	"net"
 	"net/http"
+	"net/netip"
 	"strings"
 	"sync"
 	"time"
@@ -47,9 +48,12 @@ var errHostRefused = errors.New("screenproxy: host outside the site network")
 // Session is the proxy of one web screen: its token, its box, and every
 // connection it carries.
 type Session struct {
-	p      *Proxy
-	box    int64
-	token  string
+	p     *Proxy
+	box   int64
+	token string
+	// only: the hosts the session is bound to (OpenOnly); nil, any
+	// permitted host.
+	only   map[netip.AddrPort]bool
 	ln     *connListener
 	server *http.Server
 	tr     *http.Transport
@@ -127,10 +131,13 @@ func (s *Session) serve(c net.Conn, r *bufio.Reader) {
 	}
 }
 
-// dial is the session's only way out: a permitted host, on the session's
-// box.
+// dial is the session's only way out: a permitted host, one of its own
+// when it is bound, on the session's box.
 func (s *Session) dial(ctx context.Context, _, host string) (net.Conn, error) {
 	ap, ok := agentproto.HoteWebPermis(host)
+	if ok && s.only != nil {
+		ok = s.only[netip.AddrPortFrom(ap.Addr().Unmap(), ap.Port())]
+	}
 	if !ok {
 		return nil, &dialError{refused: true, err: errHostRefused}
 	}

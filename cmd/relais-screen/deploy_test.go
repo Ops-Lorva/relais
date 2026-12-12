@@ -209,3 +209,28 @@ func TestScreenImagePublished(t *testing.T) {
 		t.Error("relais-screen not built for amd64 and arm64")
 	}
 }
+
+// TestScreenImageDisablesDevTools: the image installs, as a managed
+// Chromium policy, deploy/hub/screen-chromium-policy.json, which turns the
+// developer tools off (DeveloperToolsAvailability 2): a page cannot be
+// rewritten from the screen to reach what the hub would refuse.
+func TestScreenImageDisablesDevTools(t *testing.T) {
+	b, err := os.ReadFile("../../deploy/hub/screen-chromium-policy.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var p map[string]any
+	if err := json.Unmarshal(b, &p); err != nil {
+		t.Fatal(err)
+	}
+	if p["DeveloperToolsAvailability"] != float64(2) {
+		t.Errorf("DeveloperToolsAvailability %v", p["DeveloperToolsAvailability"])
+	}
+	d, err := os.ReadFile("../../Dockerfile.screen")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(d), "COPY deploy/hub/screen-chromium-policy.json /etc/chromium/policies/managed/") {
+		t.Error("Dockerfile.screen does not install the Chromium policy")
+	}
+}

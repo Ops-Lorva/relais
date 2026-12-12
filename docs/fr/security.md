@@ -201,7 +201,7 @@ Le boîtier **sort** vers :
 
 Il n'ouvre jamais le réseau du client vers l'extérieur : pas de routage, pas de transfert SSH (`-L`, `-R`, `-D`) pour `tech`, et le Wi‑Fi de gestion ne sort que vers internet (adresses publiques, traduites derrière le boîtier), jamais vers les adresses privées du client ni les tunnels.
 
-Avec `relais-screen` à côté du hub ([écran web côté hub](../web-screen-hub.md), en anglais), l'écran web est rendu là plutôt que sur le boîtier : un Chromium par session, sous son propre compte, dans un conteneur sans aucun réseau, son bac à sable actif. Sa seule sortie est le hub, qui porte chacune de ses requêtes vers le boîtier de la session, et vers aucun autre, par un flux TCP vers une adresse privée. Son profil est neuf à chaque session et jeté à la fin : aucun mot de passe saisi ne reste. Le boîtier ne fait alors que relayer du TCP.
+Avec `relais-screen` à côté du hub ([écran web côté hub](../web-screen-hub.md), en anglais), l'écran web est rendu là plutôt que sur le boîtier : un Chromium par session, sous son propre compte, dans un conteneur sans aucun réseau, son bac à sable actif. Sa seule sortie est le hub, qui porte chacune de ses requêtes vers le boîtier de la session, et vers aucun autre, par un flux TCP vers une adresse privée. Sans le droit « Web vers une adresse saisie », une session n'atteint que l'hôte et le port de l'adresse déclarée sur laquelle elle a été ouverte, plus le port 443 de cet hôte pour une page http qui redirige vers https. Ses outils de développement sont désactivés. Son profil est neuf à chaque session et jeté à la fin : aucun mot de passe saisi ne reste. Le boîtier ne fait alors que relayer du TCP.
 
 ## Agent lite sur un hôte partagé
 

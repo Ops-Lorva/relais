@@ -17,6 +17,8 @@ LABEL org.opencontainers.image.version=${VERSION}
 # namespaces, which the seccomp profile deploy/hub/screen-seccomp.json allows.
 RUN apk add --no-cache chromium tigervnc font-dejavu font-liberation font-noto \
  && install -d -o root -g 10001 -m 0770 /run/relais-screen
+# Managed policy: no developer tools in the screens' browser.
+COPY deploy/hub/screen-chromium-policy.json /etc/chromium/policies/managed/relais.json
 COPY --from=build /out/relais-screen /usr/local/bin/relais-screen
 VOLUME /run/relais-screen
 ENTRYPOINT ["relais-screen"]

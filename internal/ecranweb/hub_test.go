@@ -105,6 +105,7 @@ type hubBench struct {
 	d      *app.Deps
 	fa     *apptest.FauxAgents
 	screen *fakeScreen
+	proxy  *screenproxy.Proxy
 	mux    *http.ServeMux
 	webs   []agentproto.OuvrirFlux
 	mu     sync.Mutex
@@ -162,6 +163,7 @@ func newHubBench(t *testing.T, down bool) *hubBench {
 	}
 	proxy := screenproxy.New(d.Agents)
 	t.Cleanup(func() { proxy.Close() })
+	b.proxy = proxy
 	b.mux = http.NewServeMux()
 	register(b.mux, d, newHubScreen(socket, proxy))
 	return b
@@ -501,3 +503,64 @@ func (p *pipeFlux) Write(b []byte) (int, error) { return len(b), nil }
 func (p *pipeFlux) Close() error                { p.w.Close(); return p.r.Close() }
 func (p *pipeFlux) Taille(int, int) error       { return nil }
 func (p *pipeFlux) Break() error                { return nil }
+
+// connectThrough asks the proxy, with the token of a screen session, for
+// a CONNECT to host; the status of the answer.
+func (b *hubBench) connectThrough(t *testing.T, socket, token, host string) int {
+	t.Helper()
+	c, err := net.Dial("unix", socket)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	io.WriteString(c, screenproto.TokenLine(token))
+	fmt.Fprintf(c, "CONNECT %s HTTP/1.1\r\nHost: %s\r\n\r\n", host, host)
+	c.SetReadDeadline(time.Now().Add(5 * time.Second))
+	rep, err := http.ReadResponse(bufio.NewReader(c), nil)
+	if err != nil {
+		t.Fatalf("CONNECT %s: %v", host, err)
+	}
+	return rep.StatusCode
+}
+
+// TestHubScreenBoundWithoutWebLibre: without web.libre, the browser of the
+// screen reaches the declared address it was opened on (its port, and 443
+// for the redirection to https) and nothing else; with web.libre, the
+// whole site network as before.
+func TestHubScreenBoundWithoutWebLibre(t *testing.T) {
+	b := newHubBench(t, false)
+	if _, err := b.d.DB.Exec(`INSERT INTO connexions_declarees (boitier_id, type, adresse, port) VALUES (2, 'ssh', '192.168.1.10', 22)`); err != nil {
+		t.Fatal(err)
+	}
+	socket := filepath.Join(t.TempDir(), "proxy.sock")
+	ln, err := screenproxy.Listen(socket, -1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	go b.proxy.Serve(ln)
+
+	c, code := open(t, b.server(t, lea), 2, "192.168.1.10")
+	if code != http.StatusSwitchingProtocols {
+		t.Fatalf("declared address: %d", code)
+	}
+	if r := readUntil(t, c, "RFB 003.008\n"); r != "" {
+		t.Fatal(r)
+	}
+	token := b.screen.sessions()[0].Token
+	for host, refused := range map[string]bool{"192.168.1.10:80": false, "192.168.1.10:443": false,
+		"192.168.1.10:8080": true, "192.168.1.11:80": true, "192.168.1.11:443": true} {
+		if got := b.connectThrough(t, socket, token, host) == http.StatusForbidden; got != refused {
+			t.Errorf("Lea, %s: refused %v", host, got)
+		}
+	}
+	c.CloseNow()
+
+	c, _ = open(t, b.server(t, bruno), 1, "192.168.1.10")
+	if r := readUntil(t, c, "RFB 003.008\n"); r != "" {
+		t.Fatal(r)
+	}
+	l := b.screen.sessions()
+	if got := b.connectThrough(t, socket, l[len(l)-1].Token, "192.168.1.11:8080"); got == http.StatusForbidden {
+		t.Errorf("Bruno (web.libre) refused another host")
+	}
+}

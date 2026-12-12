@@ -7,6 +7,7 @@ import (
 	"io"
 	"log"
 	"net"
+	"net/netip"
 	"sync"
 	"time"
 
@@ -43,8 +44,9 @@ type screenOpener interface {
 	// engine names it (engineHub, engineBox).
 	engine() string
 	// open opens the screen of box on url (agentproto.CibleWeb form), of
-	// width × height pixels.
-	open(ctx context.Context, box int64, url string, width, height int) (io.ReadWriteCloser, error)
+	// width × height pixels; only, when not nil, the hosts its browser may
+	// reach (an account without web.libre).
+	open(ctx context.Context, box int64, url string, width, height int, only []netip.AddrPort) (io.ReadWriteCloser, error)
 }
 
 // screenError is a refusal of an engine, with the i18n key of its reason.
@@ -70,7 +72,9 @@ type boxScreen struct{ d *app.Deps }
 
 func (boxScreen) engine() string { return engineBox }
 
-func (b boxScreen) open(ctx context.Context, box int64, url string, width, height int) (io.ReadWriteCloser, error) {
+// open: the box's browser stays within what the agent allows (only is not
+// carried by the protocol).
+func (b boxScreen) open(ctx context.Context, box int64, url string, width, height int, _ []netip.AddrPort) (io.ReadWriteCloser, error) {
 	return b.d.Agents.OuvrirFlux(ctx, box, agentproto.OuvrirFlux{Type: agentproto.TypeWeb, Cible: url, Cols: width, Lignes: height})
 }
 
@@ -154,11 +158,17 @@ func (h *hubScreen) release(box int64) {
 	h.mu.Unlock()
 }
 
-func (h *hubScreen) open(ctx context.Context, box int64, url string, width, height int) (io.ReadWriteCloser, error) {
+func (h *hubScreen) open(ctx context.Context, box int64, url string, width, height int, only []netip.AddrPort) (io.ReadWriteCloser, error) {
 	if !h.take(box) {
 		return nil, screenError{"web.end.busy"}
 	}
-	s, err := h.proxy.Open(box)
+	var s *screenproxy.Session
+	var err error
+	if only != nil {
+		s, err = h.proxy.OpenOnly(box, only)
+	} else {
+		s, err = h.proxy.Open(box)
+	}
 	if err != nil {
 		h.release(box)
 		return nil, err
