@@ -42,6 +42,7 @@ Dans la suite, « boîtier » désigne aussi un serveur qui porte l'agent lite, 
 - **Comptes client** : invitez un client par e-mail depuis l'onglet Accès d'un site. Il lit la documentation et la topologie des sites qui lui sont accordés, et rien d'autre : ni identifiant, ni boîtier, ni fichier, ni session, ni réglage.
 - **Serveur MCP pour les assistants IA** : une clé d'API par utilisateur, qui porte ses droits. L'assistant lit la documentation du site et l'écrit (réseaux, équipements, ports et VLAN, liens, fichiers), et lance des commandes sur les équipements du site à travers le boîtier : celles en lecture seule aussitôt, les autres après l'approbation d'une personne dans le hub, ou directement en mode Go activé par le propriétaire de la clé ; reload, effacement et consorts attendent toujours une personne. Il n'obtient jamais la valeur d'un identifiant. Voir [`docs/fr/mcp.md`](docs/fr/mcp.md).
 - **Bibliothèque** : vos documents et images, envoyés vers un boîtier en un clic.
+- **Modèles d'équipement** : suivez une marque dans les réglages et ses modèles arrivent avec leurs ports, leur hauteur en baie et leurs images de face et d'arrière, depuis la bibliothèque communautaire [NetBox Device Type Library](https://github.com/netbox-community/devicetype-library).
 - **Parc** : profils réseau, réglages et mises à jour des boîtiers pilotés depuis le hub.
 - **Rebond SSH** : `ssh -J` par le hub jusqu'au boîtier, avec vos clés.
 - **Notifications** par e-mail ou webhook : boîtier hors ligne puis de retour, commande en attente d'approbation, droits modifiés, sauvegarde en échec, et d'autres.
@@ -155,6 +156,10 @@ make agent   # binaires de l'agent
 ```
 
 Go 1.27 ou plus récent.
+
+## Crédits
+
+Les modèles d'équipement, leurs ports et leurs images viennent de la [NetBox Device Type Library](https://github.com/netbox-community/devicetype-library), maintenue par la communauté NetBox et publiée sous CC0 1.0. Le hub les télécharge depuis ce dépôt pour les marques que vous choisissez de suivre. Merci à ses contributeurs.
 
 ## Sécurité et licence
 

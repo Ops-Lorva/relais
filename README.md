@@ -42,6 +42,7 @@ Below, "box" also stands for a server running the lite agent, within these limit
 - **Client accounts**: invite a customer by e-mail from a site's Access tab. They read the documentation and the topology of the sites granted to them, and nothing else: no credential, box, file, session or setting.
 - **MCP server for AI assistants**: an API key per user, carrying that user's rights. The assistant reads the site documentation and writes it (networks, equipment, ports and VLANs, links, files), and runs commands on the site's equipment through the box: read-only ones at once, the others after a person approves them in the hub, or directly in Go mode turned on by the key's owner; reload, erase and the like always wait for a person. It never gets a credential value. See [`docs/en/mcp.md`](docs/en/mcp.md).
 - **Library**: your documents and images, sent to a box in one click.
+- **Device models**: follow a brand in the settings and its models come with their ports, rack height and front and rear images, from the community [NetBox Device Type Library](https://github.com/netbox-community/devicetype-library).
 - **Fleet**: network profiles, settings and updates of the boxes driven from the hub.
 - **SSH jump**: `ssh -J` through the hub to the box, with your keys.
 - **Notifications** by e-mail or webhook: box offline and back online, a command waiting for approval, rights changed, a failed backup, and more.
@@ -155,6 +156,10 @@ make agent   # agent binaries
 ```
 
 Go 1.27 or later.
+
+## Credits
+
+Equipment models, their ports and their images come from the [NetBox Device Type Library](https://github.com/netbox-community/devicetype-library), maintained by the NetBox community and published under CC0 1.0. The hub downloads them from that repository for the brands you choose to follow. Thank you to its contributors.
 
 ## Security and licence
 

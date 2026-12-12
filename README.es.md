@@ -42,6 +42,7 @@ En lo que sigue, «caja» designa también un servidor con el agente lite, dentr
 - **Cuentas de cliente**: invite a un cliente por correo desde la pestaña Acceso de un sitio. Lee la documentación y la topología de los sitios que se le conceden, y nada más: ni credenciales, ni cajas, ni archivos, ni sesiones, ni ajustes.
 - **Servidor MCP para asistentes de IA**: una clave de API por usuario, que lleva sus derechos. El asistente lee la documentación del sitio y la escribe (redes, equipos, puertos y VLAN, enlaces, archivos), y ejecuta comandos en los equipos del sitio a través de la caja: los de solo lectura enseguida, los demás tras la aprobación de una persona en el hub, o directamente en modo Go activado por el propietario de la clave; reload, borrado y similares siempre esperan a una persona. Nunca obtiene el valor de una credencial. Vea (en inglés) [`docs/en/mcp.md`](docs/en/mcp.md).
 - **Biblioteca**: sus documentos e imágenes, enviados a una caja con un clic.
+- **Modelos de equipo**: siga una marca en los ajustes y sus modelos llegan con sus puertos, su altura en rack y sus imágenes frontal y trasera, desde la biblioteca comunitaria [NetBox Device Type Library](https://github.com/netbox-community/devicetype-library).
 - **Parque**: perfiles de red, ajustes y actualizaciones de las cajas dirigidos desde el hub.
 - **Salto SSH**: `ssh -J` por el hub hasta la caja, con sus claves.
 - **Notificaciones** por correo o webhook: caja desconectada y de nuevo en línea, orden pendiente de aprobación, derechos modificados, copia de seguridad fallida, y más.
@@ -155,6 +156,10 @@ make agent   # binarios del agente
 ```
 
 Go 1.27 o posterior.
+
+## Créditos
+
+Los modelos de equipo, sus puertos y sus imágenes proceden de la [NetBox Device Type Library](https://github.com/netbox-community/devicetype-library), mantenida por la comunidad NetBox y publicada bajo CC0 1.0. El hub los descarga de ese repositorio para las marcas que usted decide seguir. Gracias a sus colaboradores.
 
 ## Seguridad y licencia
 
