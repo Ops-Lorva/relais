@@ -385,9 +385,18 @@ func TestEvictionNeRendPasDEssais(t *testing.T) {
 	}
 	// The attacker fills the tables from other addresses, each beyond
 	// ralentiGlobal of the previous one.
-	for i := range 3 * maxEntrees {
+	// Unknown identifiers share buckets picked by a random salt: an attempt
+	// landing on a locked bucket is held, not counted. The filling ends on
+	// a counted failure, which the checks below are timed against.
+	for i := 0; ; i++ {
 		quand = quand.Add(ralentiGlobal)
-		essayer(dossier, fmt.Sprintf("r%d", i), "000111", fmt.Sprintf("10.2.%d.%d", i>>8, i&255), quand)
+		mt, err := essayer(dossier, fmt.Sprintf("r%d", i), "000111", fmt.Sprintf("10.2.%d.%d", i>>8, i&255), quand)
+		if i >= 3*maxEntrees-1 && err == nil && mt.Action == "refus" {
+			break
+		}
+		if i > 4*maxEntrees {
+			t.Fatalf("no counted failure at the end of the filling: %+v %v", mt, err)
+		}
 	}
 	e, err := lireEssais(dossier)
 	if err != nil {
