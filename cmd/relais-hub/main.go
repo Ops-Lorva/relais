@@ -373,10 +373,7 @@ func servir() error {
 		return fmt.Errorf("rebond SSH (RELAIS_SSH_LISTEN=%s) : %w", cfg.SSHListen, err)
 	}
 
-	serveurs := []*http.Server{
-		{Addr: cfg.Ecoute, Handler: web.Nouveau(d, p), ReadHeaderTimeout: 10 * time.Second},
-		{Addr: cfg.EcouteAgents, Handler: p.HandlerAgents(), ReadHeaderTimeout: 10 * time.Second},
-	}
+	serveurs := serveursHTTP(cfg, web.Nouveau(d, p), p.HandlerAgents())
 	erreurs := make(chan error, len(serveurs))
 	for _, s := range serveurs {
 		go func() {
@@ -401,6 +398,17 @@ func servir() error {
 }
 
 // sante queries /health on the local web port; 0 if the hub answers ok.
+// serveursHTTP returns the servers of the web port and of the agents'
+// port. IdleTimeout closes the idle keep-alive connections; no
+// ReadTimeout nor WriteTimeout: they would also bound the WebSockets
+// (terminal, web screen, agents) and the large uploads and downloads.
+func serveursHTTP(cfg app.Config, site, agents http.Handler) []*http.Server {
+	return []*http.Server{
+		{Addr: cfg.Ecoute, Handler: site, ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 2 * time.Minute},
+		{Addr: cfg.EcouteAgents, Handler: agents, ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 2 * time.Minute},
+	}
+}
+
 func sante() int {
 	port := "8470"
 	if v := os.Getenv("RELAIS_LISTEN"); v != "" {

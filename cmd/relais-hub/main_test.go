@@ -556,3 +556,21 @@ func TestCommandeRestoreHubEnMarche(t *testing.T) {
 		t.Fatalf("état déplacé : %v", l)
 	}
 }
+
+// TestServeursHTTP: both ports close idle keep-alive connections; no
+// ReadTimeout or WriteTimeout, which would cut the WebSockets (terminal,
+// web screen, agents) and the large uploads and downloads.
+func TestServeursHTTP(t *testing.T) {
+	l := serveursHTTP(app.Config{Ecoute: ":8080", EcouteAgents: ":8443"}, http.NotFoundHandler(), http.NotFoundHandler())
+	if len(l) != 2 || l[0].Addr != ":8080" || l[1].Addr != ":8443" {
+		t.Fatalf("serveurs : %+v", l)
+	}
+	for _, s := range l {
+		if s.ReadHeaderTimeout != 10*time.Second || s.IdleTimeout != 2*time.Minute {
+			t.Errorf("%s : ReadHeaderTimeout %v, IdleTimeout %v", s.Addr, s.ReadHeaderTimeout, s.IdleTimeout)
+		}
+		if s.ReadTimeout != 0 || s.WriteTimeout != 0 {
+			t.Errorf("%s : ReadTimeout %v, WriteTimeout %v", s.Addr, s.ReadTimeout, s.WriteTimeout)
+		}
+	}
+}
