@@ -12,10 +12,14 @@ import (
 // Ecrire adds a line to the log. acteurID is nil for the system or a box;
 // acteur is the displayed name ("Bruno", "système", "Relais-04").
 // boitierID is nil if the action does not target a box.
+// The line is also copied out of the database (CopierVers), even when
+// the database refuses it.
 func Ecrire(ctx context.Context, db *sql.DB, acteurID *int64, acteur string, boitierID *int64, action, detail string) error {
+	quand := time.Now()
+	copier(quand, acteurID, acteur, boitierID, action, detail)
 	_, err := db.ExecContext(ctx,
 		`INSERT INTO journal (quand, acteur_id, acteur, boitier_id, action, detail) VALUES (?, ?, ?, ?, ?, ?)`,
-		time.Now().Unix(), acteurID, acteur, boitierID, action, detail)
+		quand.Unix(), acteurID, acteur, boitierID, action, detail)
 	return err
 }
 

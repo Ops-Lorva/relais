@@ -72,6 +72,7 @@ Toutes les variables :
 | `RELAIS_SSH_LISTEN` | `:2222` | écoute du rebond SSH ; `off` le coupe |
 | `RELAIS_SSH_HOST` | hôte public, port d'écoute | nom et port publics du rebond, s'ils diffèrent |
 | `RELAIS_COOKIE_SECURE` | `true` | cookies en HTTPS seulement ; `false` pour un essai en HTTP |
+| `RELAIS_AUDIT_STDOUT` | `true` | chaque ligne du journal d'audit écrite aussi sur la sortie standard en une ligne JSON, `"type":"relais.audit"` en tête (heure RFC 3339, action, acteur, boîtier, détail ; jamais de secret), pour un collecteur de journaux ; `false` la coupe |
 | `RELAIS_LISTEN` | `:8470` | écoute de l'interface web |
 | `RELAIS_AGENT_LISTEN` | `:8444` | écoute des agents dans le tunnel |
 | `RELAIS_DATA_DIR` | `/data` | données (volume `relais_data`) |

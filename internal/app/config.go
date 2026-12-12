@@ -30,6 +30,14 @@ func ChargerConfig(env func(string) string) (Config, error) {
 		TailleMaxEnvoi: 4294967296,
 		WGPort:         51820,
 		SSHListen:      ":2222",
+		AuditStdout:    true,
+	}
+	if v := env("RELAIS_AUDIT_STDOUT"); v != "" {
+		b, err := strconv.ParseBool(v)
+		if err != nil {
+			return Config{}, fmt.Errorf("RELAIS_AUDIT_STDOUT=%q: true or false expected", v)
+		}
+		cfg.AuditStdout = b
 	}
 	if v := env("RELAIS_COOKIE_SECURE"); v != "" {
 		b, err := strconv.ParseBool(v)

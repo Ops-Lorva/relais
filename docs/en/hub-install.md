@@ -72,6 +72,7 @@ All variables:
 | `RELAIS_SSH_LISTEN` | `:2222` | jump host listener; `off` turns it off |
 | `RELAIS_SSH_HOST` | public host, listening port | public name and port of the jump host, if they differ |
 | `RELAIS_COOKIE_SECURE` | `true` | HTTPS-only cookies; `false` for an HTTP trial |
+| `RELAIS_AUDIT_STDOUT` | `true` | each audit log line also written to the standard output as one JSON line, `"type":"relais.audit"` first (time in RFC 3339, action, actor, box, detail; never a secret), for a log collector; `false` turns it off |
 | `RELAIS_LISTEN` | `:8470` | web interface listener |
 | `RELAIS_AGENT_LISTEN` | `:8444` | agents listener, inside the tunnel |
 | `RELAIS_DATA_DIR` | `/data` | data (`relais_data` volume) |

@@ -25,6 +25,7 @@ type Config struct {
 	Donnees        string // RELAIS_DATA_DIR
 	URLAgent       string // RELAIS_AGENT_URL, fallback URL handed to the boxes
 	CookieSecure   bool   // RELAIS_COOKIE_SECURE
+	AuditStdout    bool   // RELAIS_AUDIT_STDOUT: audit log copied to stdout
 	TailleMaxEnvoi int64  // RELAIS_MAX_UPLOAD
 	URLOUI         string // RELAIS_OUI_URL: registry of MAC prefixes, "off" to download nothing
 	// ProxiesFiables: RELAIS_TRUSTED_PROXIES, proxies whose X-Forwarded-For

@@ -42,6 +42,7 @@ import (
 	"github.com/Ops-Lorva/relais/internal/deuxfa"
 	"github.com/Ops-Lorva/relais/internal/docsite"
 	"github.com/Ops-Lorva/relais/internal/evenements"
+	"github.com/Ops-Lorva/relais/internal/journal"
 	"github.com/Ops-Lorva/relais/internal/majagent"
 	"github.com/Ops-Lorva/relais/internal/modeles"
 	"github.com/Ops-Lorva/relais/internal/notifications"
@@ -327,6 +328,9 @@ func servir() error {
 	cfg, err := app.ChargerConfig(os.Getenv)
 	if err != nil {
 		return err
+	}
+	if cfg.AuditStdout {
+		journal.CopierVers(os.Stdout)
 	}
 	ctx, arreter := signal.NotifyContext(context.Background(), syscall.SIGTERM, os.Interrupt)
 	defer arreter()

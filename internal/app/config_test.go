@@ -81,6 +81,7 @@ func TestConfigDefauts(t *testing.T) {
 		SSHListen:      ":2222",
 		Sauvegardes:    "/backup",
 		SourceCle:      "env",
+		AuditStdout:    true,
 	}
 	cle := cfg.Cle
 	cfg.Cle = nil
@@ -107,6 +108,7 @@ func TestConfigValeursInvalides(t *testing.T) {
 		"RELAIS_WG_PORT":         "70000",
 		"RELAIS_HOST_NETWORKS":   "x",
 		"RELAIS_SSH_LISTEN":      "2222",
+		"RELAIS_AUDIT_STDOUT":    "oui",
 	} {
 		_, err := ChargerConfig(envDe(map[string]string{"RELAIS_MASTER_KEY": cleB64, k: v}, nil))
 		if err == nil || !strings.Contains(err.Error(), k) {
@@ -352,5 +354,14 @@ func TestConfigDerivedFromPublicURL(t *testing.T) {
 	cfg = charge(map[string]string{"RELAIS_AGENT_URL": "https://relais.example.test/agent/v1"})
 	if cfg.WGEndpoint != "" {
 		t.Errorf("no public URL: tunnel %q", cfg.WGEndpoint)
+	}
+}
+
+// TestConfigAuditStdout: the audit log is copied to the standard output
+// unless RELAIS_AUDIT_STDOUT turns it off.
+func TestConfigAuditStdout(t *testing.T) {
+	cfg, err := ChargerConfig(envDe(map[string]string{"RELAIS_MASTER_KEY": cleB64, "RELAIS_AUDIT_STDOUT": "false"}, nil))
+	if err != nil || cfg.AuditStdout {
+		t.Fatalf("%v %v", cfg.AuditStdout, err)
 	}
 }
