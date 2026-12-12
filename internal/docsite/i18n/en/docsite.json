@@ -227,6 +227,7 @@
   "sitedoc.ports.target": "Equipment or text",
   "sitedoc.rack.free_unit": "free",
   "sitedoc.error.address_twice": "Address: already used by another line",
+  "sitedoc.topology.clients_toggle": "Clients",
   "sitedoc.topology.none": "No documented link",
   "sitedoc.topology.unlinked": "Unlinked",
   "sitedoc.topology.clients.one": "{0} client",

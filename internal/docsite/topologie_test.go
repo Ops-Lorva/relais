@@ -315,10 +315,17 @@ func TestPageTopologie(t *testing.T) {
 	if w := envoyer("POST", "/sites/1/equipment/2/ports", url.Values{"na_24": {"FW-01"}, "pa_24": {"2"}, "na_1": {"CAM-01"}, "na_2": {"AP-01"}}, "marc"); w.Code != http.StatusSeeOther {
 		t.Fatal(w.Code)
 	}
+	// By default, the infrastructure only: no access point, no client.
 	corps := envoyer("GET", "/sites/1/topology", nil, "zoe").Body.String()
-	contient(t, "arbre", corps, `href="/sites/1/equipment/1"`, `href="/sites/1/equipment/2"`, `href="/sites/1/equipment/4"`, "192.0.2.1",
-		`<span class="mono">2 ↔ 24</span>`, "1 client", "Sans lien", `href="/sites/1/equipment/5"`)
-	exclut(t, "arbre", corps, "CAM-01", `href="/sites/1/equipment/3"`, `<p class="muted">`)
+	contient(t, "infra", corps, `href="/sites/1/equipment/1"`, `href="/sites/1/equipment/2"`, "192.0.2.1", `<span class="mono">2 ↔ 24</span>`,
+		`<a class="chip" href="/sites/1/topology?clients=1" aria-pressed="false">Clients</a>`)
+	exclut(t, "infra", corps, `href="/sites/1/equipment/4"`, `href="/sites/1/equipment/5"`, "1 client", "Sans lien", "CAM-01")
+	// The switch shows them as before.
+	tout := envoyer("GET", "/sites/1/topology?clients=1", nil, "zoe").Body.String()
+	contient(t, "clients", tout, `href="/sites/1/equipment/1"`, `href="/sites/1/equipment/2"`, `href="/sites/1/equipment/4"`, "192.0.2.1",
+		`<span class="mono">2 ↔ 24</span>`, "1 client", "Sans lien", `href="/sites/1/equipment/5"`,
+		`<a class="chip" href="/sites/1/topology" aria-pressed="true">Clients</a>`)
+	exclut(t, "clients", tout, "CAM-01", `href="/sites/1/equipment/3"`, `<p class="muted">`)
 	// One plan: each device once, the links as paths, no island separator.
 	contient(t, "plan", corps, `<div class="topo-plan" style="width:`, `<svg class="topo-fils"`, `<path d="M`)
 	if n := strings.Count(corps, `href="/sites/1/equipment/2"`); n != 1 {
@@ -430,9 +437,8 @@ func planSite() plan {
 	return p
 }
 
-// TestTopologyLayout: one drawn node per device, none overlapping; the
-// devices of a rack inside one dashed frame that holds no other node;
-// one edge per tree link and per upstream end.
+// TestTopologyLayout: one drawn node per device; the racks side by side,
+// their frames starting on the same line; see verifierPlan.
 func TestTopologyLayout(t *testing.T) {
 	p := planSite()
 	topo := p.topologie()
@@ -457,49 +463,37 @@ func TestTopologyLayout(t *testing.T) {
 	if len(vus) != 7 || nommes != 1 {
 		t.Errorf("nœuds : %v, %d nommés", vus, nommes)
 	}
-	for i, a := range l.Nodes {
-		if a.X < 0 || a.Y < 0 || a.X+topoNodeW > l.Width || a.Y+a.H > l.Height {
-			t.Errorf("%s hors du plan", a.Nom)
-		}
-		for _, b := range l.Nodes[i+1:] {
-			if boite(a).chevauche(boite(b)) {
-				t.Errorf("%s chevauche %s", a.Nom+a.Texte, b.Nom+b.Texte)
-			}
-		}
-	}
 	if len(l.Edges) != 7 {
 		t.Errorf("%d liens tracés, 7 attendus", len(l.Edges))
 	}
-	verifierFils(t, l)
-	membres := map[string][]int64{"Rack A": {1, 2, 3}, "Rack B": {5}}
-	if len(l.Racks) != 2 {
-		t.Fatalf("cadres : %+v", l.Racks)
-	}
-	for i, c := range l.Racks {
-		cadre := rect{c.X, c.Y, c.W, c.H}
+	for _, c := range l.Racks {
 		if c.Path != "/sites/1/racks/"+map[string]string{"Rack A": "10", "Rack B": "11"}[c.Name] {
 			t.Errorf("cadre %s : chemin %q", c.Name, c.Path)
 		}
-		for _, n := range l.Nodes {
-			dedans := n.Texte == "" && slices.Contains(membres[c.Name], n.ID)
-			if dedans && !cadre.contient(boite(n)) {
-				t.Errorf("%s hors du cadre %s", n.Nom, c.Name)
-			}
-			if !dedans && cadre.chevauche(boite(n)) {
-				t.Errorf("%s%s dans le cadre %s", n.Nom, n.Texte, c.Name)
-			}
-		}
-		for _, d := range l.Racks[i+1:] {
-			if cadre.chevauche(rect{d.X, d.Y, d.W, d.H}) {
-				t.Errorf("cadres %s et %s se chevauchent", c.Name, d.Name)
-			}
+	}
+	verifierPlan(t, l, 2)
+	// Inside its frame, a rack reads from upstream to downstream.
+	y := map[int64]int{}
+	for _, n := range l.Nodes {
+		y[n.ID] = n.Y
+	}
+	if !(y[1] < y[2] && y[2] < y[3]) {
+		t.Errorf("Rack A dans le désordre : %v", y)
+	}
+	// The operator line above the racks, the access points under them.
+	haut := l.Racks[0].Y
+	for _, n := range l.Nodes {
+		switch {
+		case n.Upstream && n.Y+n.H >= haut:
+			t.Errorf("%s pas au-dessus des baies", n.Texte)
+		case n.Type == "borne" && n.Y <= haut:
+			t.Errorf("%s pas sous les baies", n.Nom)
 		}
 	}
 }
 
 // TestTopologyLayoutScatteredRack: devices of one rack far apart in the
-// tree, and a second island: each is still framed, no frame takes in a
-// node of another rack, the islands do not overlap.
+// tree, and a second island: still one frame per rack; see verifierPlan.
 func TestTopologyLayoutScatteredRack(t *testing.T) {
 	p := planSite()
 	p.baie(6, 12, "Rack C")
@@ -512,57 +506,106 @@ func TestTopologyLayoutScatteredRack(t *testing.T) {
 	if len(topo.Arbres) != 2 {
 		t.Fatalf("%d arbres", len(topo.Arbres))
 	}
-	l := LayOutTopology(topo.Arbres, "/r/")
+	verifierPlan(t, LayOutTopology(topo.Arbres, "/r/"), 3)
+}
+
+// TestTopologyLayoutWithoutRacks: a site without any rack, and a firewall
+// outside any rack above a racked switch.
+func TestTopologyLayoutWithoutRacks(t *testing.T) {
+	p := planSite()
+	for _, id := range []int64{1, 2, 3, 4, 5, 9} {
+		p.baie(id, 0, "")
+	}
+	verifierPlan(t, LayOutTopology(p.topologie().Arbres, "/r/"), 0)
+	q := planSite()
+	q.baie(1, 0, "")
+	verifierPlan(t, LayOutTopology(q.topologie().Arbres, "/r/"), 2)
+}
+
+// verifierPlan checks a plan: nodes inside it and apart; one frame per
+// rack (nbBaies), all starting on the same line, holding each device of
+// its rack and no other node, apart from each other; each edge from the
+// side of a node to the side of another, crossing no box.
+func verifierPlan(t *testing.T, l TopologyLayout, nbBaies int) {
+	t.Helper()
 	for i, a := range l.Nodes {
+		if a.X < 0 || a.Y < 0 || a.X+topoNodeW > l.Width || a.Y+a.H > l.Height {
+			t.Errorf("%s%s hors du plan", a.Nom, a.Texte)
+		}
 		for _, b := range l.Nodes[i+1:] {
 			if boite(a).chevauche(boite(b)) {
 				t.Errorf("%s chevauche %s", a.Nom+a.Texte, b.Nom+b.Texte)
 			}
 		}
 	}
-	for _, n := range l.Nodes {
-		if n.Texte != "" || n.BaieID == 0 {
-			continue
-		}
-		dans := 0
-		for _, c := range l.Racks {
-			if c.ID == n.BaieID && (rect{c.X, c.Y, c.W, c.H}).contient(boite(n)) {
-				dans++
-			}
-		}
-		if dans != 1 {
-			t.Errorf("%s dans %d cadres de sa baie", n.Nom, dans)
-		}
+	if len(l.Racks) != nbBaies {
+		t.Errorf("%d cadres, %d attendus : %+v", len(l.Racks), nbBaies, l.Racks)
 	}
 	for i, c := range l.Racks {
+		cadre := rect{c.X, c.Y, c.W, c.H}
+		if c.Y != l.Racks[0].Y {
+			t.Errorf("cadre %s à %d, %s à %d", c.Name, c.Y, l.Racks[0].Name, l.Racks[0].Y)
+		}
 		for _, n := range l.Nodes {
-			if (n.Texte != "" || n.BaieID != c.ID) && (rect{c.X, c.Y, c.W, c.H}).chevauche(boite(n)) {
-				t.Errorf("%s%s dans un cadre de %s", n.Nom, n.Texte, c.Name)
+			dedans := n.Texte == "" && n.BaieID == c.ID
+			if dedans && !cadre.contient(boite(n)) {
+				t.Errorf("%s hors du cadre %s", n.Nom, c.Name)
+			}
+			if !dedans && cadre.chevauche(boite(n)) {
+				t.Errorf("%s%s dans le cadre %s", n.Nom, n.Texte, c.Name)
 			}
 		}
 		for _, d := range l.Racks[i+1:] {
-			if (rect{c.X, c.Y, c.W, c.H}).chevauche(rect{d.X, d.Y, d.W, d.H}) {
+			if cadre.chevauche(rect{d.X, d.Y, d.W, d.H}) {
 				t.Errorf("cadres %s et %s se chevauchent", c.Name, d.Name)
+			}
+			if c.ID == d.ID {
+				t.Errorf("baie %s en deux cadres", c.Name)
+			}
+		}
+	}
+	bord := func(x, y int) bool {
+		return slices.ContainsFunc(l.Nodes, func(n PlacedNode) bool {
+			dansX, dansY := x >= n.X && x <= n.X+topoNodeW, y >= n.Y && y <= n.Y+n.H
+			return dansX && (y == n.Y || y == n.Y+n.H) || dansY && (x == n.X || x == n.X+topoNodeW)
+		})
+	}
+	for _, d := range l.Edges {
+		pts := points(t, d)
+		if a, z := pts[0], pts[len(pts)-1]; !bord(a[0], a[1]) || !bord(z[0], z[1]) {
+			t.Errorf("lien %q : pas d'un bord de boîte à un autre", d)
+		}
+		for k := 1; k < len(pts); k++ {
+			a, b := pts[k-1], pts[k]
+			seg := rect{min(a[0], b[0]), min(a[1], b[1]), max(a[0], b[0]) - min(a[0], b[0]), max(a[1], b[1]) - min(a[1], b[1])}
+			for _, n := range l.Nodes {
+				// The interior of the box: a segment along its edge does
+				// not cross it.
+				in := rect{n.X + 1, n.Y + 1, topoNodeW - 2, n.H - 2}
+				if seg.x <= in.x+in.w && in.x <= seg.x+seg.w && seg.y <= in.y+in.h && in.y <= seg.y+seg.h {
+					t.Errorf("lien %q traverse %s%s", d, n.Nom, n.Texte)
+				}
 			}
 		}
 	}
 }
 
-// extremites returns the first and last points of an edge path made of
-// M, V and H commands.
-func extremites(t *testing.T, d string) (x0, y0, x, y int) {
+// points returns the corners of an edge path made of M, V and H commands.
+func points(t *testing.T, d string) [][2]int {
 	t.Helper()
+	var pts [][2]int
 	var cmd byte
 	var nums []int
 	lire := func() {
-		switch cmd {
-		case 'M':
-			x, y = nums[0], nums[1]
-			x0, y0 = x, y
-		case 'V':
-			y = nums[0]
-		case 'H':
-			x = nums[0]
+		switch {
+		case cmd == 'M' && len(nums) == 2:
+			pts = append(pts, [2]int{nums[0], nums[1]})
+		case cmd == 'V' && len(nums) == 1 && len(pts) > 0:
+			pts = append(pts, [2]int{pts[len(pts)-1][0], nums[0]})
+		case cmd == 'H' && len(nums) == 1 && len(pts) > 0:
+			pts = append(pts, [2]int{nums[0], pts[len(pts)-1][1]})
+		default:
+			t.Fatalf("chemin %q", d)
 		}
 	}
 	for i := 0; i < len(d); {
@@ -578,7 +621,7 @@ func extremites(t *testing.T, d string) (x0, y0, x, y int) {
 			i++
 		default:
 			j := i
-			for j < len(d) && d[j] >= '0' && d[j] <= '9' || j < len(d) && d[j] == '-' {
+			for j < len(d) && (d[j] >= '0' && d[j] <= '9' || d[j] == '-') {
 				j++
 			}
 			n, err := strconv.Atoi(d[i:j])
@@ -590,23 +633,30 @@ func extremites(t *testing.T, d string) (x0, y0, x, y int) {
 		}
 	}
 	lire()
-	return
+	return pts
 }
 
-// verifierFils: each edge leaves the bottom of a node and ends on the top
-// of another (its child), or on the left edge of a stacked leaf.
-func verifierFils(t *testing.T, l TopologyLayout) {
-	t.Helper()
-	for _, d := range l.Edges {
-		x0, y0, x, y := extremites(t, d)
-		depart := slices.ContainsFunc(l.Nodes, func(n PlacedNode) bool {
-			return y0 == n.Y+n.H && x0 > n.X && x0 < n.X+topoNodeW
-		})
-		arrivee := slices.ContainsFunc(l.Nodes, func(n PlacedNode) bool {
-			return (y == n.Y && x == n.X+topoNodeW/2) || (x == n.X && y > n.Y && y < n.Y+n.H)
-		})
-		if !depart || !arrivee {
-			t.Errorf("lien %q : départ %v, arrivée %v", d, depart, arrivee)
-		}
+// TestTopologyWithoutClients: without the clients, the access points go,
+// with the links that name them and the counts of other clients; an
+// access point that leads to more infrastructure stays.
+func TestTopologyWithoutClients(t *testing.T) {
+	p := planSite()
+	p.eq(30, "ap-relay", "borne", 2)
+	p.eq(31, "sw-shed", "switch", 8)
+	p.eq(32, "ap-alone", "borne", 1)
+	p.relier(5, 3, FaceAvant, 30, 1, FaceAvant)
+	p.relier(30, 2, FaceAvant, 31, 1, FaceAvant)
+	x := p.topologie().SansClients()
+	if len(x.Arbres) != 1 {
+		t.Fatalf("%d arbres", len(x.Arbres))
+	}
+	verifierDessin(t, "sans clients", x.Arbres[0],
+		"^ « Arrivée opérateur » [1]\nfw-01\n  sw-core-01 [2 ↔ 24]\n    sw-access-01 [1 ↔ 24]\n    sw-access-02 [2 ↔ 24] via pp-b aussi sw-access-01 [23 ↔ 23]\n      ap-relay [3 ↔ 1]\n        sw-shed [2 ↔ 1]\n")
+	if len(x.SansLien) != 0 {
+		t.Errorf("sans lien : %+v", x.SansLien)
+	}
+	// Nothing is lost: the full topology is untouched.
+	if y := p.topologie(); compterNoeuds(y.Arbres[0]) != 9 || len(y.SansLien) != 1 {
+		t.Errorf("topologie complète : %d nœuds, %d sans lien", compterNoeuds(y.Arbres[0]), len(y.SansLien))
 	}
 }

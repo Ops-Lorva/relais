@@ -1,4 +1,5 @@
 {{define "contenu"}}{{with .Donnees}}{{$s := .Site}}{{template "tete-site" .Tete}}
+{{- with .Bascule}}<div class="filters"><a class="chip" href="{{.}}" aria-pressed="{{$.Donnees.Clients}}">{{t "sitedoc.topology.clients_toggle"}}</a></div>{{end}}
 {{- if .Topo.Vide}}<div class="tw"><div class="empty">{{t "sitedoc.topology.none"}}</div></div>
 {{- else}}
 {{- /* One plan laid out by the server (LayOutTopology): rack frames

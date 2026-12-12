@@ -227,6 +227,7 @@
   "sitedoc.ports.target": "Equipo o texto",
   "sitedoc.rack.free_unit": "libre",
   "sitedoc.error.address_twice": "Dirección: ya la usa otra línea",
+  "sitedoc.topology.clients_toggle": "Clientes",
   "sitedoc.topology.none": "Ningún enlace documentado",
   "sitedoc.topology.unlinked": "Sin enlace",
   "sitedoc.topology.clients.one": "{0} cliente",
