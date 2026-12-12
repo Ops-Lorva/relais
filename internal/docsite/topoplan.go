@@ -216,10 +216,31 @@ type column struct {
 	rows    map[int]int // row heights of its trees
 }
 
-// lanes hands out the lanes of a gutter or a band, in order.
-type lanes map[int]int
+// lanes hands out the lanes of the gutters or of a band, in order: one
+// per source and gutter, so that the links of one box fan out from one
+// line and those of two boxes never merge.
+type lanes struct {
+	idx map[laneKey]int
+	n   map[int]int
+}
 
-func (l lanes) take(k int) int { n := l[k]; l[k]++; return n }
+type laneKey struct {
+	slot int
+	src  *topoNode
+}
+
+func newLanes() *lanes { return &lanes{idx: map[laneKey]int{}, n: map[int]int{}} }
+
+func (l *lanes) take(slot int, src *topoNode) int {
+	k := laneKey{slot, src}
+	if i, ok := l.idx[k]; ok {
+		return i
+	}
+	i := l.n[slot]
+	l.n[slot]++
+	l.idx[k] = i
+	return i
+}
 
 // LayOutTopology places the trees of a topology; racks is the address of
 // the site's racks, followed by the rack's id.
@@ -403,29 +424,31 @@ func LayOutTopology(arbres []NoeudTopo, racks string) TopologyLayout {
 		}
 		return p.col - 1, c.col
 	}
-	nbG, nbHaut, nbBas := lanes{}, 0, 0
+	// The lanes, counted by a first allocation in the order of the paths.
+	compteG, compteH, compteB := newLanes(), newLanes(), newLanes()
 	for _, x := range liens {
 		switch x.kind {
 		case kRacks:
 			gp, gc := gouttiere(x.p, x.c)
-			nbG.take(gp)
+			compteG.take(gp, x.p)
 			if gp != gc {
-				nbG.take(gc)
-				nbHaut++
+				compteH.take(0, x.p)
+				compteG.take(gc, x.p)
 			}
 		case kDown:
-			nbHaut++
+			compteH.take(0, x.p)
 			if x.c.place == placeRack && !premier(x.c) {
-				nbG.take(x.c.col - 1)
+				compteG.take(x.c.col-1, x.p)
 			}
 		case kOut:
-			nbG.take(x.p.col)
-			nbBas++
+			compteG.take(x.p.col, x.p)
+			compteB.take(0, x.p)
 		case kBack:
-			nbBas++
-			nbG.take(x.c.col - 1)
+			compteB.take(0, x.p)
+			compteG.take(x.c.col-1, x.p)
 		}
 	}
+	nbG, nbHaut, nbBas := compteG.n, compteH.n[0], compteB.n[0]
 	largeurG := func(g int) int {
 		if n := nbG[g]; n > 0 {
 			return 2*topoGutter + topoLane*(n-1)
@@ -583,12 +606,12 @@ func LayOutTopology(arbres []NoeudTopo, racks string) TopologyLayout {
 	}
 
 	// Paths.
-	laneG, laneH, laneB := lanes{}, 0, 0
-	xG := func(g int) int { return departG(g) + topoGutter + topoLane*laneG.take(g) }
-	yH := func() int { y := basHaut + topoBand + topoLane*laneH; laneH++; return y }
-	yB := func() int { y := basBaies + topoBand + topoLane*laneB; laneB++; return y }
+	laneG, laneH, laneB := newLanes(), newLanes(), newLanes()
+	xG := func(g int, src *topoNode) int { return departG(g) + topoGutter + topoLane*laneG.take(g, src) }
+	yH := func(src *topoNode) int { return basHaut + topoBand + topoLane*laneH.take(0, src) }
+	yB := func(src *topoNode) int { return basBaies + topoBand + topoLane*laneB.take(0, src) }
 	if derRang < 0 {
-		yH = func() int { y := yBaies - topoFrameT - 6 - topoLane*laneH; laneH++; return y }
+		yH = func(src *topoNode) int { return yBaies - topoFrameT - 6 - topoLane*laneH.take(0, src) }
 	}
 	cote := func(p, c *topoNode) (xp, xc int) {
 		if c.col > p.col {
@@ -606,15 +629,15 @@ func LayOutTopology(arbres []NoeudTopo, racks string) TopologyLayout {
 			gp, gc := gouttiere(p, c)
 			xp, xc := cote(p, c)
 			if gp == gc {
-				d = fmt.Sprintf("M%d %dH%dV%dH%d", xp, p.mid(), xG(gp), c.mid(), xc)
+				d = fmt.Sprintf("M%d %dH%dV%dH%d", xp, p.mid(), xG(gp, p), c.mid(), xc)
 			} else {
-				a := xG(gp)
-				d = fmt.Sprintf("M%d %dH%dV%dH%dV%dH%d", xp, p.mid(), a, yH(), xG(gc), c.mid(), xc)
+				a, yy := xG(gp, p), yH(p)
+				d = fmt.Sprintf("M%d %dH%dV%dH%dV%dH%d", xp, p.mid(), a, yy, xG(gc, p), c.mid(), xc)
 			}
 		case kDown:
-			yy := yH()
+			yy := yH(p)
 			if c.place == placeRack && !premier(c) {
-				d = fmt.Sprintf("M%d %dV%dH%dV%dH%d", p.cx(), p.bottom(), yy, xG(c.col-1), c.mid(), c.x)
+				d = fmt.Sprintf("M%d %dV%dH%dV%dH%d", p.cx(), p.bottom(), yy, xG(c.col-1, p), c.mid(), c.x)
 			} else if p.cx() == c.cx() {
 				d = fmt.Sprintf("M%d %dV%d", p.cx(), p.bottom(), c.y)
 			} else {
@@ -628,9 +651,11 @@ func LayOutTopology(arbres []NoeudTopo, racks string) TopologyLayout {
 				d = fmt.Sprintf("M%d %dV%dH%dV%d", p.cx(), p.bottom(), yy, c.cx(), c.y)
 			}
 		case kOut:
-			d = fmt.Sprintf("M%d %dH%dV%dH%dV%d", p.x+topoNodeW, p.mid(), xG(p.col), yB(), c.cx(), c.y)
+			a := xG(p.col, p)
+			d = fmt.Sprintf("M%d %dH%dV%dH%dV%d", p.x+topoNodeW, p.mid(), a, yB(p), c.cx(), c.y)
 		case kBack:
-			d = fmt.Sprintf("M%d %dV%dH%dV%dH%d", p.cx(), p.y, yB(), xG(c.col-1), c.mid(), c.x)
+			yy := yB(p)
+			d = fmt.Sprintf("M%d %dV%dH%dV%dH%d", p.cx(), p.y, yy, xG(c.col-1, p), c.mid(), c.x)
 		case kTree:
 			if p.stacked {
 				d = fmt.Sprintf("M%d %dV%dH%d", p.x+topoStem, p.bottom(), c.mid(), c.x)
