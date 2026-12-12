@@ -128,6 +128,20 @@ func (b *banc) ajouterCle(t *testing.T, utilisateurID int64, s ssh.Signer) {
 	}
 }
 
+// connexionsDe returns the number of SSH connections the server records
+// for account id.
+func (b *banc) connexionsDe(id int64) int {
+	b.s.mu.Lock()
+	defer b.s.mu.Unlock()
+	n := 0
+	for _, c := range b.s.connexions {
+		if c.utilisateurID == id {
+			n++
+		}
+	}
+	return n
+}
+
 // nombreOuverts returns the number of streams open on the box.
 func (b *banc) nombreOuverts() int {
 	b.mu.Lock()
@@ -176,9 +190,14 @@ func echeance(t *testing.T) time.Duration {
 	return time.Until(d) * 9 / 10
 }
 
+// attenteMax bounds attendreQue: a condition that does not come in that
+// time will not come, the test fails then rather than at the binary's
+// deadline.
+const attenteMax = 30 * time.Second
+
 func attendreQue(t *testing.T, ok func() bool) {
 	t.Helper()
-	fin := time.Now().Add(echeance(t))
+	fin := time.Now().Add(min(echeance(t), attenteMax))
 	for !ok() {
 		if time.Now().After(fin) {
 			t.Fatal("condition jamais remplie")
@@ -453,6 +472,9 @@ func TestFermerCleConnexion(t *testing.T) {
 	b.ajouterCle(t, 1, autre)
 	c1 := b.client(t, "lea", b.lea)
 	c2 := b.client(t, "lea", autre)
+	// The client's handshake ends before the server records the
+	// connection: closing the key earlier would find nothing to close.
+	attendreQue(t, func() bool { return b.connexionsDe(1) == 2 })
 	b.s.FermerCle(1, ssh.FingerprintSHA256(b.lea.PublicKey()))
 	attendreQue(t, func() bool { _, _, err := c1.SendRequest("keepalive@openssh.com", true, nil); return err != nil })
 	if _, _, err := c2.SendRequest("keepalive@openssh.com", true, nil); err != nil {
