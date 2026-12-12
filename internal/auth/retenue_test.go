@@ -213,3 +213,59 @@ func TestSecondFactorLockedDuringCheck(t *testing.T) {
 		t.Fatalf("session state %q", e)
 	}
 }
+
+// TestPasswordFailuresCountedAtomically: simultaneous failed passwords of
+// one account are all counted.
+func TestPasswordFailuresCountedAtomically(t *testing.T) {
+	d, _ := hub(t)
+	id := creerUtilisateur(t, d, "lea@example.test", mdpTest, "technicien", true)
+	const n = 20
+	var wg sync.WaitGroup
+	for range n {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			if err := mdpEchec(context.Background(), d, id, horloge()); err != nil {
+				t.Error(err)
+			}
+		}()
+	}
+	wg.Wait()
+	var failures int
+	d.DB.QueryRow(`SELECT failures FROM auth_throttles WHERE user_id = ? AND kind = 'password'`, id).Scan(&failures)
+	if failures != n {
+		t.Fatalf("%d failures counted, %d expected", failures, n)
+	}
+}
+
+// TestPasswordLockedDuringCheck: the right password whose argon2 check is
+// still running while a burst of wrong ones holds the account back is
+// refused.
+func TestPasswordLockedDuringCheck(t *testing.T) {
+	d, h := hub(t)
+	creerUtilisateur(t, d, "lea@example.test", mdpTest, "technicien", true)
+	entered, release := make(chan struct{}), make(chan struct{})
+	avant := calculArgon
+	calculArgon = func(m, s []byte, a, b uint32, p uint8, n uint32) []byte {
+		if string(m) == mdpTest {
+			close(entered)
+			<-release
+		}
+		return avant(m, s, a, b, p, n)
+	}
+	t.Cleanup(func() { calculArgon = avant })
+	got := make(chan *httptest.ResponseRecorder)
+	go func() { got <- connexionDepuis(h, "203.0.113.9", "lea@example.test", mdpTest) }()
+	<-entered
+	var wg sync.WaitGroup
+	for i := 1; i <= 20; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			connexionDepuis(h, fmt.Sprintf("198.51.100.%d", i), "lea@example.test", "faux")
+		}()
+	}
+	wg.Wait()
+	close(release)
+	refuse(t, <-got, "right password checked during the burst")
+}

@@ -56,28 +56,18 @@ func mdpRetenu(ctx context.Context, d *app.Deps, id int64, adresse string, maint
 	return n == 0, err
 }
 
-// mdpEchec counts a failed password of the account at maintenant.
+// mdpEchec counts a failed password of the account at maintenant, in one
+// statement: simultaneous failures are all counted.
 func mdpEchec(ctx context.Context, d *app.Deps, id int64, maintenant time.Time) error {
-	var n, derniere int64
-	err := d.DB.QueryRowContext(ctx, `SELECT failures, updated_at FROM auth_throttles WHERE user_id = ? AND kind = ?`, id, kindPassword).Scan(&n, &derniere)
-	if err != nil && !errors.Is(err, sql.ErrNoRows) {
-		return err
-	}
-	if maintenant.Sub(time.Unix(derniere, 0)) > mdpOubli {
-		n = 0
-	}
-	n++
-	var jusqua int64
-	if n >= mdpLibres {
-		delai := mdpDelaiMax
-		if k := n - mdpLibres; k < 8 {
-			delai = min(mdpDelai<<k, mdpDelaiMax)
-		}
-		jusqua = maintenant.Add(delai).Unix()
-	}
-	_, err = d.DB.ExecContext(ctx, `INSERT INTO auth_throttles (user_id, kind, failures, locked_until, updated_at) VALUES (?, ?, ?, ?, ?)
-		ON CONFLICT (user_id, kind) DO UPDATE SET failures = excluded.failures, locked_until = excluded.locked_until, updated_at = excluded.updated_at`,
-		id, kindPassword, n, jusqua, maintenant.Unix())
+	const n = `CASE WHEN auth_throttles.updated_at < ?4 THEN 1 ELSE auth_throttles.failures + 1 END`
+	_, err := d.DB.ExecContext(ctx, `INSERT INTO auth_throttles (user_id, kind, failures, locked_until, updated_at) VALUES (?1, ?2, 1, 0, ?3)
+		ON CONFLICT (user_id, kind) DO UPDATE SET
+			failures = `+n+`,
+			locked_until = CASE WHEN `+n+` < ?5 THEN 0
+				WHEN `+n+` - ?5 < 8 THEN ?3 + min(?6 << (`+n+` - ?5), ?7) ELSE ?3 + ?7 END,
+			updated_at = ?3`,
+		id, kindPassword, maintenant.Unix(), maintenant.Add(-mdpOubli).Unix(),
+		mdpLibres, int64(mdpDelai/time.Second), int64(mdpDelaiMax/time.Second))
 	return err
 }
 

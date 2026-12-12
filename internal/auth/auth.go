@@ -190,6 +190,14 @@ func connecter(w http.ResponseWriter, r *http.Request, d *app.Deps, passkey bool
 	// The password is checked even when the account is held back: the
 	// answer, and its time, are those of a wrong password.
 	bon := VerifierMotDePasse(hash, mdp)
+	if compte && bon && !retenu {
+		// Wrong passwords sent meanwhile may have held the account back
+		// during the check.
+		if retenu, err = mdpRetenu(ctx, d, id, adresse, horloge()); err != nil {
+			erreurInterne(w, r, err)
+			return
+		}
+	}
 	if compte && !bon && !retenu {
 		if err := mdpEchec(ctx, d, id, horloge()); err != nil {
 			log.Printf("auth: password throttle: %v", err)
