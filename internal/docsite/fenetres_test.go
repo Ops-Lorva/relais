@@ -234,3 +234,18 @@ func TestPageBaie(t *testing.T) {
 	exclut(t, "lecture", lecture, `id="modifier-baie"`, "/edit", "/retire", `class="ajout"`)
 	contient(t, "lecture", lecture, `<div class="baie3">`, "Local RDC")
 }
+
+// TestJaugeDHCP: the gauge's free DHCP range is not load (the percent
+// counts the taken and seen addresses only); each segment says what it
+// counts.
+func TestJaugeDHCP(t *testing.T) {
+	_, envoyer := hub(t)
+	if w := envoyer("POST", "/sites/1/networks/new", url.Values{"nom": {"Bureaux"}, "sous_reseau": {"10.60.0.0/24"},
+		"dhcp_debut": {"10.60.0.100"}, "dhcp_fin": {"10.60.0.199"}}, "marc"); w.Code != http.StatusSeeOther {
+		t.Fatal(w.Code)
+	}
+	for _, p := range []string{"/sites/1/networks", "/sites/1/networks/1"} {
+		contient(t, p, envoyer("GET", p, nil, "marc").Body.String(),
+			`<i class="pris" title="0 prise"`, `<i class="dhcp" title="100 en DHCP"`)
+	}
+}
