@@ -74,6 +74,15 @@ func sessionDe(ctx context.Context) *session {
 	return s
 }
 
+// SessionHash returns the hash of the request's session token, "" outside
+// a web session.
+func SessionHash(ctx context.Context) string {
+	if s := sessionDe(ctx); s != nil {
+		return s.hash
+	}
+	return ""
+}
+
 // attendJSON says whether the request expects something other than a
 // page: WebSocket, API or fetch in JSON.
 func attendJSON(r *http.Request) bool {

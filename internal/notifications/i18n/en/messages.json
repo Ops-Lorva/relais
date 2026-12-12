@@ -31,6 +31,7 @@
   "notifications.value.action.refus": "Refused",
   "notifications.value.action.reset": "Reset",
   "notifications.value.action.password_reset": "Password reset",
+  "notifications.value.action.password_changed": "Password changed",
   "notifications.value.action.pin_chosen": "Code chosen",
   "notifications.value.action.pin_renewed": "Code renewed",
   "notifications.value.action.codes_renewed": "Backup codes renewed",

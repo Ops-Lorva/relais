@@ -14,6 +14,7 @@ import (
 	"github.com/Ops-Lorva/relais/internal/app"
 	"github.com/Ops-Lorva/relais/internal/auth"
 	"github.com/Ops-Lorva/relais/internal/evenements"
+	"github.com/Ops-Lorva/relais/internal/i18n"
 	"github.com/Ops-Lorva/relais/internal/notifications"
 	"github.com/Ops-Lorva/relais/internal/passerelle"
 	"github.com/Ops-Lorva/relais/internal/store"
@@ -428,5 +429,74 @@ func TestPasswordResetRateLimit(t *testing.T) {
 	}
 	if n := len(queuedMails(t, d)); n != 3 {
 		t.Errorf("%d mails for one account, want 3", n)
+	}
+}
+
+// Changing the password from the account closes the account's other
+// sessions and their elevations, keeps the current one, cancels the live
+// reset links and publishes the account's security event (its mail), as
+// a reset does.
+func TestPasswordChangeClosesOtherSessions(t *testing.T) {
+	d, h, envoyer, ask := resetHub(t)
+	recus := make(chan evenements.Evenement, 32)
+	d.Evenements.Abonner(func(e evenements.Evenement) { recus <- e })
+	maintenant := time.Now()
+	for _, q := range []string{
+		`INSERT INTO sessions_web (jeton_hash, utilisateur_id, cree_le, expire_le, etat) VALUES ('` + store.HashJeton("other-1") + `', 1, 1, ?, 'ok')`,
+		`INSERT INTO elevations (jeton_hash, session_hash, cree_le, expire_le) VALUES ('e1', '` + store.HashJeton("other-1") + `', 1, ?)`,
+		`INSERT INTO elevations (jeton_hash, session_hash, cree_le, expire_le) VALUES ('e2', '` + store.HashJeton("jeton-1") + `', 1, ?)`,
+	} {
+		if _, err := d.DB.Exec(q, maintenant.Add(time.Hour).Unix()); err != nil {
+			t.Fatal(q, err)
+		}
+	}
+	ask("admin@example.test", "192.0.2.1")
+	lien := resetLink(t, d, "admin@example.test")
+	w := envoyer("POST", "/profile/password", url.Values{"ancien": {"old password, long enough"}, "nouveau": {"a new password, long"},
+		"confirmation": {"a new password, long"}}, 1)
+	if w.Code != http.StatusOK {
+		t.Fatalf("password change: %d", w.Code)
+	}
+	if w := envoyer("GET", "/sites", nil, 1); w.Code != http.StatusOK {
+		t.Errorf("current session closed: %d", w.Code)
+	}
+	r := httptest.NewRequest("GET", "/sites", nil)
+	r.AddCookie(&http.Cookie{Name: "relais_session", Value: "other-1"})
+	if w := servir(h, r); w.Code != http.StatusSeeOther || w.Header().Get("Location") != "/login" {
+		t.Errorf("other session still open: %d", w.Code)
+	}
+	if w := envoyer("GET", "/sites", nil, 30); w.Code != http.StatusOK {
+		t.Errorf("another account's session closed: %d", w.Code)
+	}
+	var n int
+	d.DB.QueryRow(`SELECT COUNT(*) FROM elevations WHERE expire_le > ? AND jeton_hash = 'e1'`, time.Now().Unix()).Scan(&n)
+	if n != 0 {
+		t.Error("other session's elevation still open")
+	}
+	d.DB.QueryRow(`SELECT COUNT(*) FROM elevations WHERE expire_le > ? AND jeton_hash = 'e2'`, time.Now().Unix()).Scan(&n)
+	if n != 1 {
+		t.Error("current session's elevation closed")
+	}
+	if w := envoyer("GET", lien, nil, 0); w.Code != http.StatusNotFound {
+		t.Errorf("reset link after a password change: %d", w.Code)
+	}
+	d.DB.QueryRow(`SELECT COUNT(*) FROM journal WHERE action = 'journal.password_changed' AND acteur_id = 1`).Scan(&n)
+	if n != 1 {
+		t.Error("change not in the journal")
+	}
+	limite := time.After(2 * time.Second)
+	for vu := false; !vu; {
+		select {
+		case e := <-recus:
+			vu = e.Type == evenements.CompteSecurite && e.SujetID != nil && *e.SujetID == 1 && e.Detail["action"] == "password_changed"
+		case <-limite:
+			t.Fatal("no account security event")
+		}
+	}
+	// The security mail names the action in each language.
+	for _, l := range i18n.Langues {
+		if cle := "notifications.value.action.password_changed"; i18n.T(l, cle) == cle {
+			t.Errorf("action untranslated in %s", l)
+		}
 	}
 }

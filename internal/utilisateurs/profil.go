@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"slices"
 	"strings"
+	"time"
 
 	"golang.org/x/crypto/ssh"
 
@@ -16,6 +17,7 @@ import (
 	"github.com/Ops-Lorva/relais/internal/auth"
 	"github.com/Ops-Lorva/relais/internal/bastion"
 	"github.com/Ops-Lorva/relais/internal/droits"
+	"github.com/Ops-Lorva/relais/internal/evenements"
 	"github.com/Ops-Lorva/relais/internal/i18n"
 	"github.com/Ops-Lorva/relais/internal/journal"
 	"github.com/Ops-Lorva/relais/internal/notifications"
@@ -203,7 +205,7 @@ func changerMotDePasse(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	}
 	hash, err := auth.HacherMotDePasse(nouveau)
 	if err == nil {
-		_, err = d.DB.ExecContext(ctx, `UPDATE utilisateurs SET mdp_hash = ? WHERE id = ?`, hash, u.ID)
+		err = remplacerMotDePasse(ctx, d, u.ID, hash, auth.SessionHash(ctx))
 	}
 	if err == nil {
 		err = journal.Ecrire(ctx, d.DB, &u.ID, u.Nom, nil, "journal.password_changed", "")
@@ -212,7 +214,39 @@ func changerMotDePasse(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 		erreurInterne(w, r, err)
 		return
 	}
+	d.Evenements.Publier(evenements.Evenement{Type: evenements.CompteSecurite, Quand: time.Now(), SujetID: &u.ID, ActeurID: &u.ID,
+		Acteur: u.Nom, Detail: map[string]string{"action": "password_changed"}})
 	auth.AfficherSecurite(w, r, i18n.TC(ctx, "profile.password.changed"), http.StatusOK)
+}
+
+// remplacerMotDePasse sets account id's password hash and, as a reset
+// does, cancels its live reset links and closes its sessions and their
+// elevations, except the current session (hash garder), in one
+// transaction.
+func remplacerMotDePasse(ctx context.Context, d *app.Deps, id int64, hash, garder string) error {
+	tx, err := d.DB.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	maintenant := time.Now().Unix()
+	if _, err := tx.ExecContext(ctx, `UPDATE utilisateurs SET mdp_hash = ? WHERE id = ?`, hash, id); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, `UPDATE password_resets SET cancelled_at = ? WHERE user_id = ? AND used_at IS NULL AND cancelled_at IS NULL`,
+		maintenant, id); err != nil {
+		return err
+	}
+	for _, q := range []string{
+		`UPDATE elevations SET expire_le = ?1 WHERE expire_le > ?1
+			AND session_hash IN (SELECT jeton_hash FROM sessions_web WHERE utilisateur_id = ?2 AND jeton_hash <> ?3)`,
+		`UPDATE sessions_web SET expire_le = ?1 WHERE utilisateur_id = ?2 AND jeton_hash <> ?3 AND expire_le > ?1`,
+	} {
+		if _, err := tx.ExecContext(ctx, q, maintenant, id, garder); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
 }
 
 // changerLangue records the logged-in user's language.

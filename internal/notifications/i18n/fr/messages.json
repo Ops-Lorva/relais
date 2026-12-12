@@ -31,6 +31,7 @@
   "notifications.value.action.refus": "Refus",
   "notifications.value.action.reset": "Réinitialisation",
   "notifications.value.action.password_reset": "Mot de passe réinitialisé",
+  "notifications.value.action.password_changed": "Mot de passe changé",
   "notifications.value.action.pin_chosen": "Code choisi",
   "notifications.value.action.pin_renewed": "Code renouvelé",
   "notifications.value.action.codes_renewed": "Codes de secours renouvelés",
