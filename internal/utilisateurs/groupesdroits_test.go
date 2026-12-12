@@ -164,3 +164,69 @@ func TestGroupeDeDroits(t *testing.T) {
 		t.Error("groupe écrit sans élévation")
 	}
 }
+
+// TestShippedGroupNamesTranslated: a shipped group whose name was never
+// changed reads in the interface's language, whatever language the hub
+// was installed in; a renamed group keeps its name.
+func TestShippedGroupNamesTranslated(t *testing.T) {
+	d, h := hub(t)
+	adminID, admin := compte(t, d, "Ada", "admin")
+	tom, _ := compte(t, d, "Tom", "technicien")
+	pages := []string{"/settings/rights", "/settings/users", "/settings/users/new", "/settings/users/" + strconv.FormatInt(tom, 10), "/settings/rights/2"}
+	for _, c := range []struct{ langue, admin, tech string }{
+		{"en", "Administrator", "Technician"},
+		{"es", "Administrador", "Técnico"},
+		{"fr", "Administrateur", "Technicien"},
+	} {
+		if _, err := d.DB.Exec(`UPDATE utilisateurs SET langue = ? WHERE id = ?`, c.langue, adminID); err != nil {
+			t.Fatal(err)
+		}
+		// Hubs installed in French or in English: the same display.
+		for _, installe := range [][2]string{{"Administrateur", "Technicien"}, {"Administrator", "Technician"}} {
+			if _, err := d.DB.Exec(`UPDATE groupes_droits SET nom = CASE id WHEN 1 THEN ? ELSE ? END WHERE id IN (1, 2)`, installe[0], installe[1]); err != nil {
+				t.Fatal(err)
+			}
+			for _, p := range pages {
+				corps := requete(h, "GET", p, nil, admin).Body.String()
+				if !strings.Contains(corps, c.tech) {
+					t.Errorf("%s, installé %q, %s : %q absent", c.langue, installe[1], p, c.tech)
+				}
+				if p == "/settings/rights" && !strings.Contains(corps, ">"+c.admin+"<") {
+					t.Errorf("%s, installé %q, %s : %q absent", c.langue, installe[0], p, c.admin)
+				}
+			}
+		}
+	}
+	if _, err := d.DB.Exec(`UPDATE groupes_droits SET nom = 'Terrain' WHERE id = 2`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := d.DB.Exec(`UPDATE utilisateurs SET langue = 'en' WHERE id = ?`, adminID); err != nil {
+		t.Fatal(err)
+	}
+	if corps := requete(h, "GET", "/settings/rights", nil, admin).Body.String(); !strings.Contains(corps, ">Terrain<") || strings.Contains(corps, "Technician") {
+		t.Error("un groupe renommé ne garde pas son nom")
+	}
+}
+
+// TestShippedGroupNameTaken: a shipped group still under its shipped name
+// holds that name in every language; renamed, it frees them.
+func TestShippedGroupNameTaken(t *testing.T) {
+	d, _ := hub(t)
+	ctx := context.Background()
+	adminID, _ := compte(t, d, "Ada", "admin")
+	u := &app.Utilisateur{ID: adminID, Nom: "Ada", Role: "admin"}
+	for _, nom := range []string{"Technician", "técnico", "Administrator"} {
+		if _, err := EcrireGroupeDroits(ctx, d, u, 0, nom, nil); !errors.Is(err, errGroupeNomPris) {
+			t.Errorf("%q : %v", nom, err)
+		}
+	}
+	if _, err := EcrireGroupeDroits(ctx, d, u, droits.GroupeTechnicien, "Technician", nil); err != nil {
+		t.Errorf("le groupe Technicien reprend un de ses noms : %v", err)
+	}
+	if _, err := EcrireGroupeDroits(ctx, d, u, droits.GroupeTechnicien, "Terrain", nil); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := EcrireGroupeDroits(ctx, d, u, 0, "Technician", nil); err != nil {
+		t.Errorf("nom libéré par le renommage : %v", err)
+	}
+}

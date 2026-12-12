@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -92,7 +93,49 @@ type lecteur interface {
 	QueryRowContext(context.Context, string, ...any) *sql.Row
 }
 
-// listerGroupes returns the current groups, Administrateur first.
+// shippedGroups are the names migration 850 gave groups 1 and 2, in the
+// language of the hub's first admin, and the key of their display name.
+// A shipped group still carrying one of these names was never renamed: it
+// reads in the interface's language (a hub installed in French shows
+// "Administrator" in English). A renamed group keeps its name.
+var shippedGroups = map[int64]struct {
+	cle  string
+	noms []string
+}{
+	droits.GroupeAdministrateur: {"rights.shipped.admin", []string{"Administrateur", "Administrator", "Administrador"}},
+	droits.GroupeTechnicien:     {"rights.shipped.technician", []string{"Technicien", "Technician", "Técnico"}},
+}
+
+// nomAffiche returns the display name of rights group id in the language.
+func nomAffiche(langue string, id int64, nom string) string {
+	if s, ok := shippedGroups[id]; ok && slices.Contains(s.noms, nom) {
+		return i18n.T(langue, s.cle)
+	}
+	return nom
+}
+
+// nomOrigineTenu says whether nom is one of the shipped names of a
+// shipped group other than id that still carries one: displayed in the
+// interface's language, the two groups would read the same.
+func nomOrigineTenu(ctx context.Context, q lecteur, id int64, nom string) (bool, error) {
+	for sid, s := range shippedGroups {
+		if sid == id || !slices.ContainsFunc(s.noms, func(n string) bool { return strings.EqualFold(n, nom) }) {
+			continue
+		}
+		var actuel string
+		err := q.QueryRowContext(ctx, `SELECT nom FROM groupes_droits WHERE id = ? AND retire_le IS NULL`, sid).Scan(&actuel)
+		if err != nil && !errors.Is(err, sql.ErrNoRows) {
+			return false, err
+		}
+		if slices.Contains(s.noms, actuel) {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
+// listerGroupes returns the current groups, Administrateur first, under
+// their display name in the context's language (nomAffiche).
 func listerGroupes(ctx context.Context, q lecteur) ([]groupeDroits, error) {
 	rows, err := q.QueryContext(ctx, `SELECT g.id, g.nom, g.systeme,
 			(SELECT COUNT(*) FROM utilisateurs u WHERE u.groupe_droits_id = g.id),
@@ -108,6 +151,7 @@ func listerGroupes(ctx context.Context, q lecteur) ([]groupeDroits, error) {
 		if err := rows.Scan(&g.ID, &g.Nom, &g.Systeme, &g.Comptes, &g.Droits); err != nil {
 			return nil, err
 		}
+		g.Nom = nomAffiche(i18n.LangueDe(ctx), g.ID, g.Nom)
 		l = append(l, g)
 	}
 	return l, rows.Err()
@@ -266,6 +310,12 @@ func EcrireGroupeDroits(ctx context.Context, d *app.Deps, u *app.Utilisateur, id
 	var pris bool
 	if err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM groupes_droits WHERE retire_le IS NULL AND id <> ? AND nom = ? COLLATE NOCASE)`, id, nom).Scan(&pris); err != nil {
 		return 0, err
+	}
+	if !pris {
+		pris, err = nomOrigineTenu(ctx, tx, id, nom)
+		if err != nil {
+			return 0, err
+		}
 	}
 	if pris {
 		return 0, errGroupeNomPris

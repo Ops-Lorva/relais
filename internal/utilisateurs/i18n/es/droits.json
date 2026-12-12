@@ -1,5 +1,7 @@
 {
   "rights.title": "Grupos de permisos",
+  "rights.shipped.admin": "Administrador",
+  "rights.shipped.technician": "Técnico",
   "rights.new": "Nuevo grupo",
   "rights.group": "Grupo",
   "rights.col.name": "Nombre",
