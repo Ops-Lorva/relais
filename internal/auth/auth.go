@@ -9,17 +9,20 @@ import (
 	"embed"
 	"encoding/base64"
 	"fmt"
+	"log"
 	"net/http"
 	"net/netip"
 	"strings"
 	"sync"
 	"time"
+	"unicode"
 
 	"golang.org/x/crypto/argon2"
 
 	"github.com/Ops-Lorva/relais/internal/app"
 	"github.com/Ops-Lorva/relais/internal/deuxfa"
 	"github.com/Ops-Lorva/relais/internal/i18n"
+	"github.com/Ops-Lorva/relais/internal/journal"
 	"github.com/Ops-Lorva/relais/internal/ui"
 )
 
@@ -167,15 +170,22 @@ func connecter(w http.ResponseWriter, r *http.Request, d *app.Deps, passkey bool
 	mdp := r.PostFormValue("mot_de_passe")
 
 	var id int64
-	var hash string
+	var nom, hash string
 	var actif bool
-	err := d.DB.QueryRowContext(ctx, `SELECT id, mdp_hash, actif FROM utilisateurs WHERE email = ?`, email).Scan(&id, &hash, &actif)
+	err := d.DB.QueryRowContext(ctx, `SELECT id, nom, mdp_hash, actif FROM utilisateurs WHERE email = ?`, email).Scan(&id, &nom, &hash, &actif)
 	// Unknown e-mail or pending invitation (mdp_hash "!"): same argon2
 	// computation as a real account, so that the timing reveals nothing.
 	if err != nil || !strings.HasPrefix(hash, "$argon2id$") {
 		hash, actif = hashLeurre(), false
 	}
+	adresse := app.AdresseClient(r, d.Cfg.ProxiesFiables)
 	if !VerifierMotDePasse(hash, mdp) || !actif {
+		// The same line whether the address is an account's or not: no
+		// account linked, the typed address bounded; never the password.
+		if _, err := journal.EcrireEchec(ctx, d.DB, nil, "", nil, "journal.login_failed", adresse+" · "+saisieBornee(email),
+			app.CleLimite(adresse)); err != nil {
+			log.Printf("auth: journal : %v", err)
+		}
 		ui.Afficher(w, r, gabarits, "connexion", ui.Page{Titre: i18n.TC(ctx, "login.title"), Nu: true, Message: i18n.TC(ctx, "login.error.refused"),
 			Donnees: formConnexion{Email: email, Passkey: passkey, Forgot: resetOffered(ctx, d)}})
 		return
@@ -193,7 +203,25 @@ func connecter(w http.ResponseWriter, r *http.Request, d *app.Deps, passkey bool
 		erreurInterne(w, r, err)
 		return
 	}
+	if err := journal.Ecrire(ctx, d.DB, &id, nom, nil, "journal.login", adresse); err != nil {
+		log.Printf("auth: journal : %v", err)
+	}
 	http.Redirect(w, r, cible, http.StatusSeeOther)
+}
+
+// saisieBornee returns a typed value fit for the journal: control
+// characters removed, at most 64 characters.
+func saisieBornee(s string) string {
+	s = strings.Map(func(c rune) rune {
+		if unicode.IsControl(c) {
+			return -1
+		}
+		return c
+	}, s)
+	if r := []rune(s); len(r) > 64 {
+		s = string(r[:63]) + "…"
+	}
+	return s
 }
 
 func deconnecter(w http.ResponseWriter, r *http.Request, d *app.Deps) {

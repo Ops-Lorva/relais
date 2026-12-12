@@ -9,6 +9,7 @@ import (
 	"log"
 	"net/http"
 	"net/netip"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -16,6 +17,7 @@ import (
 	"github.com/coder/websocket"
 
 	"github.com/Ops-Lorva/relais/internal/agentproto"
+	"github.com/Ops-Lorva/relais/internal/app"
 	"github.com/Ops-Lorva/relais/internal/evenements"
 	"github.com/Ops-Lorva/relais/internal/i18n"
 	"github.com/Ops-Lorva/relais/internal/journal"
@@ -37,6 +39,7 @@ type connexion struct {
 	boitierID int64
 	nom       string
 	adresse   netip.Addr // source IP of the connection
+	client    string     // client address, behind RELAIS_TRUSTED_PROXIES (journal)
 	viaTunnel bool       // arrived through the tunnel, not through the public URL
 	// recordedLite: boitiers.mode is lite. lite and capabilities are set
 	// from bonjour, before the connection is registered, then only read.
@@ -69,6 +72,7 @@ type connexion struct {
 // servirAgent authenticates the box by its token, before any opening of
 // the WebSocket, then holds the connection until its end.
 func (p *Passerelle) servirAgent(w http.ResponseWriter, r *http.Request) {
+	client := app.AdresseClient(r, p.d.Cfg.ProxiesFiables)
 	jeton, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
 	if !ok || jeton == "" || len(jeton) > 256 {
 		refuserJeton(w)
@@ -81,6 +85,7 @@ func (p *Passerelle) servirAgent(w http.ResponseWriter, r *http.Request) {
 		`SELECT id, nom, IFNULL(ip_tunnel, ''), IFNULL(ip_tunnel_cible, ''), revoque_le IS NOT NULL, mode FROM boitiers WHERE jeton_hash = ?`,
 		store.HashJeton(jeton)).Scan(&id, &nom, &ip, &cible, &revoque, &mode)
 	if errors.Is(err, sql.ErrNoRows) {
+		p.journaliserRefus(r.Context(), nil, "", client)
 		refuserJeton(w)
 		return
 	}
@@ -90,6 +95,7 @@ func (p *Passerelle) servirAgent(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if revoque {
+		p.journaliserRefus(r.Context(), &id, nom, client)
 		agentproto.RefuserRevoque(w)
 		return
 	}
@@ -111,7 +117,7 @@ func (p *Passerelle) servirAgent(w http.ResponseWriter, r *http.Request) {
 	ws.SetReadLimit(tailleMaxMessage)
 	ctx, annuler := context.WithCancel(r.Context())
 	c := &connexion{
-		p: p, ws: ws, boitierID: id, nom: nom, adresse: adresse, viaTunnel: tunnel.ViaTunnel(r.Context()),
+		p: p, ws: ws, boitierID: id, nom: nom, adresse: adresse, client: client, viaTunnel: tunnel.ViaTunnel(r.Context()),
 		ctx: ctx, annuler: annuler,
 		flux:         map[uint32]*flux{},
 		messages:     make(chan messageRecu, fileMessagesMax),
@@ -119,6 +125,15 @@ func (p *Passerelle) servirAgent(w http.ResponseWriter, r *http.Request) {
 	}
 	defer c.fin()
 	c.executer()
+}
+
+// journaliserRefus writes a token refused, unknown (boitierID nil) or
+// of a revoked box, with the client's address; bounded per address
+// (journal.EcrireEchec).
+func (p *Passerelle) journaliserRefus(ctx context.Context, boitierID *int64, nom, client string) {
+	if _, err := journal.EcrireEchec(ctx, p.d.DB, nil, nom, boitierID, "gateway.audit.token_refused", client, app.CleLimite(client)); err != nil {
+		log.Printf("passerelle: journal : %v", err)
+	}
 }
 
 func refuserJeton(w http.ResponseWriter) {
@@ -150,6 +165,11 @@ func (c *connexion) executer() {
 	ancienne, crochets := p.inscrire(c)
 	if ancienne != nil {
 		go ancienne.ws.Close(websocket.StatusNormalClosure, "connexion remplacée")
+		// Two agents with the same token take turns: bounded per box.
+		if _, err := journal.EcrireEchec(c.ctx, p.d.DB, nil, c.nom, &c.boitierID, "gateway.audit.connection_replaced",
+			ancienne.client+" → "+c.client, "boitier:"+strconv.FormatInt(c.boitierID, 10)); err != nil {
+			log.Printf("passerelle: journal : %v", err)
+		}
 	}
 	m, _ := agentproto.Nouveau(agentproto.TBienvenue, agentproto.Bienvenue{
 		BoitierID: c.boitierID, Nom: c.nom, Heure: p.maintenant().Unix(),
@@ -157,7 +177,7 @@ func (c *connexion) executer() {
 	if err := c.envoyer(m); err != nil {
 		return
 	}
-	if err := journal.Ecrire(c.ctx, p.d.DB, nil, c.nom, &c.boitierID, "gateway.audit.connected", bonjour.VersionAgent); err != nil {
+	if err := journal.Ecrire(c.ctx, p.d.DB, nil, c.nom, &c.boitierID, "gateway.audit.connected", bonjour.VersionAgent+" · "+c.client); err != nil {
 		log.Printf("passerelle: journal : %v", err)
 	}
 	p.publier(evenements.BoitierEnLigne, c.boitierID, c.nom)

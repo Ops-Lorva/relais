@@ -240,6 +240,7 @@ Ce qu'un hub compromis obtient encore sur un hôte lite : un shell sans privilè
 
 Une réinitialisation du mot de passe par lien envoyé par mail et une réinitialisation du second facteur révoquent aussi les clés SSH, les clés d'API et le jeton de configuration SSH du compte.
 3. Relisez Activité › Journal et Sessions. Chaque affichage d'un identifiant y est noté (« Révèle l'identifiant », avec l'identifiant et le site), et chaque export pour un navigateur (« Exporte les mots de passe pour un navigateur », avec le site). Changez les valeurs de ceux que ce compte a révélés ou exportés.
+   Les connexions par mot de passe, les connexions refusées et les revalidations du second facteur y sont notées avec l'adresse du client ; de même les jetons de boîtier et codes d'appairage refusés, et les appels d'API refusés. Une tentative refusée est notée au plus une fois par adresse et par minute, 60 par minute en tout : un flot de requêtes ne remplit pas la base.
 4. Un compte **admin** compromis vaut un hub compromis :
    - vérifiez les clés SSH, les adresses SSH déclarées, les scripts publiés et la clé de publication ;
    - changez les identifiants du coffre exposés ;

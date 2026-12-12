@@ -13,5 +13,8 @@
   "auth.error.too_many": "Trop d'essais",
   "password.error.short": "Au moins {0} caractères",
   "password.error.long": "Mot de passe trop long",
-  "password.error.blank": "Mot de passe vide"
+  "password.error.blank": "Mot de passe vide",
+  "journal.login": "Se connecte avec son mot de passe",
+  "journal.login_failed": "Connexion refusée",
+  "journal.elevation": "Confirme son identité pour une action sensible"
 }

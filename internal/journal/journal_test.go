@@ -4,8 +4,10 @@ import (
 	"context"
 	"database/sql"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/Ops-Lorva/relais/internal/store"
 )
@@ -78,5 +80,47 @@ func TestDetailTraduit(t *testing.T) {
 	}
 	if g := Detail("en", "test.autre", "x"); g != "x" {
 		t.Errorf("autre action : %q", g)
+	}
+}
+
+// TestEcrireEchecBorne: one line per action and source per window, a
+// ceiling for all sources together; a new window writes again.
+func TestEcrireEchecBorne(t *testing.T) {
+	ctx := context.Background()
+	db := base(t)
+	t0 := time.Unix(1000, 0)
+	b := nouvelleBorne(time.Minute, 3)
+	ecrire := func(action, source string, quand time.Time) bool {
+		t.Helper()
+		ok, err := b.ecrire(ctx, db, nil, "x", nil, action, "d", source, quand)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return ok
+	}
+	if !ecrire("a", "192.0.2.1", t0) || ecrire("a", "192.0.2.1", t0.Add(time.Second)) {
+		t.Fatal("même source, même action : une ligne")
+	}
+	if !ecrire("b", "192.0.2.1", t0) {
+		t.Fatal("autre action refusée")
+	}
+	if !ecrire("a", "192.0.2.2", t0) || ecrire("a", "192.0.2.3", t0) {
+		t.Fatal("plafond de la fenêtre")
+	}
+	if !ecrire("a", "192.0.2.1", t0.Add(61*time.Second)) || !ecrire("a", "192.0.2.3", t0.Add(61*time.Second)) {
+		t.Fatal("nouvelle fenêtre")
+	}
+	var n int
+	db.QueryRowContext(ctx, `SELECT COUNT(*) FROM journal`).Scan(&n)
+	if n != 5 {
+		t.Fatalf("%d lignes", n)
+	}
+	// The memory stays bounded whatever the number of sources.
+	large := nouvelleBorne(time.Minute, 1<<30)
+	for i := 0; i < 3*suiviesMax; i++ {
+		large.permettre("a", "s"+strconv.Itoa(i), t0.Add(time.Duration(i)*time.Millisecond))
+	}
+	if len(large.vus) > suiviesMax {
+		t.Fatalf("%d sources suivies", len(large.vus))
 	}
 }

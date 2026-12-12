@@ -3,5 +3,8 @@
   "gateway.audit.paired": "Boîtier appairé",
   "gateway.audit.connected": "Boîtier connecté",
   "gateway.audit.disconnected": "Boîtier déconnecté",
-  "gateway.audit.tunnel_source_refused": "Connexion par le tunnel refusée : adresse source étrangère au boîtier"
+  "gateway.audit.tunnel_source_refused": "Connexion par le tunnel refusée : adresse source étrangère au boîtier",
+  "gateway.audit.token_refused": "Connexion de boîtier refusée : jeton inconnu ou révoqué",
+  "gateway.audit.connection_replaced": "Connexion du boîtier remplacée par une autre avec le même jeton",
+  "gateway.audit.pairing_refused": "Appairage refusé : code inconnu, déjà utilisé ou expiré"
 }

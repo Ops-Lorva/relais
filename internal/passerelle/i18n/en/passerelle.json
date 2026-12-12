@@ -3,5 +3,8 @@
   "gateway.audit.paired": "Device paired",
   "gateway.audit.connected": "Device connected",
   "gateway.audit.disconnected": "Device disconnected",
-  "gateway.audit.tunnel_source_refused": "Tunnel connection refused: source address not the device's"
+  "gateway.audit.tunnel_source_refused": "Tunnel connection refused: source address not the device's",
+  "gateway.audit.token_refused": "Device connection refused: unknown or revoked token",
+  "gateway.audit.connection_replaced": "Device connection replaced by another with the same token",
+  "gateway.audit.pairing_refused": "Pairing refused: unknown, used or expired code"
 }

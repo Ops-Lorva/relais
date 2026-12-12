@@ -7,12 +7,14 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
 	"github.com/Ops-Lorva/relais/internal/app"
 	"github.com/Ops-Lorva/relais/internal/app/apptest"
 	"github.com/Ops-Lorva/relais/internal/auth"
+	"github.com/Ops-Lorva/relais/internal/journal"
 	"github.com/Ops-Lorva/relais/internal/store"
 )
 
@@ -610,5 +612,33 @@ func TestTopologiePanneauEtBoucle(t *testing.T) {
 	}
 	if strings.Contains(string(b), `"a":"PP-01"`) || strings.Contains(string(b), `"b":"PP-01"`) {
 		t.Errorf("panneau en bout de lien : %s", b)
+	}
+}
+
+// TestRefusJournalises: a refused call (401 without a valid key, 403
+// without the right) is written to the journal with the client's
+// address, bounded per address and minute.
+func TestRefusJournalises(t *testing.T) {
+	journal.OublierEchecs()
+	t.Cleanup(journal.OublierEchecs)
+	d, h, _ := banc(t)
+	corps := map[string]any{"jsonrpc": "2.0", "id": 1, "method": "ping"}
+	poster(h, "rls_inconnue", corps, nil)
+	poster(h, "rls_autre", corps, nil)
+	poster(h, cleMarc, corps, nil)
+	rows, err := d.DB.Query(`SELECT IFNULL(acteur_id, 0), acteur, detail FROM journal WHERE action = 'journal.mcp_refused' ORDER BY id`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	var l []string
+	for rows.Next() {
+		var id int64
+		var acteur, detail string
+		rows.Scan(&id, &acteur, &detail)
+		l = append(l, strconv.FormatInt(id, 10)+"|"+acteur+"|"+detail)
+	}
+	if len(l) != 2 || l[0] != "0||192.0.2.10 · 401" || !strings.HasPrefix(l[1], "3|Marc|192.0.2.10 · 403 · #") {
+		t.Fatalf("journal : %q", l)
 	}
 }

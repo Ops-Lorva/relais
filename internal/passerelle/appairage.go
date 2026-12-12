@@ -15,6 +15,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode"
 
 	"github.com/Ops-Lorva/relais/internal/agentproto"
 	"github.com/Ops-Lorva/relais/internal/app"
@@ -52,7 +53,8 @@ var (
 
 // appairage serves POST /api/v1/pairing.
 func (p *Passerelle) appairage(w http.ResponseWriter, r *http.Request) {
-	source := app.CleLimite(app.AdresseClient(r, p.d.Cfg.ProxiesFiables))
+	client := app.AdresseClient(r, p.d.Cfg.ProxiesFiables)
+	source := app.CleLimite(client)
 	if !p.limiteur.autoriser(source, p.maintenant()) {
 		repondreErreur(w, http.StatusTooManyRequests, "trop de demandes")
 		return
@@ -67,6 +69,11 @@ func (p *Passerelle) appairage(w http.ResponseWriter, r *http.Request) {
 	rep, err := p.appairer(r.Context(), dem)
 	switch {
 	case errors.Is(err, errCodeRefuse):
+		// Bounded per address: a code-guessing attempt does not fill the journal.
+		if _, err := journal.EcrireEchec(r.Context(), p.d.DB, nil, "", nil, "gateway.audit.pairing_refused",
+			client+" · "+nomBorne(dem.NomHote), source); err != nil {
+			log.Printf("passerelle: journal : %v", err)
+		}
 		repondreErreur(w, http.StatusForbidden, "code refusé")
 		return
 	case errors.Is(err, errCodeLite), errors.Is(err, errCodeFull):
@@ -84,6 +91,21 @@ func (p *Passerelle) appairage(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 	w.Header().Set("Cache-Control", "no-store")
 	json.NewEncoder(w).Encode(rep)
+}
+
+// nomBorne returns a name announced by a box fit for the journal: at most
+// 64 printable characters.
+func nomBorne(s string) string {
+	s = strings.Map(func(c rune) rune {
+		if unicode.IsControl(c) {
+			return -1
+		}
+		return c
+	}, s)
+	if r := []rune(s); len(r) > 64 {
+		s = string(r[:63]) + "…"
+	}
+	return s
 }
 
 // appairer consumes the code and creates the box, in one transaction: a

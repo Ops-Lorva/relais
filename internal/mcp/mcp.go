@@ -160,7 +160,8 @@ type appel struct {
 // servir handles POST /mcp: rate, key, then the message.
 func (s *serveur) servir(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
-	if !s.lim.permettre(app.CleLimite(app.AdresseClient(r, s.d.Cfg.ProxiesFiables)), time.Now()) {
+	adresse := app.AdresseClient(r, s.d.Cfg.ProxiesFiables)
+	if !s.lim.permettre(app.CleLimite(adresse), time.Now()) {
 		w.Header().Set("Retry-After", "60")
 		repondreErreur(w, http.StatusTooManyRequests, nil, errRequete, "too many requests", nil)
 		return
@@ -172,12 +173,14 @@ func (s *serveur) servir(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if u == nil {
+		s.journaliserRefus(ctx, nil, adresse, http.StatusUnauthorized, 0)
 		w.Header().Set("WWW-Authenticate", `Bearer realm="relais"`)
 		repondreErreur(w, http.StatusUnauthorized, nil, errRequete, "unauthorized", nil)
 		return
 	}
 	// A client account never reaches the API (it has no right anyway).
 	if u.IsClient() || !u.Peut(droits.APICles) {
+		s.journaliserRefus(ctx, u, adresse, http.StatusForbidden, cleID)
 		repondreErreur(w, http.StatusForbidden, nil, errRequete, "forbidden", nil)
 		return
 	}
@@ -210,6 +213,23 @@ func (s *serveur) servir(w http.ResponseWriter, r *http.Request) {
 	}
 	a := &appel{u: u, cleID: cleID}
 	s.traiter(w, r.WithContext(i18n.AvecLangue(ctx, "en")), a, m)
+}
+
+// journaliserRefus writes a refused call: the client's address, the
+// status and, for a 403, the key's account and number; bounded per
+// address and status (journal.EcrireEchec).
+func (s *serveur) journaliserRefus(ctx context.Context, u *app.Utilisateur, adresse string, statut int, cleID int64) {
+	var id *int64
+	var nom string
+	detail := adresse + " · " + strconv.Itoa(statut)
+	if u != nil {
+		id, nom = &u.ID, u.Nom
+		detail += " · #" + strconv.FormatInt(cleID, 10)
+	}
+	if _, err := journal.EcrireEchec(ctx, s.d.DB, id, nom, nil, "journal.mcp_refused", detail,
+		app.CleLimite(adresse)+" "+strconv.Itoa(statut)); err != nil {
+		log.Printf("mcp: journal : %v", err)
+	}
 }
 
 // authentifier returns the active account of the key in the

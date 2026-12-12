@@ -13,5 +13,8 @@
   "auth.error.too_many": "Too many attempts",
   "password.error.short": "At least {0} characters",
   "password.error.long": "Password too long",
-  "password.error.blank": "Password is blank"
+  "password.error.blank": "Password is blank",
+  "journal.login": "Signs in with their password",
+  "journal.login_failed": "Sign-in refused",
+  "journal.elevation": "Confirms their identity for a sensitive action"
 }

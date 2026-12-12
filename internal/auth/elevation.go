@@ -13,6 +13,7 @@ import (
 	"github.com/Ops-Lorva/relais/internal/app"
 	"github.com/Ops-Lorva/relais/internal/deuxfa"
 	"github.com/Ops-Lorva/relais/internal/i18n"
+	"github.com/Ops-Lorva/relais/internal/journal"
 	"github.com/Ops-Lorva/relais/internal/store"
 	"github.com/Ops-Lorva/relais/internal/ui"
 )
@@ -276,6 +277,10 @@ func (c *controle) emettreElevation(w http.ResponseWriter, r *http.Request) {
 		store.HashJeton(jeton), sessionDe(r.Context()).hash, maintenant.Unix(), expire); err != nil {
 		erreurInterne(w, r, err)
 		return
+	}
+	u := app.UtilisateurDe(r.Context())
+	if err := journal.Ecrire(r.Context(), c.d.DB, &u.ID, u.Nom, nil, "journal.elevation", app.AdresseClient(r, c.d.Cfg.ProxiesFiables)); err != nil {
+		log.Printf("auth: journal : %v", err)
 	}
 	repondreJSON(w, http.StatusOK, map[string]any{"jeton": jeton, "expire": expire})
 }
