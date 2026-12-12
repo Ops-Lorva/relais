@@ -3,7 +3,7 @@
 {{- if .Ecrit}}<div class="r">{{if $x.ID}}<details class="conf"><summary class="btn fantome">{{t "sitedoc.retire"}}</summary><form method="post" action="{{$action}}/retire"><button class="btn sm danger" type="submit">{{t "sitedoc.retire.confirm" $.Titre}}</button></form></details>{{end}}<a class="btn" href="{{$base}}">{{t "sitedoc.cancel"}}</a><button class="btn pri" type="submit" form="f-equipement">{{if $x.ID}}{{t "sitedoc.save"}}{{else}}{{t "sitedoc.create"}}{{end}}</button></div>{{end}}</div>
 {{with $.Message}}<p><span class="badge ko">{{.}}</span></p>{{end}}
 <div class="ecran{{if $x.ID}} deux-cinq{{end}}">
-<section class="pan{{if not $x.ID}} plein{{end}}"><div class="corps"><form id="f-equipement" method="post" action="{{$action}}" autocomplete="off"><fieldset class="champs c4 fs0"{{if not .Ecrit}} disabled{{end}}>
+<section class="pan{{if not $x.ID}} plein{{end}}"><div class="corps">{{if $.Utilisateur.IsClient}}<div id="f-equipement">{{else}}<form id="f-equipement" method="post" action="{{$action}}" autocomplete="off">{{end}}<fieldset class="champs c4 fs0"{{if not .Ecrit}} disabled{{end}}>
 <label><span>{{t "sitedoc.field.name"}}</span><input class="in" type="text" name="nom" value="{{$x.Nom}}" required{{if not $x.ID}} autofocus{{end}}></label>
 <label><span>{{t "sitedoc.field.type"}}</span><select class="sel" name="type">{{range .Types}}<option value="{{.}}"{{if eq . $x.Genre}} selected{{end}}>{{t (print "sitedoc.type." .)}}</option>{{end}}</select></label>
 <label><span>{{t "sitedoc.field.brand"}}</span><input class="in" type="text" name="marque" value="{{$x.Marque}}"{{if .MarquesCatalogue}} list="marques-catalogue" autocomplete="off"{{end}}></label>
@@ -18,7 +18,7 @@
 {{- if .Identifiants}}<datalist id="eq-identifiants">{{range .Identifiants}}<option value="{{.Nom}}">{{end}}</datalist>{{end}}
 {{- if .MarquesCatalogue}}<datalist id="marques-catalogue">{{range .MarquesCatalogue}}<option value="{{.}}">{{end}}</datalist>{{end}}
 {{- if .ModelesCatalogue}}<datalist id="modeles-catalogue">{{range .ModelesCatalogue}}<option value="{{.Modele}}">{{.Marque}}</option>{{end}}</datalist>{{end}}
-</form></div></section>
+{{if $.Utilisateur.IsClient}}</div>{{else}}</form>{{end}}</div></section>
 {{- if $x.ID}}
 <aside class="cote posee">
 {{- if .Image}}<section><a href="{{$action}}/image/front" target="_blank" rel="noopener"><img class="modele-img" src="{{$action}}/image/front" alt="{{$x.Modele}}" loading="lazy"></a></section>{{end}}
@@ -46,7 +46,7 @@
 <span class="prow"><input class="in mono court" type="text" name="ajout_sc" value="1" inputmode="numeric" form="f-slots" aria-label="{{t "sitedoc.slots.count"}}" title="{{t "sitedoc.slots.count"}}"><input class="in mono court" type="text" name="ajout_sn" value="{{.NextSlot}}" form="f-slots" spellcheck="false" aria-label="{{t "sitedoc.slots.first"}}" title="{{t "sitedoc.slots.first"}}"></span>
 <span class="prow"><input class="in mono court" type="text" name="ajout_sp" value="12" inputmode="numeric" form="f-slots" aria-label="{{t "sitedoc.slots.ports"}}" title="{{t "sitedoc.slots.ports"}}"><select class="sel" name="ajout_sm" form="f-slots" aria-label="{{t "sitedoc.field.support"}}">{{range .Supports}}<option value="{{.}}">{{t (print "sitedoc.support." .)}}</option>{{end}}</select><button class="btn sm" type="submit" name="ajout" value="slots" form="f-slots">{{t "sitedoc.slots.add"}}</button></span>
 </div></div></details></div>{{end}}</header>
-<form id="f-slots" method="post" action="{{$action}}/slots" autocomplete="off"><fieldset class="fs0"{{if not .Ecrit}} disabled{{end}}><input type="hidden" name="slots" value="{{len $x.Slots}}">
+{{if $.Utilisateur.IsClient}}<div id="f-slots">{{else}}<form id="f-slots" method="post" action="{{$action}}/slots" autocomplete="off">{{end}}<fieldset class="fs0"{{if not .Ecrit}} disabled{{end}}><input type="hidden" name="slots" value="{{len $x.Slots}}">
 {{- if $x.Slots}}
 <div class="tw"><table class="t dense lports lslots"><thead><tr><th class="c-port">{{t "sitedoc.field.slot"}}</th><th class="c-sel">{{t "sitedoc.field.ports"}}</th><th class="c-sup">{{t "sitedoc.field.support"}}</th><th>{{t "sitedoc.field.destination"}}</th>{{if .Ecrit}}<th class="c-x"></th>{{end}}</tr></thead>
 <tbody>
@@ -59,7 +59,7 @@
 {{- end}}
 </tbody></table></div>
 {{- else}}<div class="empty">{{t "sitedoc.slots.none"}}</div>{{end}}
-</fieldset></form>
+</fieldset>{{if $.Utilisateur.IsClient}}</div>{{else}}</form>{{end}}
 </section>
 {{- end}}
 {{- /* Ports and interfaces: a single list, logical interfaces first.
@@ -73,7 +73,7 @@
 {{- if not .Double}}
 <span class="prow"><input class="in mono" type="text" name="ajout_nom" form="f-ports" placeholder="vlan10" spellcheck="false" aria-label="{{t "sitedoc.ports.interface_name"}}"><button class="btn sm" type="submit" name="ajout" value="interface" form="f-ports">{{t "sitedoc.field.interface"}}</button></span>{{end}}
 </div></div></details>{{end}}</div>{{end}}</header>
-<form id="f-ports" method="post" action="{{$action}}/ports" autocomplete="off"><fieldset class="fs0"{{if not .Ecrit}} disabled{{end}}>{{if not .Double}}<input type="hidden" name="interfaces" value="{{len .Interfaces}}">{{end}}
+{{if $.Utilisateur.IsClient}}<div id="f-ports">{{else}}<form id="f-ports" method="post" action="{{$action}}/ports" autocomplete="off">{{end}}<fieldset class="fs0"{{if not .Ecrit}} disabled{{end}}>{{if not .Double}}<input type="hidden" name="interfaces" value="{{len .Interfaces}}">{{end}}
 {{- if or .Interfaces .LignesPorts}}
 <div class="tw"><table class="t dense lports{{if .Double}} panneau{{end}}">
 {{- if .Double}}
@@ -118,7 +118,7 @@
 {{- end}}
 </table></div>
 {{- else}}<div class="empty">{{t "sitedoc.ports.none"}}</div>{{end}}
-</fieldset></form>
+</fieldset>{{if $.Utilisateur.IsClient}}</div>{{else}}</form>{{end}}
 {{- if .Cibles}}<datalist id="eq-cibles">{{range .Cibles}}<option value="{{.Texte}}">{{end}}</datalist>{{end}}
 </section>
 {{- end}}
