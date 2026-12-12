@@ -8,10 +8,12 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"golang.org/x/crypto/ssh"
 
 	"github.com/Ops-Lorva/relais/internal/auth"
+	"github.com/Ops-Lorva/relais/internal/evenements"
 )
 
 func itoa(n int64) string { return strconv.FormatInt(n, 10) }
@@ -34,12 +36,51 @@ func cleED25519(t *testing.T, commentaire string) (string, string) {
 	return ligne, ssh.FingerprintSHA256(p)
 }
 
+// TestAjouterCleEleve: adding an SSH key and drawing an SSH config token
+// require elevation; an added key mails its owner (compte.securite).
+func TestAjouterCleEleve(t *testing.T) {
+	d, h := hub(t)
+	recus := make(chan evenements.Evenement, 32)
+	d.Evenements.Abonner(func(e evenements.Evenement) { recus <- e })
+	id, c := compte(t, d, "Bruno", "technicien")
+	cle, empreinte := cleED25519(t, "portable")
+	form := url.Values{"nom": {"portable"}, "cle": {cle}}
+	if w := requete(h, "POST", "/profile/keys", form, c); w.Code != http.StatusForbidden {
+		t.Fatalf("clé sans élévation : %d", w.Code)
+	}
+	if w := requete(h, "POST", "/profile/ssh-config/token", url.Values{}, c); w.Code != http.StatusForbidden {
+		t.Fatalf("jeton sans élévation : %d", w.Code)
+	}
+	if n := entier(t, d, `SELECT (SELECT COUNT(*) FROM cles_ssh) + (SELECT COUNT(*) FROM jetons_config_ssh)`); n != 0 {
+		t.Fatalf("%d lignes sans élévation", n)
+	}
+	jeton := eleve(t, d, c)
+	form.Set("elevation", jeton)
+	if w := requete(h, "POST", "/profile/keys", form, c); w.Code != http.StatusOK {
+		t.Fatalf("clé : %d", w.Code)
+	}
+	if w := requete(h, "POST", "/profile/ssh-config/token", url.Values{"elevation": {jeton}}, c); w.Code != http.StatusOK {
+		t.Fatalf("jeton : %d", w.Code)
+	}
+	limite := time.After(2 * time.Second)
+	for vu := false; !vu; {
+		select {
+		case e := <-recus:
+			vu = e.Type == evenements.CompteSecurite && e.SujetID != nil && *e.SujetID == id &&
+				e.Detail["action"] == "ssh_key_added" && e.Detail["empreinte"] == empreinte
+		case <-limite:
+			t.Fatal("pas de compte.securite pour la clé ajoutée")
+		}
+	}
+}
+
 func TestAjouterCle(t *testing.T) {
 	d, h := hub(t)
 	id, c := compte(t, d, "Bruno", "technicien")
+	jt := eleve(t, d, c)
 	cle, empreinte := cleED25519(t, "technicien@portable")
 
-	w := requete(h, "POST", "/profile/keys", url.Values{"nom": {"portable"}, "cle": {"\n" + cle + "\n"}}, c)
+	w := requete(h, "POST", "/profile/keys", url.Values{"elevation": {jt}, "nom": {"portable"}, "cle": {"\n" + cle + "\n"}}, c)
 	if w.Code != http.StatusOK {
 		t.Fatalf("statut %d", w.Code)
 	}
@@ -60,11 +101,11 @@ func TestAjouterCle(t *testing.T) {
 		t.Fatalf("type %q empreinte %q", typ, enBase)
 	}
 
-	w = requete(h, "POST", "/profile/keys", url.Values{"nom": {"Autre"}, "cle": {"ssh-ed25519 pas-une-cle"}}, c)
+	w = requete(h, "POST", "/profile/keys", url.Values{"elevation": {jt}, "nom": {"Autre"}, "cle": {"ssh-ed25519 pas-une-cle"}}, c)
 	if w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "Clé SSH invalide") {
 		t.Fatalf("clé invalide : %d", w.Code)
 	}
-	w = requete(h, "POST", "/profile/keys", url.Values{"nom": {"Encore"}, "cle": {cle}}, c)
+	w = requete(h, "POST", "/profile/keys", url.Values{"elevation": {jt}, "nom": {"Encore"}, "cle": {cle}}, c)
 	if w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), "Clé déjà enregistrée") {
 		t.Fatalf("doublon : %d", w.Code)
 	}
@@ -73,7 +114,7 @@ func TestAjouterCle(t *testing.T) {
 	}
 	// Without a name, the key's comment serves as the name.
 	autre, _ := cleED25519(t, "atelier")
-	requete(h, "POST", "/profile/keys", url.Values{"cle": {autre}}, c)
+	requete(h, "POST", "/profile/keys", url.Values{"elevation": {jt}, "cle": {autre}}, c)
 	if n := entier(t, d, `SELECT COUNT(*) FROM cles_ssh WHERE nom = 'atelier'`); n != 1 {
 		t.Fatal("nom tiré du commentaire")
 	}
@@ -85,9 +126,10 @@ func TestAjouterCle(t *testing.T) {
 func TestRetirerCle(t *testing.T) {
 	d, h := hub(t)
 	_, c := compte(t, d, "Bruno", "technicien")
+	jt := eleve(t, d, c)
 	_, cLea := compte(t, d, "Léa", "technicien")
 	cle, empreinte := cleED25519(t, "portable")
-	requete(h, "POST", "/profile/keys", url.Values{"nom": {"portable"}, "cle": {cle}}, c)
+	requete(h, "POST", "/profile/keys", url.Values{"elevation": {jt}, "nom": {"portable"}, "cle": {cle}}, c)
 	id := entier(t, d, `SELECT id FROM cles_ssh`)
 
 	// Someone else's key: not found.
@@ -102,7 +144,7 @@ func TestRetirerCle(t *testing.T) {
 		t.Fatal("ligne absente ou non marquée")
 	}
 	// A removed key can be added again.
-	if w := requete(h, "POST", "/profile/keys", url.Values{"nom": {"portable"}, "cle": {cle}}, c); w.Code != http.StatusOK {
+	if w := requete(h, "POST", "/profile/keys", url.Values{"elevation": {jt}, "nom": {"portable"}, "cle": {cle}}, c); w.Code != http.StatusOK {
 		t.Fatalf("rajout : %d", w.Code)
 	}
 }

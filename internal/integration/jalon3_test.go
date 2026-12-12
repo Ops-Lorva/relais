@@ -501,7 +501,7 @@ func TestBoutEnBoutBoitier(t *testing.T) {
 		"pin": {pinLea}, "confirmation": {pinLea}, "elevation": {lea.elever()},
 	}), http.StatusOK)
 	cle := cleSSHTest(t, "lea@poste")
-	exiger(t, "clé SSH de Léa", lea.post("/profile/keys", url.Values{"nom": {"poste"}, "cle": {cle}}), http.StatusOK)
+	exiger(t, "clé SSH de Léa", lea.post("/profile/keys", url.Values{"nom": {"poste"}, "cle": {cle}, "elevation": {lea.elever()}}), http.StatusOK)
 	var leaID int64
 	if err := h.D.DB.QueryRow(`SELECT id FROM utilisateurs WHERE nom = 'Léa'`).Scan(&leaID); err != nil {
 		t.Fatal(err)

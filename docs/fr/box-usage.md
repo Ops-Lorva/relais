@@ -238,6 +238,8 @@ Mon compte › Accès terrain donne l'empreinte du rebond. « Config SSH » y t�
 1. Ajoutez `Include ~/.ssh/relais.conf` en tête de `~/.ssh/config`.
 2. Puis `ssh relais-07`.
 
+Y ajouter une clé SSH, et tirer le jeton qui récupère `relais.conf` avec `curl`, redemandent le second facteur. Chaque clé ajoutée envoie un mail à son titulaire.
+
 **Clé du rebond.** Le hub tire sa clé d'hôte Ed25519 au premier démarrage. Il la garde dans sa base, scellée par la clé maîtresse : elle survit à une mise à jour et à une restauration.
 
 Au premier `ssh -J`, comparez l'empreinte `SHA256:…` qu'affiche ssh avec celle de la carte « Rebond SSH » (Mon compte › Accès terrain). Ou, avant :

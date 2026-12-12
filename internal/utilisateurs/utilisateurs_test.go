@@ -625,8 +625,9 @@ func TestPublicationDroits(t *testing.T) {
 func TestPublicationCleRetiree(t *testing.T) {
 	d, h := hub(t)
 	bruno, c := compte(t, d, "Bruno", "technicien")
+	jt := eleve(t, d, c)
 	cle, empreinte := cleED25519(t, "portable")
-	requete(h, "POST", "/profile/keys", url.Values{"nom": {"portable"}, "cle": {cle}}, c)
+	requete(h, "POST", "/profile/keys", url.Values{"elevation": {jt}, "nom": {"portable"}, "cle": {cle}}, c)
 	id := entier(t, d, `SELECT id FROM cles_ssh`)
 	evts := evenementsRecus(d, evenements.UtilisateurCleRetiree)
 	if w := requete(h, "POST", "/profile/keys/"+itoa(id)+"/remove", url.Values{}, c); w.Code != http.StatusOK {

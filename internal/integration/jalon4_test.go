@@ -387,7 +387,7 @@ func TestToutParLeSecours(t *testing.T) {
 	lea := creerTechnicien(t, h, admin, "Léa", atelier)
 	cle := cleSSHJ4(t)
 	exiger(t, "clé SSH de Léa", lea.post("/profile/keys", url.Values{
-		"nom": {"poste"}, "cle": {strings.TrimSpace(string(ssh.MarshalAuthorizedKey(cle.PublicKey()))) + " lea@poste"},
+		"nom": {"poste"}, "cle": {strings.TrimSpace(string(ssh.MarshalAuthorizedKey(cle.PublicKey()))) + " lea@poste"}, "elevation": {lea.elever()},
 	}), http.StatusOK)
 
 	// Box paired without a tunnel: it only knows the public URL.

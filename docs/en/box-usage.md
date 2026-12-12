@@ -238,6 +238,8 @@ My account › Field access gives the jump host's fingerprint. "SSH config" ther
 1. Add `Include ~/.ssh/relais.conf` at the top of `~/.ssh/config`.
 2. Then `ssh relais-07`.
 
+Adding an SSH key there, and drawing the token that fetches `relais.conf` with `curl`, ask for the second factor again. Each key added mails its owner.
+
 **Jump host key.** The hub draws its Ed25519 host key at first start. It keeps it in its database, sealed by the master key: it survives an update and a restore.
 
 On the first `ssh -J`, compare the `SHA256:…` fingerprint ssh shows with the one of the "SSH jump" card (My account › Field access). Or, beforehand:

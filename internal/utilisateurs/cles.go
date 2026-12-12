@@ -54,8 +54,8 @@ func typeCourt(t string) string {
 	return strings.TrimPrefix(t, "ssh-")
 }
 
-// ajouterCle records a key for the user; the name defaults to the key's
-// comment.
+// ajouterCle records a key for the user (under elevation); the name
+// defaults to the key's comment.
 func ajouterCle(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	ctx := r.Context()
 	u := app.UtilisateurDe(ctx)
@@ -85,6 +85,9 @@ func ajouterCle(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 		erreurInterne(w, r, err)
 		return
 	}
+	// A key opens the jump host and the boxes: its owner is told.
+	d.Evenements.Publier(evenements.Evenement{Type: evenements.CompteSecurite, Quand: time.Now(), SujetID: &u.ID, ActeurID: &u.ID,
+		Acteur: u.Nom, Detail: map[string]string{"action": "ssh_key_added", "empreinte": empreinte}})
 	pageProfil(w, r, d, http.StatusOK, i18n.TC(ctx, "profile.keys.added"), false)
 }
 

@@ -82,13 +82,14 @@ func TestConfigSSHProfil(t *testing.T) {
 func TestConfigSSHJeton(t *testing.T) {
 	d, h := hub(t)
 	id, c := compte(t, d, "Lea", "technicien")
+	jt := eleve(t, d, c)
 	parcConfig(t, d, id)
 
 	if w := parJeton(h, "", "192.0.2.1"); w.Code != http.StatusUnauthorized {
 		t.Fatalf("sans jeton : statut %d", w.Code)
 	}
 
-	w := requete(h, "POST", "/profile/ssh-config/token", url.Values{}, c)
+	w := requete(h, "POST", "/profile/ssh-config/token", url.Values{"elevation": {jt}}, c)
 	if w.Code != http.StatusOK || w.Header().Get("Cache-Control") != "no-store" {
 		t.Fatalf("statut %d, Cache-Control %q", w.Code, w.Header().Get("Cache-Control"))
 	}
@@ -159,7 +160,7 @@ func TestConfigSSHJeton(t *testing.T) {
 	}
 
 	// A new token revokes the old one; the revocation cuts the new one.
-	m = jetonAffiche.FindStringSubmatch(requete(h, "POST", "/profile/ssh-config/token", url.Values{}, c).Body.String())
+	m = jetonAffiche.FindStringSubmatch(requete(h, "POST", "/profile/ssh-config/token", url.Values{"elevation": {jt}}, c).Body.String())
 	if m == nil || m[1] == jeton {
 		t.Fatal("nouveau jeton non tiré")
 	}
@@ -188,8 +189,9 @@ func TestDesactiverRevoqueJetonConfig(t *testing.T) {
 	d, h := hub(t)
 	_, admin := compte(t, d, "Bruno", "admin")
 	id, c := compte(t, d, "Lea", "technicien")
+	jt := eleve(t, d, c)
 	parcConfig(t, d, id)
-	m := jetonAffiche.FindStringSubmatch(requete(h, "POST", "/profile/ssh-config/token", url.Values{}, c).Body.String())
+	m := jetonAffiche.FindStringSubmatch(requete(h, "POST", "/profile/ssh-config/token", url.Values{"elevation": {jt}}, c).Body.String())
 	if m == nil {
 		t.Fatal("jeton non affiché")
 	}
@@ -211,8 +213,9 @@ func TestDesactiverRevoqueJetonConfig(t *testing.T) {
 func TestConfigSSHDebit(t *testing.T) {
 	d, h := hub(t)
 	id, c := compte(t, d, "Lea", "technicien")
+	jt := eleve(t, d, c)
 	parcConfig(t, d, id)
-	m := jetonAffiche.FindStringSubmatch(requete(h, "POST", "/profile/ssh-config/token", url.Values{}, c).Body.String())
+	m := jetonAffiche.FindStringSubmatch(requete(h, "POST", "/profile/ssh-config/token", url.Values{"elevation": {jt}}, c).Body.String())
 	if m == nil {
 		t.Fatal("jeton non affiché")
 	}

@@ -32,6 +32,7 @@
   "notifications.value.action.reset": "Restablecimiento",
   "notifications.value.action.password_reset": "Contraseña restablecida",
   "notifications.value.action.password_changed": "Contraseña cambiada",
+  "notifications.value.action.ssh_key_added": "Clave SSH añadida",
   "notifications.value.action.pin_chosen": "Código elegido",
   "notifications.value.action.pin_renewed": "Código renovado",
   "notifications.value.action.codes_renewed": "Códigos de respaldo renovados",
