@@ -4,6 +4,7 @@
 package evenements
 
 import (
+	"context"
 	"log"
 	"sync"
 	"sync/atomic"
@@ -152,11 +153,46 @@ type Evenement struct {
 // tailleFile is the depth of each subscriber's queue.
 const tailleFile = 1024
 
+// garantis are never lost: they take an access away (internal/acces
+// closes terminals and jumps on them). A full queue keeps them aside
+// instead, without bound: they are rare and each one matters.
+var garantis = map[Type]bool{UtilisateurDroits: true, UtilisateurDesactive: true, UtilisateurCleRetiree: true, BoitierDeplace: true}
+
 // Bus distributes the events to its subscribers. A nil bus does nothing.
 type Bus struct {
 	mu      sync.RWMutex
-	abonnes []chan Evenement
+	abonnes []*abonne
 	pertes  atomic.Uint64
+}
+
+// abonne is a subscriber's queue, and what was kept aside for it while
+// the queue was full.
+type abonne struct {
+	c       chan Evenement
+	signal  chan struct{} // capacity 1: something kept aside
+	mu      sync.Mutex
+	reserve []Evenement
+}
+
+func (a *abonne) garder(e Evenement) {
+	a.mu.Lock()
+	a.reserve = append(a.reserve, e)
+	a.mu.Unlock()
+	select {
+	case a.signal <- struct{}{}:
+	default:
+	}
+}
+
+func (a *abonne) prendre() (Evenement, bool) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if len(a.reserve) == 0 {
+		return Evenement{}, false
+	}
+	e := a.reserve[0]
+	a.reserve = a.reserve[1:]
+	return e, true
 }
 
 // NouveauBus returns a bus without subscribers.
@@ -165,7 +201,8 @@ func NouveauBus() *Bus {
 }
 
 // Publier hands e to each subscriber without waiting; a subscriber whose
-// queue is full loses the event, counted in Pertes.
+// queue is full loses the event, counted in Pertes, unless it is one of
+// garantis.
 func (b *Bus) Publier(e Evenement) {
 	if b == nil {
 		return
@@ -175,10 +212,14 @@ func (b *Bus) Publier(e Evenement) {
 	}
 	b.mu.RLock()
 	defer b.mu.RUnlock()
-	for _, c := range b.abonnes {
+	for _, a := range b.abonnes {
 		select {
-		case c <- e:
+		case a.c <- e:
 		default:
+			if garantis[e.Type] {
+				a.garder(e)
+				continue
+			}
 			if n := b.pertes.Add(1); n == 1 || n%tailleFile == 0 {
 				log.Printf("evenements: file d'un abonné pleine, %d événement(s) perdu(s) (dernier : %s)", n, e.Type)
 			}
@@ -193,13 +234,20 @@ func (b *Bus) Abonner(f func(Evenement)) {
 	if b == nil {
 		return
 	}
-	c := make(chan Evenement, tailleFile)
+	a := &abonne{c: make(chan Evenement, tailleFile), signal: make(chan struct{}, 1)}
 	b.mu.Lock()
-	b.abonnes = append(b.abonnes, c)
+	b.abonnes = append(b.abonnes, a)
 	b.mu.Unlock()
 	go func() {
-		for e := range c {
-			appeler(f, e)
+		for {
+			select {
+			case e := <-a.c:
+				appeler(f, e)
+			case <-a.signal:
+			}
+			for e, ok := a.prendre(); ok; e, ok = a.prendre() {
+				appeler(f, e)
+			}
 		}
 	}()
 }
@@ -221,4 +269,33 @@ func (b *Bus) Pertes() uint64 {
 		return 0
 	}
 	return b.pertes.Load()
+}
+
+// pasPertes: interval of the log line that counts the lost events.
+const pasPertes = 15 * time.Minute
+
+// Surveiller writes, every 15 minutes until the end of ctx, a log line
+// with the number of events lost since the start, if there is any.
+func (b *Bus) Surveiller(ctx context.Context) {
+	b.surveiller(ctx, pasPertes, log.Printf)
+}
+
+func (b *Bus) surveiller(ctx context.Context, pas time.Duration, ecrire func(string, ...any)) {
+	if b == nil {
+		return
+	}
+	go func() {
+		t := time.NewTicker(pas)
+		defer t.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-t.C:
+				if n := b.Pertes(); n > 0 {
+					ecrire("evenements: %d event(s) lost since the start (subscriber queue full)", n)
+				}
+			}
+		}
+	}()
 }

@@ -1,6 +1,9 @@
 package evenements
 
 import (
+	"context"
+	"fmt"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -138,5 +141,85 @@ func TestEvenementsInternes(t *testing.T) {
 	}
 	if d, ok := Definir(UtilisateurDroits); !ok || d.Audience != AudienceAdmin || !d.ParDefaut || d.Obligatoire {
 		t.Errorf("%s : %+v", UtilisateurDroits, d)
+	}
+}
+
+// TestAccesJamaisPerdus: the events that take an access away
+// (internal/acces) reach a subscriber whose queue is full, in addition to
+// what it already holds; only the others are lost.
+func TestAccesJamaisPerdus(t *testing.T) {
+	b := NouveauBus()
+	bloque := make(chan struct{})
+	var mu sync.Mutex
+	recus := map[Type]int{}
+	b.Abonner(func(e Evenement) {
+		<-bloque
+		mu.Lock()
+		recus[e.Type]++
+		mu.Unlock()
+	})
+	for range 2 * tailleFile {
+		b.Publier(Evenement{Type: BoitierEnLigne})
+	}
+	perdus := b.Pertes()
+	garantis := []Type{UtilisateurDroits, UtilisateurDesactive, UtilisateurCleRetiree, BoitierDeplace}
+	for _, ty := range garantis {
+		b.Publier(Evenement{Type: ty})
+	}
+	if b.Pertes() != perdus {
+		t.Fatalf("pertes %d après les événements d'accès, %d avant", b.Pertes(), perdus)
+	}
+	close(bloque)
+	limite := time.Now().Add(5 * time.Second)
+	for {
+		mu.Lock()
+		n := 0
+		for _, ty := range garantis {
+			n += recus[ty]
+		}
+		mu.Unlock()
+		if n == len(garantis) {
+			return
+		}
+		if time.Now().After(limite) {
+			t.Fatalf("%d événements d'accès reçus sur %d", n, len(garantis))
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+}
+
+// TestPertesJournalisees: while events have been lost, a periodic log
+// line says how many.
+func TestPertesJournalisees(t *testing.T) {
+	b := NouveauBus()
+	var lignes []string
+	var mu sync.Mutex
+	ecrire := func(format string, v ...any) {
+		mu.Lock()
+		lignes = append(lignes, fmt.Sprintf(format, v...))
+		mu.Unlock()
+	}
+	ctx, arreter := context.WithCancel(context.Background())
+	defer arreter()
+	b.surveiller(ctx, 5*time.Millisecond, ecrire)
+	time.Sleep(30 * time.Millisecond)
+	mu.Lock()
+	if len(lignes) != 0 {
+		t.Fatalf("lignes sans perte : %v", lignes)
+	}
+	mu.Unlock()
+	b.pertes.Add(3)
+	limite := time.Now().Add(2 * time.Second)
+	for {
+		mu.Lock()
+		ok := len(lignes) > 0 && strings.Contains(lignes[0], "3")
+		mu.Unlock()
+		if ok {
+			return
+		}
+		if time.Now().After(limite) {
+			t.Fatal("pertes non journalisées")
+		}
+		time.Sleep(5 * time.Millisecond)
 	}
 }
