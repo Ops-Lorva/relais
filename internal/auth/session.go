@@ -61,9 +61,17 @@ const (
 // by the tests.
 var horloge = time.Now
 
-// session is the request's web session.
+// session is the request's web session; cree, its opening (Unix s).
 type session struct {
 	hash, etat, facteur string
+	cree                int64
+}
+
+// passkeyRecente says whether s was opened with a passkey less than
+// dureeElevation ago: that sign-in is worth a revalidation, the rest of
+// its 12 hours is not (a session left open on a computer).
+func (s *session) passkeyRecente() bool {
+	return s != nil && s.etat == etatOK && s.facteur == "passkey" && horloge().Unix() < s.cree+int64(dureeElevation/time.Second)
 }
 
 type cleSession struct{}
@@ -180,8 +188,8 @@ func utilisateurSession(r *http.Request, d *app.Deps) (*app.Utilisateur, *sessio
 	s := &session{hash: store.HashJeton(c.Value)}
 	var id int64
 	var facteur sql.NullString
-	err = d.DB.QueryRowContext(ctx, `SELECT utilisateur_id, etat, facteur FROM sessions_web WHERE jeton_hash = ? AND expire_le > ?`,
-		s.hash, time.Now().Unix()).Scan(&id, &s.etat, &facteur)
+	err = d.DB.QueryRowContext(ctx, `SELECT utilisateur_id, etat, facteur, cree_le FROM sessions_web WHERE jeton_hash = ? AND expire_le > ?`,
+		s.hash, time.Now().Unix()).Scan(&id, &s.etat, &facteur, &s.cree)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil, "", nil
 	}
@@ -287,7 +295,7 @@ func changerEtat(w http.ResponseWriter, r *http.Request, d *app.Deps, etat, fact
 	if _, err := d.DB.ExecContext(r.Context(), `UPDATE sessions_web SET expire_le = ? WHERE jeton_hash = ?`, time.Now().Unix(), s.hash); err != nil {
 		return err
 	}
-	s.hash, s.etat, s.facteur = hash, etat, facteur
+	s.hash, s.etat, s.facteur, s.cree = hash, etat, facteur, time.Now().Unix()
 	return nil
 }
 

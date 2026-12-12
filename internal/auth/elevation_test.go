@@ -146,6 +146,40 @@ func TestPasskeyDispense(t *testing.T) {
 	if w := requeteJSON(h, "/auth/elevate", nil, nil, c); w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `"jeton"`) {
 		t.Fatalf("élévation sans code : %d %s", w.Code, w.Body.String())
 	}
+	// A token drawn without a code ends with the passkey's 15 minutes.
+	avancer(t, 10*time.Minute)
+	w := requeteJSON(h, "/auth/elevate", nil, nil, c)
+	var tard struct {
+		Jeton string `json:"jeton"`
+	}
+	if w.Code != http.StatusOK || json.Unmarshal(w.Body.Bytes(), &tard) != nil || tard.Jeton == "" {
+		t.Fatalf("élévation sans code à 10 min : %d %s", w.Code, w.Body.String())
+	}
+	// 15 minutes after the sign-in, the passkey is asked again.
+	avancer(t, 6*time.Minute)
+	if w := websocketEleve(h, "/ws/terminal?device=1&port=console1", c, tard.Jeton); w.Code != http.StatusForbidden {
+		t.Fatalf("jeton sans code après 15 min : %d", w.Code)
+	}
+	if w := websocket(h, "/ws/terminal?device=1&port=console1", c); w.Code != http.StatusForbidden {
+		t.Fatalf("session passkey après 15 min : %d", w.Code)
+	}
+	if code, j := lireEtatElevation(t, h, c); code != http.StatusOK || j["libre"] {
+		t.Fatalf("état après 15 min : %d %v", code, j)
+	}
+	if w := requeteJSON(h, "/auth/elevate", nil, nil, c); w.Code == http.StatusOK {
+		t.Fatalf("élévation sans code après 15 min : %d %s", w.Code, w.Body.String())
+	}
+	defi, options = defiPasskey(t, requeteJSON(h, "/auth/elevate/passkey/options", nil, nil, c))
+	w = requeteJSON(h, "/auth/elevate/passkey", map[string]any{"defi": defi, "reponse": json.RawMessage(a.signer(options))}, nil, c)
+	var j struct {
+		Jeton string `json:"jeton"`
+	}
+	if w.Code != http.StatusOK || json.Unmarshal(w.Body.Bytes(), &j) != nil || j.Jeton == "" {
+		t.Fatalf("élévation par passkey après 15 min : %d %s", w.Code, w.Body.String())
+	}
+	if w := websocketEleve(h, "/ws/terminal?device=1&port=console1", c, j.Jeton); w.Code != http.StatusOK {
+		t.Fatalf("jeton passkey après 15 min : %d", w.Code)
+	}
 }
 
 // websocketEleve opens /ws/terminal presenting the elevation token in the

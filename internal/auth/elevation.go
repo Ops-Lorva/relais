@@ -37,7 +37,8 @@ const ProtocoleElevation = "relais.elevation."
 const ProtocoleRelais = "relais"
 
 // ExigerElevation restricts h to sessions revalidated less than 15 min
-// ago: a session opened with a passkey always passes; otherwise an
+// ago: a session opened with a passkey passes for its first 15 min;
+// otherwise an
 // unexpired elevation token of this session is required, in the
 // X-Relais-Elevation header, the "elevation" field or the WebSocket
 // subprotocol; a token in the address is ignored. Failing that: 403
@@ -142,14 +143,15 @@ func elevationValide(r *http.Request, d *app.Deps) (bool, error) {
 	return jetonValide(r, d, jetonElevation(r))
 }
 
-// jetonValide says whether r's session was opened with a passkey or
-// whether jeton is an unexpired elevation token of this session.
+// jetonValide says whether r's session was opened with a passkey less
+// than 15 min ago or whether jeton is an unexpired elevation token of this
+// session.
 func jetonValide(r *http.Request, d *app.Deps, jeton string) (bool, error) {
 	s := sessionDe(r.Context())
 	if s == nil || s.etat != etatOK {
 		return false, nil
 	}
-	if s.facteur == "passkey" {
+	if s.passkeyRecente() {
 		return true, nil
 	}
 	if jeton == "" {
@@ -213,20 +215,20 @@ func (c *controle) monterElevation(mux *http.ServeMux) {
 
 // etatElevation serves GET /auth/elevate/state, outside the limiter:
 // {"libre": true} when the session passes without a token (opened with a
-// passkey). elevation.js relies on it before opening the revalidation
+// passkey less than 15 min ago). elevation.js relies on it before opening the revalidation
 // box, without posting /auth/elevate or eating into the code-entry quota.
 func etatElevation(w http.ResponseWriter, r *http.Request) {
 	s := sessionDe(r.Context())
-	repondreJSON(w, http.StatusOK, map[string]bool{"libre": s != nil && s.etat == etatOK && s.facteur == "passkey"})
+	repondreJSON(w, http.StatusOK, map[string]bool{"libre": s.passkeyRecente()})
 }
 
 // elever serves POST /auth/elevate: without a code, a token for a session
-// opened with a passkey, outside the limiter; otherwise in exchange for a
+// opened with a passkey less than 15 min ago, outside the limiter; otherwise in exchange for a
 // TOTP code, attempts limited.
 func (c *controle) elever(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	u, s := app.UtilisateurDe(ctx), sessionDe(ctx)
-	if s.facteur != "passkey" {
+	if !s.passkeyRecente() {
 		if !c.lim.permettre(app.CleLimite(app.AdresseClient(r, c.lim.fiables)), time.Now()) {
 			ui.Erreur(w, r, http.StatusTooManyRequests, i18n.TC(ctx, "auth.error.too_many"))
 			return
@@ -251,20 +253,24 @@ func (c *controle) elever(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		c.echecs.reussite(u.ID)
+		c.emettreElevation(w, r, 0)
+		return
 	}
-	c.emettreElevation(w, r)
+	// Without a code, the token ends with the passkey's own 15 minutes.
+	c.emettreElevation(w, r, s.cree+int64(dureeElevation/time.Second))
 }
 
 // eleverPasskey serves POST /auth/elevate/passkey.
 func (c *controle) eleverPasskey(w http.ResponseWriter, r *http.Request) {
 	if c.verifierPasskey(w, r, "elevation") {
-		c.emettreElevation(w, r)
+		c.emettreElevation(w, r, 0)
 	}
 }
 
 // emettreElevation creates an elevation token bound to the session and
-// returns it as JSON: {"jeton": …, "expire": <Unix s>}.
-func (c *controle) emettreElevation(w http.ResponseWriter, r *http.Request) {
+// returns it as JSON: {"jeton": …, "expire": <Unix s>}; it expires after
+// dureeElevation, or at jusqua (Unix s) if that comes first and is not 0.
+func (c *controle) emettreElevation(w http.ResponseWriter, r *http.Request, jusqua int64) {
 	b := make([]byte, tailleJeton)
 	if _, err := rand.Read(b); err != nil {
 		erreurInterne(w, r, err)
@@ -273,6 +279,9 @@ func (c *controle) emettreElevation(w http.ResponseWriter, r *http.Request) {
 	jeton := base64.RawURLEncoding.EncodeToString(b)
 	maintenant := horloge()
 	expire := maintenant.Add(dureeElevation).Unix()
+	if jusqua != 0 && jusqua < expire {
+		expire = jusqua
+	}
 	if _, err := c.d.DB.ExecContext(r.Context(), `INSERT INTO elevations (jeton_hash, session_hash, cree_le, expire_le) VALUES (?, ?, ?, ?)`,
 		store.HashJeton(jeton), sessionDe(r.Context()).hash, maintenant.Unix(), expire); err != nil {
 		erreurInterne(w, r, err)
