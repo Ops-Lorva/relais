@@ -228,9 +228,10 @@ func TestPasswordResetNoEnumeration(t *testing.T) {
 	if n != 1 {
 		t.Error("token not stored hashed")
 	}
+	// Two requests, two live links: a new one does not cancel the first.
 	d.DB.QueryRow(`SELECT COUNT(*) FROM password_resets WHERE user_id = 1 AND used_at IS NULL AND cancelled_at IS NULL`).Scan(&n)
-	if n != 1 {
-		t.Errorf("%d live tokens", n)
+	if n != 2 {
+		t.Errorf("%d live tokens, want 2", n)
 	}
 	d.DB.QueryRow(`SELECT COUNT(*) FROM password_resets WHERE user_id IN (2, 40)`).Scan(&n)
 	if n != 0 {
@@ -322,39 +323,80 @@ func TestPasswordResetClientAccount(t *testing.T) {
 	}
 }
 
-// A new request cancels the previous link; an expired link serves no
+// A new request keeps the previous link alive, so that a third party
+// asking for the victim's address cannot kill the link just received;
+// using one link cancels every other one; an expired link serves no
 // more; a disabled account no longer uses a link it got before.
 func TestPasswordResetExpiryAndReplacement(t *testing.T) {
 	d, _, envoyer, ask := resetHub(t)
 	ok := url.Values{"mot_de_passe": {"a new password, long"}, "confirmation": {"a new password, long"}}
-	ask("admin@example.test", "192.0.2.1")
-	premier := resetLink(t, d, "admin@example.test")
-	ask("admin@example.test", "192.0.2.2")
-	second := resetLink(t, d, "admin@example.test")
-	if premier == second {
+	var liens []string
+	for k := 0; k < 3; k++ {
+		ask("admin@example.test", "192.0.2."+string(rune('1'+k)))
+		liens = append(liens, resetLink(t, d, "admin@example.test"))
+	}
+	premier, second, troisieme := liens[0], liens[1], liens[2]
+	if premier == second || second == troisieme {
 		t.Fatal("same link twice")
 	}
-	if w := envoyer("GET", premier, nil, 0); w.Code != http.StatusNotFound {
-		t.Errorf("replaced link: %d", w.Code)
+	if w := envoyer("GET", premier, nil, 0); w.Code != http.StatusOK {
+		t.Errorf("first link after later requests: %d", w.Code)
 	}
-	if _, err := d.DB.Exec(`UPDATE password_resets SET expires_at = ? WHERE used_at IS NULL AND cancelled_at IS NULL`, time.Now().Unix()-1); err != nil {
+	var expire, cree int64
+	hashSecond := store.HashJeton(strings.TrimPrefix(second, "/login/reset/"))
+	d.DB.QueryRow(`SELECT created_at, expires_at FROM password_resets WHERE token_hash = ?`, hashSecond).Scan(&cree, &expire)
+	if expire-cree != 3600 {
+		t.Errorf("link valid %d s", expire-cree)
+	}
+	if _, err := d.DB.Exec(`UPDATE password_resets SET expires_at = ? WHERE token_hash = ?`, time.Now().Unix()-1, hashSecond); err != nil {
 		t.Fatal(err)
 	}
 	if w := envoyer("POST", second, ok, 0); w.Code != http.StatusNotFound {
 		t.Errorf("expired link: %d", w.Code)
-	}
-	var expire, cree int64
-	ask("admin@example.test", "192.0.2.3")
-	troisieme := resetLink(t, d, "admin@example.test")
-	d.DB.QueryRow(`SELECT created_at, expires_at FROM password_resets WHERE used_at IS NULL AND cancelled_at IS NULL`).Scan(&cree, &expire)
-	if expire-cree != 3600 {
-		t.Errorf("link valid %d s", expire-cree)
 	}
 	if _, err := d.DB.Exec(`UPDATE utilisateurs SET actif = 0 WHERE id = 1`); err != nil {
 		t.Fatal(err)
 	}
 	if w := envoyer("POST", troisieme, ok, 0); w.Code != http.StatusNotFound {
 		t.Errorf("link of a disabled account: %d", w.Code)
+	}
+	if _, err := d.DB.Exec(`UPDATE utilisateurs SET actif = 1 WHERE id = 1`); err != nil {
+		t.Fatal(err)
+	}
+	if w := envoyer("POST", premier, ok, 0); w.Code != http.StatusSeeOther {
+		t.Fatalf("first link after later requests: %d", w.Code)
+	}
+	if w := envoyer("GET", troisieme, nil, 0); w.Code != http.StatusNotFound {
+		t.Errorf("other link after a use: %d", w.Code)
+	}
+	var n int
+	d.DB.QueryRow(`SELECT COUNT(*) FROM password_resets WHERE user_id = 1 AND used_at IS NULL AND cancelled_at IS NULL AND expires_at > ?`, time.Now().Unix()).Scan(&n)
+	if n != 0 {
+		t.Errorf("%d live tokens after a use", n)
+	}
+}
+
+// The live links of an account stay bounded by the quota even when the
+// in-memory limiter forgot the requests (a restart of the hub).
+func TestPasswordResetLiveLinksBounded(t *testing.T) {
+	d, _, _, ask := resetHub(t)
+	maintenant := time.Now().Unix()
+	for k := 0; k < 3; k++ {
+		if _, err := d.DB.Exec(`INSERT INTO password_resets (token_hash, user_id, created_at, expires_at) VALUES (?, 1, ?, ?)`,
+			store.HashJeton("before restart "+string(rune('a'+k))), maintenant, maintenant+3600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if w := ask("admin@example.test", "192.0.2.1"); w.Code != http.StatusOK {
+		t.Fatalf("request: %d", w.Code)
+	}
+	if n := len(queuedMails(t, d)); n != 0 {
+		t.Errorf("%d mails beyond the live links' bound", n)
+	}
+	var n int
+	d.DB.QueryRow(`SELECT COUNT(*) FROM password_resets WHERE user_id = 1 AND used_at IS NULL AND cancelled_at IS NULL AND expires_at > ?`, maintenant).Scan(&n)
+	if n != 3 {
+		t.Errorf("%d live links, want 3", n)
 	}
 }
 

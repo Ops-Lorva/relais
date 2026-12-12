@@ -25,14 +25,17 @@ import (
 
 // Forgotten password (migration 999_users_password_resets), offered only
 // with a mail server: the account's address gets a single-use link,
-// valid one hour, of which only the hash is stored. The link chooses a new
-// password, closes the account's sessions and elevations and opens none:
-// the next login still asks for the second factor. The answer to a
-// request is the same whatever the address, and comes before any work on
-// the account.
+// valid one hour, of which only the hash is stored. A new request leaves
+// the live links alive (a third party asking for the address must not
+// kill the link the owner just received); at most resetsPerAccount live
+// at once. The link chooses a new password, cancels the account's other
+// links, closes its sessions and elevations and opens none: the next
+// login still asks for the second factor. The answer to a request is the
+// same whatever the address, and comes before any work on the account.
 const (
 	resetDuration = time.Hour
-	// resetsPerAccount requests per hour reach one address.
+	// resetsPerAccount requests per hour reach one address, and as many
+	// links live at once for one account.
 	resetsPerAccount = 3
 )
 
@@ -101,8 +104,9 @@ func demanderReset(w http.ResponseWriter, r *http.Request, d *app.Deps, parCompt
 }
 
 // envoyerReset draws a link for the active account of email, whose
-// invitation was accepted, cancels its previous one and mails it; nothing
-// for any other address.
+// invitation was accepted, and mails it; nothing for any other address,
+// nor while the account already has resetsPerAccount live links (the
+// limiter is in memory, the table survives a restart).
 func envoyerReset(ctx context.Context, d *app.Deps, email, base string) error {
 	var id int64
 	var actif bool
@@ -125,9 +129,13 @@ func envoyerReset(ctx context.Context, d *app.Deps, email, base string) error {
 	}
 	defer tx.Rollback()
 	maintenant := time.Now()
-	if _, err := tx.ExecContext(ctx, `UPDATE password_resets SET cancelled_at = ? WHERE user_id = ? AND used_at IS NULL AND cancelled_at IS NULL`,
-		maintenant.Unix(), id); err != nil {
+	var vivants int
+	if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM password_resets WHERE user_id = ? AND used_at IS NULL AND cancelled_at IS NULL AND expires_at > ?`,
+		id, maintenant.Unix()).Scan(&vivants); err != nil {
 		return err
+	}
+	if vivants >= resetsPerAccount {
+		return nil
 	}
 	if _, err := tx.ExecContext(ctx, `INSERT INTO password_resets (token_hash, user_id, created_at, expires_at) VALUES (?, ?, ?, ?)`,
 		store.HashJeton(jeton), id, maintenant.Unix(), maintenant.Add(resetDuration).Unix()); err != nil {
@@ -194,8 +202,9 @@ func afficherReset(w http.ResponseWriter, r *http.Request, code int, c resetComp
 		Donnees: vueReset{Jeton: c.Jeton, Email: c.Email}})
 }
 
-// appliquerReset sets the new password, consumes the link and closes the
-// account's sessions and elevations, in one transaction; then journal and
+// appliquerReset sets the new password, consumes the link, cancels the
+// account's other links and closes its sessions and elevations, in one
+// transaction; then journal and
 // compte.securite. Back to the login page, without a session.
 func appliquerReset(w http.ResponseWriter, r *http.Request, d *app.Deps, c resetCompte) {
 	ctx := r.Context()
@@ -239,6 +248,7 @@ func appliquerReset(w http.ResponseWriter, r *http.Request, d *app.Deps, c reset
 			return false, err
 		}
 		for _, q := range []string{
+			`UPDATE password_resets SET cancelled_at = ?1 WHERE user_id = ?2 AND used_at IS NULL AND cancelled_at IS NULL`,
 			`UPDATE elevations SET expire_le = ?1 WHERE expire_le > ?1
 				AND session_hash IN (SELECT jeton_hash FROM sessions_web WHERE utilisateur_id = ?2)`,
 			`UPDATE sessions_web SET expire_le = ?1 WHERE utilisateur_id = ?2 AND expire_le > ?1`,
