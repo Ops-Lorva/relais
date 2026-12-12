@@ -41,6 +41,17 @@ func compte(t *testing.T, d *app.Deps, nom, role string) (int64, *http.Cookie) {
 	return id, &http.Cookie{Name: "relais_session", Value: jeton}
 }
 
+// compteEleve is compte with a session opened by passkey, which passes
+// the elevation (creating an account sets its role and group).
+func compteEleve(t *testing.T, d *app.Deps, nom, role string) (int64, *http.Cookie) {
+	t.Helper()
+	id, c := compte(t, d, nom, role)
+	if _, err := d.DB.Exec(`UPDATE sessions_web SET facteur = 'passkey' WHERE jeton_hash = ?`, store.HashJeton(c.Value)); err != nil {
+		t.Fatal(err)
+	}
+	return id, c
+}
+
 func requete(h http.Handler, methode, chemin string, form url.Values, c *http.Cookie) *httptest.ResponseRecorder {
 	corps := ""
 	if form != nil {
@@ -113,7 +124,7 @@ func TestCreerMotDePasseRegle(t *testing.T) {
 
 func TestCreerParFormulaire(t *testing.T) {
 	d, h := hub(t)
-	_, admin := compte(t, d, "Bruno", "admin")
+	_, admin := compteEleve(t, d, "Bruno", "admin")
 	w := requete(h, "POST", "/users", url.Values{"nom": {"Léa"}, "email": {"lea@exemple.fr"}, "role": {"technicien"}, "acces": {"tous"}}, admin)
 	if w.Code != http.StatusOK {
 		t.Fatalf("statut %d", w.Code)
@@ -133,7 +144,7 @@ func TestCreerParFormulaire(t *testing.T) {
 
 func TestEmailEnDouble(t *testing.T) {
 	d, h := hub(t)
-	_, admin := compte(t, d, "Bruno", "admin")
+	_, admin := compteEleve(t, d, "Bruno", "admin")
 	w := requete(h, "POST", "/users", url.Values{"nom": {"Autre"}, "email": {"Bruno@exemple.fr"}, "role": {"technicien"}, "acces": {"tous"}}, admin)
 	if w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), "Cette adresse e-mail existe déjà") {
 		t.Fatalf("statut %d", w.Code)
@@ -145,7 +156,7 @@ func TestEmailEnDouble(t *testing.T) {
 
 func TestDernierAdmin(t *testing.T) {
 	d, h := hub(t)
-	id, admin := compte(t, d, "Bruno", "admin")
+	id, admin := compteEleve(t, d, "Bruno", "admin")
 	chemin := "/users/" + itoa(id)
 	w := requete(h, "POST", chemin, url.Values{"role": {"technicien"}, "acces": {"tous"}}, admin)
 	if w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), "Il faut au moins un admin actif") {
@@ -159,7 +170,7 @@ func TestDernierAdmin(t *testing.T) {
 		t.Fatal("admin modifié")
 	}
 	// With a second admin, demoting the first goes through.
-	compte(t, d, "Léa", "admin")
+	compteEleve(t, d, "Léa", "admin")
 	if w := requete(h, "POST", chemin, url.Values{"role": {"technicien"}, "acces": {"tous"}}, admin); w.Code != http.StatusOK {
 		t.Fatalf("rétrograder avec un second admin : %d", w.Code)
 	}
@@ -507,7 +518,7 @@ func facteurs(t *testing.T, d *app.Deps, id int64, n, p int) {
 
 func TestColonneDeuxFA(t *testing.T) {
 	d, h := hub(t)
-	bruno, admin := compte(t, d, "Bruno", "admin")
+	bruno, admin := compteEleve(t, d, "Bruno", "admin")
 	lea, _ := compte(t, d, "Léa", "technicien")
 	marc, _ := compte(t, d, "Marc", "technicien")
 	compte(t, d, "Nina", "technicien")
@@ -668,7 +679,7 @@ func TestComptesSitesCouverts(t *testing.T) {
 // ignored.
 func TestCompteCreeLangueDeLAdmin(t *testing.T) {
 	d, h := hub(t)
-	adminID, admin := compte(t, d, "Bruno", "admin")
+	adminID, admin := compteEleve(t, d, "Bruno", "admin")
 	if _, err := d.DB.Exec(`UPDATE utilisateurs SET langue = 'en' WHERE id = ?`, adminID); err != nil {
 		t.Fatal(err)
 	}
@@ -690,7 +701,7 @@ func TestCompteCreeLangueDeLAdmin(t *testing.T) {
 // language of the admin who created the account.
 func TestInvitationLangueDeLAdmin(t *testing.T) {
 	d, h := hub(t)
-	adminID, admin := compte(t, d, "Bruno", "admin")
+	adminID, admin := compteEleve(t, d, "Bruno", "admin")
 	if _, err := d.DB.Exec(`UPDATE utilisateurs SET langue = 'en' WHERE id = ?`, adminID); err != nil {
 		t.Fatal(err)
 	}

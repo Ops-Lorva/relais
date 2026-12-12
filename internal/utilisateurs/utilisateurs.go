@@ -352,6 +352,11 @@ func rendreFiche(w http.ResponseWriter, r *http.Request, d *app.Deps, code int, 
 		erreurInterne(w, r, err)
 		return
 	}
+	// Only an admin gives the Administrator group: not offered to the others,
+	// unless the account already has it.
+	if !app.UtilisateurDe(ctx).EstAdmin() && (v.Compte == nil || v.Compte.Role != "admin") {
+		v.Groupes = slices.DeleteFunc(v.Groupes, func(g groupeDroits) bool { return g.ID == droits.GroupeAdministrateur })
+	}
 	if v.Saisie.Groupe == 0 {
 		// Form that only posted the role: the role's group, or the account's if
 		// it suits.
@@ -533,6 +538,16 @@ func creer(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 		rendreFiche(w, r, d, http.StatusOK, 0, "", vueFiche{Saisie: s}, sel, x.Q, x.Action == "?")
 		return
 	}
+	// A creation sets a role and a rights group: only an admin gives the
+	// Administrator group, under elevation in any case.
+	if err == nil && x.Role == "admin" && !u.EstAdmin() {
+		ui.Erreur(w, r, http.StatusForbidden, i18n.TC(ctx, "auth.error.forbidden"))
+		return
+	}
+	if err == nil && !auth.Eleve(ctx) {
+		auth.ExigerElevation(d, func(w http.ResponseWriter, r *http.Request) { creer(w, r, d) })(w, r)
+		return
+	}
 	if err == nil {
 		var id int64
 		id, _, err = Creer(ctx, d, Nouveau{Nom: s.Nom, Email: s.Email, Role: x.Role, Groupe: x.Groupe, TousSites: x.Tous, Sites: x.Sel.Sites, Langue: i18n.LangueDe(ctx)}, u.ID)
@@ -605,6 +620,24 @@ func modifier(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 		}
 		rendreFiche(w, r, d, http.StatusOK, id, "", vueFiche{Saisie: s}, sel, x.Q, x.Action == "?")
 		return
+	}
+	// Role or rights group set or changed: only an admin gives the
+	// Administrator group, under elevation in any case.
+	if err == nil {
+		var ancienRole string
+		var ancienGroupe int64
+		switch e := d.DB.QueryRowContext(ctx, `SELECT role, IFNULL(groupe_droits_id, 0) FROM utilisateurs WHERE id = ?`, id).Scan(&ancienRole, &ancienGroupe); {
+		case errors.Is(e, sql.ErrNoRows):
+		case e != nil:
+			erreurInterne(w, r, e)
+			return
+		case x.Role == "admin" && ancienRole != "admin" && !u.EstAdmin():
+			ui.Erreur(w, r, http.StatusForbidden, i18n.TC(ctx, "auth.error.forbidden"))
+			return
+		case (x.Role != ancienRole || (x.Groupe != 0 && x.Groupe != ancienGroupe)) && !auth.Eleve(ctx):
+			auth.ExigerElevation(d, func(w http.ResponseWriter, r *http.Request) { modifier(w, r, d) })(w, r)
+			return
+		}
 	}
 	// Name and address only change if they are posted.
 	_, avecNom := r.PostForm["nom"]
@@ -684,10 +717,19 @@ func modifier(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 		erreurInterne(w, r, err)
 		return
 	}
-	// Internal: internal/acces closes what the account no longer sees.
+	// internal/acces closes what the account no longer sees; the admins are
+	// notified (catalog).
 	d.Evenements.Publier(evenements.Evenement{Type: evenements.UtilisateurDroits, Quand: time.Now(), SujetID: &id, ActeurID: &u.ID,
-		Acteur: u.Nom, Detail: map[string]string{"nom": nom}})
+		Acteur: u.Nom, Detail: map[string]string{"nom": nom, "groupe": nomGroupeDroits(ctx, d, id)}})
 	ficheEnregistree(w, r, d, http.StatusOK, id, i18n.TC(ctx, "users.saved"), false, nil)
+}
+
+// nomGroupeDroits returns the name of account id's rights group, "" if
+// unreadable (detail of utilisateur.droits).
+func nomGroupeDroits(ctx context.Context, d *app.Deps, id int64) string {
+	var nom string
+	d.DB.QueryRowContext(ctx, `SELECT g.nom FROM utilisateurs u JOIN groupes_droits g ON g.id = u.groupe_droits_id WHERE u.id = ?`, id).Scan(&nom)
+	return nom
 }
 
 // ecrireIdentite changes the posted name and address of account id.

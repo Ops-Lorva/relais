@@ -52,6 +52,7 @@
   "notifications.events.terminal.ouvert": "Consola abierta",
   "notifications.events.utilisateur.cree": "Cuenta creada",
   "notifications.events.utilisateur.desactive": "Cuenta desactivada",
+  "notifications.events.utilisateur.droits": "Permisos modificados",
   "notifications.events.connexion.echecs": "Fallos de inicio de sesión",
   "notifications.events.compte.securite": "Seguridad de la cuenta",
   "notifications.events.reglages.modifies": "Ajustes modificados",

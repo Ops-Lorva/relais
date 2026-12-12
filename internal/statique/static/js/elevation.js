@@ -240,7 +240,13 @@
     var j = jeton();
     if (j) { remplir(form, j); garderEnvoi(form, bouton); return; }
     ev.preventDefault();
-    obtenir().then(function (j) { remplir(form, j); garderEnvoi(form, bouton); form.submit(); }, function () {});
+    // requestSubmit keeps the button that submitted (its name and value:
+    // a picker's search is not a save); the token is there by then.
+    obtenir().then(function (j) {
+      remplir(form, j);
+      garderEnvoi(form, bouton);
+      if (bouton && form.requestSubmit) form.requestSubmit(bouton); else form.submit();
+    }, function () {});
   }, true);
 
   document.addEventListener('DOMContentLoaded', function () {

@@ -52,6 +52,7 @@
   "notifications.events.terminal.ouvert": "Console ouverte",
   "notifications.events.utilisateur.cree": "Compte créé",
   "notifications.events.utilisateur.desactive": "Compte désactivé",
+  "notifications.events.utilisateur.droits": "Droits modifiés",
   "notifications.events.connexion.echecs": "Échecs de connexion",
   "notifications.events.compte.securite": "Sécurité du compte",
   "notifications.events.reglages.modifies": "Réglages modifiés",

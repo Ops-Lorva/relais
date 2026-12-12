@@ -162,27 +162,56 @@ func TestParDefaut(t *testing.T) {
 	}
 }
 
-// TestEvenementsInternes: utilisateur.droits and utilisateur.cle_retiree
-// never go out, neither by mail nor by webhook, even entered by hand in a
-// target.
+// TestEvenementsInternes: utilisateur.cle_retiree never goes out, neither
+// by mail nor by webhook, even entered by hand in a target.
 func TestEvenementsInternes(t *testing.T) {
 	d := banc(t)
 	s := nouveauService(d)
 	configurerSMTP(t, d, nouveauFauxSMTP(t, false))
 	webhook(t, d, "Tout", "json", "https://hooks.example.test/x", evenements.BoitierTechnicien)
 	if _, err := d.DB.Exec(`UPDATE webhooks SET evenements = ?`,
-		joindre([]evenements.Type{evenements.UtilisateurDroits, evenements.UtilisateurCleRetiree})); err != nil {
+		joindre([]evenements.Type{evenements.UtilisateurCleRetiree})); err != nil {
 		t.Fatal(err)
 	}
 	lea := int64(2)
-	for _, typ := range []evenements.Type{evenements.UtilisateurDroits, evenements.UtilisateurCleRetiree} {
-		e := evenements.Evenement{Type: typ, SujetID: &lea, Detail: map[string]string{"empreinte": "SHA256:x"}}
-		if err := s.recevoir(context.Background(), e); err != nil {
-			t.Fatal(err)
-		}
+	e := evenements.Evenement{Type: evenements.UtilisateurCleRetiree, SujetID: &lea, Detail: map[string]string{"empreinte": "SHA256:x"}}
+	if err := s.recevoir(context.Background(), e); err != nil {
+		t.Fatal(err)
 	}
 	if n := compter(t, d, `SELECT COUNT(*) FROM envois`); n != 0 {
 		t.Errorf("%d envoi(s)", n)
+	}
+}
+
+// TestDroitsNotifies: utilisateur.droits goes out to the admins only, by
+// default, with the account's name and its rights group.
+func TestDroitsNotifies(t *testing.T) {
+	d := banc(t)
+	s := nouveauService(d)
+	configurerSMTP(t, d, nouveauFauxSMTP(t, false))
+	lea := int64(2)
+	e := evenements.Evenement{Type: evenements.UtilisateurDroits, SujetID: &lea, Acteur: "Bruno", Detail: map[string]string{"nom": "Léa", "groupe": "Administrateur"}}
+	if err := s.recevoir(context.Background(), e); err != nil {
+		t.Fatal(err)
+	}
+	var cibles []string
+	rows, err := d.DB.Query(`SELECT u.role FROM envois e JOIN utilisateurs u ON 'utilisateur:' || u.id = e.cible WHERE e.canal = 'mail' AND e.evenement = ?`, string(evenements.UtilisateurDroits))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for rows.Next() {
+		var r string
+		rows.Scan(&r)
+		cibles = append(cibles, r)
+	}
+	rows.Close()
+	if len(cibles) == 0 {
+		t.Fatal("aucun mail")
+	}
+	for _, r := range cibles {
+		if r != "admin" {
+			t.Errorf("mail à un compte %s", r)
+		}
 	}
 }
 

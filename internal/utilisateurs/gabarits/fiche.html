@@ -2,7 +2,7 @@
 {{define "deuxfa"}}{{if eq .Invitation "attente"}}{{t "users.2fa.invitation_pending"}}{{else if eq .Invitation "expiree"}}{{t "users.2fa.invitation_expired"}}{{else if or .TOTP .Passkeys}}{{if .TOTP}}{{tn "users.2fa.totp" .TOTP}}{{end}}{{if and .TOTP .Passkeys}} + {{end}}{{if .Passkeys}}{{tn "users.2fa.passkey" .Passkeys}}{{end}}{{else}}{{t "users.2fa.to_enrol"}}{{end}}{{end}}
 {{define "contenu"}}{{$v := .Donnees}}{{$c := $v.Compte}}<div class="ph"><h1>{{t "ui.nav.settings"}}</h1></div>
 <div class="split">{{template "sousnav-reglages" (sousnav $.Utilisateur "users")}}<div class="stack">
-<form id="f-compte" method="post" action="{{with $c}}/users/{{.ID}}{{else}}/users{{end}}">{{template "selecteur-defaut" $v.Sel}}
+<form id="f-compte" method="post" action="{{with $c}}/users/{{.ID}}{{else}}/users{{end}}" data-elevation>{{template "selecteur-defaut" $v.Sel}}
 <div class="ph"><h2 class="h2" style="margin:0"><a href="/settings/users">{{t "users.title"}}</a> / {{with $c}}{{.Nom}}{{else}}{{t "users.new"}}{{end}}</h2>
 <div class="r">
 {{- with $c}}{{if .Invitation}}<button class="btn sm" type="submit" form="f-invite">{{t "users.invite.resend"}}</button>{{end}}

@@ -104,7 +104,7 @@ func lien(e evenements.Evenement) string {
 	switch e.Type {
 	case evenements.CompteSecurite, evenements.ConnexionEchecs:
 		return "/account/security"
-	case evenements.UtilisateurCree, evenements.UtilisateurDesactive:
+	case evenements.UtilisateurCree, evenements.UtilisateurDesactive, evenements.UtilisateurDroits:
 		if e.SujetID != nil {
 			return "/settings/users/" + strconv.FormatInt(*e.SujetID, 10)
 		}

@@ -43,7 +43,7 @@ func accepter(h http.Handler, jeton, mdp, confirmation string) *http.Response {
 
 func TestLienAfficheSansSMTP(t *testing.T) {
 	d, h := hub(t)
-	_, admin := compte(t, d, "Bruno", "admin")
+	_, admin := compteEleve(t, d, "Bruno", "admin")
 	id, jeton := inviter(t, d, h, admin)
 
 	var hash, langue string
@@ -74,7 +74,7 @@ func TestLienAfficheSansSMTP(t *testing.T) {
 
 func TestInvitationParMail(t *testing.T) {
 	d, h := hub(t)
-	bruno, admin := compte(t, d, "Bruno", "admin")
+	bruno, admin := compteEleve(t, d, "Bruno", "admin")
 	if err := notifications.EcrireSMTP(context.Background(), d, &app.Utilisateur{ID: bruno, Nom: "Bruno"},
 		notifications.ConfigSMTP{Hote: "smtp.example.test", Port: 587, Securite: "starttls", Expediteur: "relais@example.test"}); err != nil {
 		t.Fatal(err)
@@ -97,7 +97,7 @@ func TestInvitationParMail(t *testing.T) {
 // link, on the host the admin uses, is shown to the admin.
 func TestInvitationMailPublicURLOnly(t *testing.T) {
 	d, h := hub(t)
-	bruno, admin := compte(t, d, "Bruno", "admin")
+	bruno, admin := compteEleve(t, d, "Bruno", "admin")
 	if err := notifications.EcrireSMTP(context.Background(), d, &app.Utilisateur{ID: bruno, Nom: "Bruno"},
 		notifications.ConfigSMTP{Hote: "smtp.example.test", Port: 587, Securite: "starttls", Expediteur: "relais@example.test"}); err != nil {
 		t.Fatal(err)
@@ -131,7 +131,7 @@ func TestInvitationMailPublicURLOnly(t *testing.T) {
 
 func TestInvitationUsageUnique(t *testing.T) {
 	d, h := hub(t)
-	_, admin := compte(t, d, "Bruno", "admin")
+	_, admin := compteEleve(t, d, "Bruno", "admin")
 	id, jeton := inviter(t, d, h, admin)
 
 	w := requete(h, "GET", "/invite/"+jeton, nil, nil)
@@ -176,7 +176,7 @@ func TestInvitationUsageUnique(t *testing.T) {
 
 func TestInvitationExpiree(t *testing.T) {
 	d, h := hub(t)
-	_, admin := compte(t, d, "Bruno", "admin")
+	_, admin := compteEleve(t, d, "Bruno", "admin")
 	_, jeton := inviter(t, d, h, admin)
 	if _, err := d.DB.Exec(`UPDATE invitations SET expire_le = ?`, time.Now().Unix()-1); err != nil {
 		t.Fatal(err)
@@ -191,7 +191,7 @@ func TestInvitationExpiree(t *testing.T) {
 
 func TestInvitationRenvoyee(t *testing.T) {
 	d, h := hub(t)
-	_, admin := compte(t, d, "Bruno", "admin")
+	_, admin := compteEleve(t, d, "Bruno", "admin")
 	id, ancien := inviter(t, d, h, admin)
 
 	w := requete(h, "POST", "/users/"+strconv.FormatInt(id, 10)+"/invite", url.Values{}, admin)
@@ -216,7 +216,7 @@ func TestInvitationRenvoyee(t *testing.T) {
 
 func TestInviteDoitInscrire2FA(t *testing.T) {
 	d, h := hub(t)
-	bruno, admin := compte(t, d, "Bruno", "admin")
+	bruno, admin := compteEleve(t, d, "Bruno", "admin")
 	id, jeton := inviter(t, d, h, admin)
 	recus := make(chan evenements.Evenement, 4)
 	d.Evenements.Abonner(func(e evenements.Evenement) { recus <- e })
@@ -259,7 +259,7 @@ func TestInviteDoitInscrire2FA(t *testing.T) {
 
 func TestMotDePasseInviteRefuseAvantAcceptation(t *testing.T) {
 	d := hubAvecConnexion(t)
-	_, admin := compte(t, d.d, "Bruno", "admin")
+	_, admin := compteEleve(t, d.d, "Bruno", "admin")
 	inviter(t, d.d, d.h, admin)
 	for _, mdp := range []string{"", "!", "un mot de passe assez long"} {
 		w := requete(d.h, "POST", "/login", url.Values{"email": {"lea@exemple.fr"}, "mot_de_passe": {mdp}}, nil)
@@ -271,7 +271,7 @@ func TestMotDePasseInviteRefuseAvantAcceptation(t *testing.T) {
 
 func TestDesactivationAnnuleInvitation(t *testing.T) {
 	d, h := hub(t)
-	_, admin := compte(t, d, "Bruno", "admin")
+	_, admin := compteEleve(t, d, "Bruno", "admin")
 	id, jeton := inviter(t, d, h, admin)
 	recus := make(chan evenements.Evenement, 4)
 	d.Evenements.Abonner(func(e evenements.Evenement) { recus <- e })
@@ -311,7 +311,7 @@ func hubAvecConnexion(t *testing.T) banc {
 // (no-referrer replaces it with null, refused), and null stays refused.
 func TestInvitationEnHTTPSurIP(t *testing.T) {
 	d, h := hub(t)
-	_, admin := compte(t, d, "Bruno", "admin")
+	_, admin := compteEleve(t, d, "Bruno", "admin")
 	_, jeton := inviter(t, d, h, admin)
 
 	if rp := requete(h, "GET", "/invite/"+jeton, nil, nil).Header().Get("Referrer-Policy"); rp != "same-origin" {

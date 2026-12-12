@@ -58,7 +58,7 @@ func TestCatalogueComplet(t *testing.T) {
 		BoitierTechnicien, BoitierPINRefuse, TerminalOuvert, UtilisateurCree, UtilisateurDesactive,
 		ConnexionEchecs, CompteSecurite, ReglagesModifies, TunnelRenumerote, HubSauvegardeEchec,
 		BoitierProfilRetour, BoitierSSH, ExecutionEchec, MajAgentEchec, CleNonReconnue, IsolementReseau,
-		OperationTerminee, OperationEchec, EquipementNonRevenu, CLIRequestPending}
+		OperationTerminee, OperationEchec, EquipementNonRevenu, CLIRequestPending, UtilisateurDroits}
 	vus := map[Type]int{}
 	for _, d := range Catalogue {
 		vus[d.Type]++
@@ -126,15 +126,17 @@ func TestBusNil(t *testing.T) {
 	}
 }
 
-// TestEvenementsInternes: utilisateur.droits and utilisateur.cle_retiree
-// travel on the bus but stay outside the notifications catalog.
+// TestEvenementsInternes: utilisateur.cle_retiree travels on the bus but
+// stays outside the notifications catalog; utilisateur.droits, also read
+// by internal/acces, is notified to the admins, checked by default.
 func TestEvenementsInternes(t *testing.T) {
 	if UtilisateurDroits != "utilisateur.droits" || UtilisateurCleRetiree != "utilisateur.cle_retiree" {
 		t.Fatal("noms des événements internes")
 	}
-	for _, ty := range []Type{UtilisateurDroits, UtilisateurCleRetiree} {
-		if _, ok := Definir(ty); ok {
-			t.Errorf("%s au catalogue", ty)
-		}
+	if _, ok := Definir(UtilisateurCleRetiree); ok {
+		t.Errorf("%s au catalogue", UtilisateurCleRetiree)
+	}
+	if d, ok := Definir(UtilisateurDroits); !ok || d.Audience != AudienceAdmin || !d.ParDefaut || d.Obligatoire {
+		t.Errorf("%s : %+v", UtilisateurDroits, d)
 	}
 }

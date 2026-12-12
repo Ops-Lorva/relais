@@ -58,14 +58,17 @@ const (
 	// MCP step 3. CLIRequestPending: an API key's command request waits for
 	// a human's approval; Detail["request"] (id), ["equipment"] (name).
 	CLIRequestPending Type = "cli.request_pending"
+	// UtilisateurDroits: an account's role, rights group or sites changed
+	// (SujetID; Detail["nom"], ["groupe"] when the account page saved it).
+	// Also read by internal/acces, which closes what the account no longer
+	// sees.
+	UtilisateurDroits Type = "utilisateur.droits"
 )
 
 // Internal events: published on the bus for the hub's subscribers
 // (closing of terminals and jumps, internal/acces), absent from the
 // catalog, hence never notified.
 const (
-	// UtilisateurDroits: sites removed or role changed (SujetID).
-	UtilisateurDroits Type = "utilisateur.droits"
 	// UtilisateurCleRetiree: SSH key removed (SujetID, Detail["empreinte"]).
 	UtilisateurCleRetiree Type = "utilisateur.cle_retiree"
 )
@@ -104,6 +107,7 @@ var Catalogue = []Definition{
 	{TerminalOuvert, AudienceSite, false, false},
 	{UtilisateurCree, AudienceAdmin, true, false},
 	{UtilisateurDesactive, AudienceAdmin, true, false},
+	{UtilisateurDroits, AudienceAdmin, true, false},
 	{ConnexionEchecs, AudienceAdmin | AudienceCompte, true, false},
 	{CompteSecurite, AudienceCompte, true, true},
 	{ReglagesModifies, AudienceAdmin, false, false},

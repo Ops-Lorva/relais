@@ -603,7 +603,7 @@ func creerSite(t *testing.T, admin *navigateur, nom string) int64 {
 func creerTechnicien(t *testing.T, h *hub, admin *navigateur, nom string, sites ...int64) *navigateur {
 	t.Helper()
 	email := strings.ToLower(nom) + "@exemple.test"
-	f := url.Values{"nom": {nom}, "email": {email}, "role": {"technicien"}, "acces": {"certains"}}
+	f := url.Values{"nom": {nom}, "email": {email}, "role": {"technicien"}, "acces": {"certains"}, "elevation": {admin.elever()}}
 	for _, s := range sites {
 		f.Add("sites", strconv.FormatInt(s, 10))
 	}

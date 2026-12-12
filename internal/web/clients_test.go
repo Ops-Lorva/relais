@@ -476,6 +476,11 @@ func TestClientInvitationMail(t *testing.T) {
 	if _, err := d.DB.Exec(`UPDATE utilisateurs SET langue = 'fr' WHERE id = 1`); err != nil {
 		t.Fatal(err)
 	}
+	// Creating an account is elevated: the admin's session as if opened by
+	// passkey.
+	if _, err := d.DB.Exec(`UPDATE sessions_web SET facteur = 'passkey' WHERE utilisateur_id = 1`); err != nil {
+		t.Fatal(err)
+	}
 	if w := envoyer("POST", "/users", url.Values{"nom": {"Léa"}, "email": {"lea@example.test"}, "role": {"technicien"}, "acces": {"tous"}}, 1); w.Code != http.StatusOK {
 		t.Fatalf("technician invitation: %d", w.Code)
 	}

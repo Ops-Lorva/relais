@@ -110,7 +110,8 @@ func TestGroupeDeDroits(t *testing.T) {
 	}
 
 	// The account's sheet sets the group.
-	w := requete(h, "POST", "/users/"+strconv.FormatInt(chefID, 10), url.Values{"groupe": {strconv.FormatInt(gid, 10)}, "acces": {"tous"}}, admin)
+	w := requete(h, "POST", "/users/"+strconv.FormatInt(chefID, 10), url.Values{"groupe": {strconv.FormatInt(gid, 10)}, "acces": {"tous"},
+		"elevation": {eleve(t, d, admin)}}, admin)
 	if g := entier(t, d, `SELECT groupe_droits_id FROM utilisateurs WHERE id = ?`, chefID); w.Code != http.StatusOK || g != gid {
 		t.Fatalf("pose du groupe : %d, groupe %d", w.Code, g)
 	}
