@@ -14,6 +14,7 @@
   "journal.user_disabled": "Désactive un compte",
   "journal.user_enabled": "Réactive un compte",
   "journal.password_changed": "Change son mot de passe",
+  "journal.failures_not_logged": "Échecs non journalisés",
   "journal.ssh_key_added": "Ajoute une clé SSH",
   "journal.ssh_key_removed": "Retire une clé SSH",
   "journal.language_changed": "Change sa langue",

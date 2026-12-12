@@ -13,6 +13,7 @@ import (
 	"github.com/Ops-Lorva/relais/internal/app/apptest"
 	"github.com/Ops-Lorva/relais/internal/auth"
 	"github.com/Ops-Lorva/relais/internal/evenements"
+	"github.com/Ops-Lorva/relais/internal/i18n"
 	"github.com/Ops-Lorva/relais/internal/journal"
 	"github.com/Ops-Lorva/relais/internal/store"
 )
@@ -754,5 +755,15 @@ func TestPINAChangerSignale(t *testing.T) {
 	}
 	if b := requete(h, "GET", "/settings/users", nil, c).Body.String(); strings.Contains(b, "PIN court") {
 		t.Error("PIN court affiché à tort")
+	}
+}
+
+// TestFailuresNotLoggedTranslated: the audit page names the line that sums
+// up the failures the journal's ceiling dropped.
+func TestFailuresNotLoggedTranslated(t *testing.T) {
+	for _, langue := range []string{"en", "fr", "es"} {
+		if l := i18n.T(langue, journal.ActionNonEcrits); l == journal.ActionNonEcrits {
+			t.Errorf("%s: no label", langue)
+		}
 	}
 }
