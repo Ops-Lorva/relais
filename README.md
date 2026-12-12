@@ -2,7 +2,9 @@
 
 # Relais
 
-**Reach the network equipment of a client site remotely (serial console, SSH, network) through a small box left on site, or a lite agent on a server already there.**
+**Self-hosted remote access to your clients' network equipment: serial console, SSH and device web pages, through a small box left on site, or a lite agent on a server already there.**
+
+For IT service providers and network technicians who look after many client sites.
 
 Relais is self-hosted and made of two parts: a **hub**, which you install on your server, and an **agent** on the client site. The agent comes in two forms: a **box** (Raspberry Pi) that anyone can plug in, or the **lite agent**, installed on a server the site already has, when no box can be sent. Either one calls your hub, and your technicians work from their browser. No VPN into the client network, nothing to open on their side.
 
@@ -36,12 +38,14 @@ Below, "box" also stands for a server running the lite agent, within these limit
 - **Signed scripts**: an official catalogue ([`relais-library`](https://github.com/Ops-Lorva/relais-library)) and your own, run on the box with a generated form and live progress.
 - **Network tools**: ping, traceroute, DNS, scan, capture, started from the box page.
 - **Sites**: files and saved configurations of the site, equipment credentials (encrypted, viewable after a second factor, every view logged), access per site or per group of sites.
-- **Site documentation**: networks and Wi-Fi with their load, reserved addresses, equipment and their ports with native and tagged VLANs, links between ports through patch panels, a topology view, racks with a front view and photos. Entered by hand; a network survey from the box, on demand or every night, helps fill it in.
+- **Site documentation**: networks and Wi-Fi with their load, reserved addresses, equipment and their ports with native and tagged VLANs, links between ports through patch panels, a topology view, racks with a front view and photos. Entered by hand; a network survey from the box, on demand or scheduled nightly, lists what it sees, and you choose what becomes a record.
 - **Client accounts**: invite a customer by e-mail from a site's Access tab. They read the documentation and the topology of the sites granted to them, and nothing else: no credential, box, file, session or setting.
 - **MCP server for AI assistants**: an API key per user, carrying that user's rights. The assistant reads the site documentation and writes it (networks, equipment, ports and VLANs, links, files), and runs commands on the site's equipment through the box: read-only ones at once, the others after a person approves them in the hub, or directly in Go mode turned on by the key's owner; reload, erase and the like always wait for a person. It never gets a credential value. See [`docs/en/mcp.md`](docs/en/mcp.md).
 - **Library**: your documents and images, sent to a box in one click.
 - **Fleet**: network profiles, settings and updates of the boxes driven from the hub.
 - **SSH jump**: `ssh -J` through the hub to the box, with your keys.
+- **Notifications** by e-mail or webhook: box offline and back online, a command waiting for approval, rights changed, a failed backup, and more.
+- **Backups**: a complete archive every day, 7 kept by default, each one read back after it is written.
 
 **On site, on the box**
 
@@ -52,10 +56,15 @@ Below, "box" also stands for a server running the lite agent, within these limit
 
 **Security**
 
-- Mandatory second factor (TOTP, passkeys).
+- Mandatory second factor (TOTP or passkeys), asked again before sensitive actions: revealing a credential, adding an SSH key, changing rights or backup settings.
+- Wrong passwords are slowed down per account; the limits survive a restart.
+- Your open sessions are listed in your profile and can be closed; an idle session ends after 2 hours, with its terminals and web screens.
+- A password reset, a second-factor reset or disabling an account revokes its SSH keys, API keys and SSH config tokens. API keys can expire.
 - Forgotten password: a single-use link sent by e-mail, valid one hour, when SMTP and the public URL are set.
 - Rights groups: you decide what each account may do, right by right.
-- Hub data encrypted with a master key that you keep.
+- Audit log of sign-ins, refusals, elevations and every credential view, also written to standard output as JSON for an outside log collector.
+- Hub data encrypted with a master key that you keep; `relais-hub rotate-key` changes it.
+- The hub container runs without capabilities, on a read-only root; the web-screen browser has no network.
 - Scripts and agent updates verified by signature.
 - The box keeps no equipment password.
 
@@ -65,7 +74,7 @@ The trust model, what each mechanism protects and what it does not: [`docs/en/se
 
 ### 1. The hub
 
-You need Docker with Compose v2, a domain name served over HTTPS by a reverse proxy, and a UDP port (51820) open for the tunnel.
+You need Docker with Compose v2, a domain name served over HTTPS by a reverse proxy, UDP port 51820 (box tunnel) and TCP port 2222 (SSH jump host) open.
 
 ```sh
 mkdir relais && cd relais
@@ -74,7 +83,8 @@ curl -fLO https://raw.githubusercontent.com/Ops-Lorva/relais/hub-1.33.1/.env.exa
 curl -fL --create-dirs -o deploy/hub/screen-seccomp.json https://raw.githubusercontent.com/Ops-Lorva/relais/hub-1.33.1/deploy/hub/screen-seccomp.json
 cp .env.example .env && chmod 600 .env
 echo "RELAIS_MASTER_KEY=$(openssl rand -base64 32)" >> .env
-# edit .env: RELAIS_PUBLIC_URL
+# edit .env: RELAIS_PUBLIC_URL and RELAIS_TRUSTED_PROXIES
+# proxy on this machine: uncomment "127.0.0.1:8470:8470" in docker-compose.yml
 docker compose up -d
 docker compose logs relais-hub | grep "jeton d'installation" | tail -n 1
 ```
@@ -100,7 +110,7 @@ Preparing a box and shipping it to a client: [`docs/en/box-install.md`](docs/en/
 
 ### 3. Or the lite agent, on a server you already have
 
-For a server that already has a job (a UniFi controller VM, for instance): amd64 or arm64, Debian 12 or 13, Ubuntu 22.04 to 26.04. Outbound HTTPS only, unprivileged accounts, no listening port, and nothing changed on the host: no firewall, network, hostname or SSH configuration; the installer only adds the missing network tools (`nmap`, `tshark`, `traceroute`, `iputils-ping`) unless `--no-tools`. It gives SSH and telnet to the site's equipment, a shell, the network tools and the neighbours; device web interfaces when the hub renders them; no serial console, scripts, network profiles or self-update.
+For a server that already has a job: amd64 or arm64, Debian 12 or 13, Ubuntu 22.04 to 26.04. Outbound HTTPS only, no listening port, nothing changed on the host. What it does and does not do: the table above.
 
 Installation: [`docs/en/lite-install.md`](docs/en/lite-install.md).
 
@@ -126,14 +136,14 @@ The hub and the agent are released separately:
 
 | Tag | Publishes |
 |---|---|
-| `hub-X.Y.Z` | the image `ghcr.io/ops-lorva/relais-hub:X.Y.Z` |
+| `hub-X.Y.Z` | the images `ghcr.io/ops-lorva/relais-hub:X.Y.Z` and `ghcr.io/ops-lorva/relais-screen:X.Y.Z` |
 | `agent-X.Y.Z` | the `relais-agent` package (arm64, armhf, amd64), the `relais-agent-lite` package (amd64, arm64), the binaries and `relais-sign` |
 
 There is no `latest` image: pin the version in `docker-compose.yml`. An older agent keeps working with a newer hub; upgrade the hub first.
 
-## Roadmap
+## Out of scope
 
-Out of scope: automatic inventory, brands other than Cisco in the official catalogue, mobile app.
+Automatic inventory, brands other than Cisco in the official catalogue, mobile app.
 
 ## Development
 

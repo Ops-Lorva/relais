@@ -2,7 +2,9 @@
 
 # Relais
 
-**Atteindre à distance les équipements réseau d'un site client (console série, SSH, réseau) grâce à un petit boîtier posé sur place, ou à un agent lite sur un serveur déjà présent.**
+**L'accès à distance auto-hébergé aux équipements réseau de vos clients : console série, SSH et pages web des équipements, grâce à un petit boîtier posé sur place, ou à un agent lite sur un serveur déjà présent.**
+
+Pour les prestataires informatiques et les techniciens réseau qui suivent de nombreux sites clients.
 
 Relais est auto-hébergé et se compose de deux pièces : un **hub**, que vous installez sur votre serveur, et un **agent** sur le site du client. L'agent existe sous deux formes : un **boîtier** (Raspberry Pi) que n'importe qui peut brancher, ou l'**agent lite**, installé sur un serveur que le site a déjà, quand on ne peut pas envoyer de boîtier. L'un comme l'autre appelle votre hub, et vos techniciens travaillent depuis leur navigateur. Pas de VPN vers le réseau du client, rien à ouvrir chez lui.
 
@@ -36,12 +38,14 @@ Dans la suite, « boîtier » désigne aussi un serveur qui porte l'agent lite, 
 - **Scripts signés** : un catalogue officiel ([`relais-library`](https://github.com/Ops-Lorva/relais-library)) et les vôtres, lancés sur le boîtier avec un formulaire généré et un suivi en direct.
 - **Outils réseau** : ping, traceroute, DNS, scan, capture, lancés depuis la fiche du boîtier.
 - **Sites** : fichiers et configurations sauvegardées du site, identifiants des équipements (chiffrés, consultables sous second facteur, chaque consultation journalisée), accès par site ou par groupe de sites.
-- **Documentation du site** : réseaux et Wi-Fi avec leur charge, adresses réservées, équipements et leurs ports avec VLAN natif et VLAN tagués, liens entre ports à travers les panneaux de brassage, vue de la topologie, baies avec vue de face et photos. Saisie à la main ; un relevé du réseau par le boîtier, à la demande ou chaque nuit, aide à la remplir.
+- **Documentation du site** : réseaux et Wi-Fi avec leur charge, adresses réservées, équipements et leurs ports avec VLAN natif et VLAN tagués, liens entre ports à travers les panneaux de brassage, vue de la topologie, baies avec vue de face et photos. Saisie à la main ; un relevé du réseau par le boîtier, à la demande ou programmé chaque nuit, liste ce qu'il voit, et vous choisissez ce qui devient une fiche.
 - **Comptes client** : invitez un client par e-mail depuis l'onglet Accès d'un site. Il lit la documentation et la topologie des sites qui lui sont accordés, et rien d'autre : ni identifiant, ni boîtier, ni fichier, ni session, ni réglage.
 - **Serveur MCP pour les assistants IA** : une clé d'API par utilisateur, qui porte ses droits. L'assistant lit la documentation du site et l'écrit (réseaux, équipements, ports et VLAN, liens, fichiers), et lance des commandes sur les équipements du site à travers le boîtier : celles en lecture seule aussitôt, les autres après l'approbation d'une personne dans le hub, ou directement en mode Go activé par le propriétaire de la clé ; reload, effacement et consorts attendent toujours une personne. Il n'obtient jamais la valeur d'un identifiant. Voir [`docs/fr/mcp.md`](docs/fr/mcp.md).
 - **Bibliothèque** : vos documents et images, envoyés vers un boîtier en un clic.
 - **Parc** : profils réseau, réglages et mises à jour des boîtiers pilotés depuis le hub.
 - **Rebond SSH** : `ssh -J` par le hub jusqu'au boîtier, avec vos clés.
+- **Notifications** par e-mail ou webhook : boîtier hors ligne puis de retour, commande en attente d'approbation, droits modifiés, sauvegarde en échec, et d'autres.
+- **Sauvegardes** : une archive complète chaque jour, 7 gardées par défaut, chacune relue après son écriture.
 
 **Sur place, sur le boîtier**
 
@@ -52,10 +56,15 @@ Dans la suite, « boîtier » désigne aussi un serveur qui porte l'agent lite, 
 
 **Sécurité**
 
-- Second facteur obligatoire (TOTP, passkeys).
+- Second facteur obligatoire (TOTP ou passkeys), redemandé avant les actions sensibles : révéler un identifiant, ajouter une clé SSH, modifier des droits ou les réglages de sauvegarde.
+- Les mots de passe faux sont ralentis par compte ; les limites survivent à un redémarrage.
+- Vos sessions ouvertes sont listées dans votre profil et peuvent être fermées ; une session inactive se termine au bout de 2 heures, avec ses terminaux et ses écrans web.
+- Une réinitialisation du mot de passe ou du second facteur, ou la désactivation d'un compte, révoque ses clés SSH, ses clés d'API et ses jetons de configuration SSH. Les clés d'API peuvent expirer.
 - Mot de passe oublié : un lien à usage unique envoyé par e-mail, valable une heure, quand le SMTP et l'URL publique sont réglés.
 - Groupes de droits : vous réglez ce que chaque compte peut faire, droit par droit.
-- Données du hub chiffrées par une clé maîtresse que vous gardez.
+- Journal des connexions, des refus, des élévations et de chaque consultation d'identifiant, écrit aussi en JSON sur la sortie standard pour un collecteur de journaux externe.
+- Données du hub chiffrées par une clé maîtresse que vous gardez ; `relais-hub rotate-key` la change.
+- Le conteneur du hub tourne sans capacité, sur une racine en lecture seule ; le navigateur des écrans web n'a aucun réseau.
 - Scripts et mises à jour de l'agent vérifiés par signature.
 - Le boîtier ne garde aucun mot de passe d'équipement.
 
@@ -65,7 +74,7 @@ Le modèle de confiance, ce que chaque mécanisme protège et ce qu'il ne protè
 
 ### 1. Le hub
 
-Il faut Docker avec Compose v2, un nom de domaine servi en HTTPS par un proxy inverse, et un port UDP (51820) ouvert pour le tunnel.
+Il faut Docker avec Compose v2, un nom de domaine servi en HTTPS par un proxy inverse, le port UDP 51820 (tunnel des boîtiers) et le port TCP 2222 (rebond SSH) ouverts.
 
 ```sh
 mkdir relais && cd relais
@@ -74,7 +83,8 @@ curl -fLO https://raw.githubusercontent.com/Ops-Lorva/relais/hub-1.33.1/.env.exa
 curl -fL --create-dirs -o deploy/hub/screen-seccomp.json https://raw.githubusercontent.com/Ops-Lorva/relais/hub-1.33.1/deploy/hub/screen-seccomp.json
 cp .env.example .env && chmod 600 .env
 echo "RELAIS_MASTER_KEY=$(openssl rand -base64 32)" >> .env
-# éditer .env : RELAIS_PUBLIC_URL
+# éditer .env : RELAIS_PUBLIC_URL et RELAIS_TRUSTED_PROXIES
+# proxy sur cette machine : décommenter "127.0.0.1:8470:8470" dans docker-compose.yml
 docker compose up -d
 docker compose logs relais-hub | grep "jeton d'installation" | tail -n 1
 ```
@@ -87,7 +97,7 @@ Proxy inverse, variables, sauvegardes, restauration : [`docs/fr/hub-install.md`]
 
 ### 2. Un boîtier
 
-Sur Debian 13 ou Raspberry Pi OS 13, avec un code d'appairage créé dans le hub (Boîtiers › Ajouter) :
+Sur Debian 13 ou Raspberry Pi OS 13, avec un code d'appairage créé dans le hub (Boîtiers › Ajouter un boîtier) :
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/Ops-Lorva/relais/agent-1.6.2/deploy/install.sh \
@@ -100,7 +110,7 @@ Préparer un boîtier et l'envoyer chez un client : [`docs/fr/box-install.md`](d
 
 ### 3. Ou l'agent lite, sur un serveur que vous avez déjà
 
-Pour un serveur qui a déjà un rôle (une VM de contrôleur UniFi, par exemple) : amd64 ou arm64, Debian 12 ou 13, Ubuntu 22.04 à 26.04. HTTPS sortant seulement, comptes sans privilèges, aucun port en écoute, et rien de changé sur l'hôte : ni pare-feu, ni réseau, ni nom, ni configuration SSH ; l'installeur ajoute seulement les outils réseau absents (`nmap`, `tshark`, `traceroute`, `iputils-ping`), sauf avec `--no-tools`. Il donne SSH et telnet vers les équipements du site, un shell, les outils réseau et les voisins ; l'interface web des équipements quand le hub la rend ; ni console série, ni scripts, ni profils réseau, ni mise à jour automatique.
+Pour un serveur qui a déjà un rôle : amd64 ou arm64, Debian 12 ou 13, Ubuntu 22.04 à 26.04. HTTPS sortant seulement, aucun port en écoute, rien de changé sur l'hôte. Ce qu'il fait et ne fait pas : le tableau plus haut.
 
 Installation : [`docs/fr/lite-install.md`](docs/fr/lite-install.md).
 
@@ -117,7 +127,6 @@ Installation : [`docs/fr/lite-install.md`](docs/fr/lite-install.md).
 | écrire et publier mes scripts | [Scripts](docs/fr/scripts.md), [Signature](docs/fr/signing.md) |
 | comprendre ce que Relais protège | [Sécurité](docs/fr/security.md) |
 | mettre à jour | [Mise à jour](docs/fr/upgrade.md) |
-| savoir ce qui a été vérifié avant la v1 | [Recette de la 1.0.0](docs/fr/recette-v1.md) |
 
 Pour les contributeurs : [protocole entre l'agent et le hub](docs/protocole-agent.md), [paquet Debian et dépôt APT](docs/paquet-deb.md).
 
@@ -127,14 +136,14 @@ Le hub et l'agent sont publiés séparément :
 
 | Tag | Publie |
 |---|---|
-| `hub-X.Y.Z` | l'image `ghcr.io/ops-lorva/relais-hub:X.Y.Z` |
+| `hub-X.Y.Z` | les images `ghcr.io/ops-lorva/relais-hub:X.Y.Z` et `ghcr.io/ops-lorva/relais-screen:X.Y.Z` |
 | `agent-X.Y.Z` | le paquet `relais-agent` (arm64, armhf, amd64), le paquet `relais-agent-lite` (amd64, arm64), les binaires et `relais-sign` |
 
 Il n'y a pas d'image `latest` : épinglez la version dans `docker-compose.yml`. Un agent plus ancien reste utilisable avec un hub plus récent ; mettez le hub à jour d'abord.
 
-## Feuille de route
+## Hors périmètre
 
-Hors périmètre : inventaire automatique, autres marques que Cisco dans le catalogue officiel, application mobile.
+Inventaire automatique, autres marques que Cisco dans le catalogue officiel, application mobile.
 
 ## Développement
 

@@ -2,7 +2,9 @@
 
 # Relais
 
-**Acceder a distancia a los equipos de red de un sitio cliente (consola serie, SSH, red) gracias a una pequeña caja instalada allí, o a un agente lite en un servidor que ya está en el sitio.**
+**Acceso remoto autoalojado a los equipos de red de sus clientes: consola serie, SSH y páginas web de los equipos, gracias a una pequeña caja instalada en el sitio, o a un agente lite en un servidor que ya está allí.**
+
+Para proveedores de servicios informáticos y técnicos de red que atienden muchos sitios de clientes.
 
 Relais es autoalojado y se compone de dos piezas: un **hub**, que usted instala en su servidor, y un **agente** en el sitio del cliente. El agente existe en dos formas: una **caja** (Raspberry Pi) que cualquiera puede conectar, o el **agente lite**, instalado en un servidor que el sitio ya tiene, cuando no se puede enviar una caja. Uno y otro llaman a su hub, y sus técnicos trabajan desde el navegador. Sin VPN hacia la red del cliente, nada que abrir en su lado.
 
@@ -36,12 +38,14 @@ En lo que sigue, «caja» designa también un servidor con el agente lite, dentr
 - **Scripts firmados**: un catálogo oficial ([`relais-library`](https://github.com/Ops-Lorva/relais-library)) y los suyos, ejecutados en la caja con un formulario generado y seguimiento en directo.
 - **Herramientas de red**: ping, traceroute, DNS, escaneo, captura, lanzadas desde la ficha de la caja.
 - **Sitios**: archivos y configuraciones guardadas del sitio, credenciales de los equipos (cifradas, consultables tras un segundo factor, cada consulta registrada), acceso por sitio o por grupo de sitios.
-- **Documentación del sitio**: redes y Wi-Fi con su carga, direcciones reservadas, equipos y sus puertos con VLAN nativa y VLAN etiquetadas, enlaces entre puertos a través de los paneles de parcheo, vista de la topología, racks con vista frontal y fotos. Introducida a mano; un sondeo de la red desde la caja, a petición o cada noche, ayuda a rellenarla.
+- **Documentación del sitio**: redes y Wi-Fi con su carga, direcciones reservadas, equipos y sus puertos con VLAN nativa y VLAN etiquetadas, enlaces entre puertos a través de los paneles de parcheo, vista de la topología, racks con vista frontal y fotos. Introducida a mano; un sondeo de la red desde la caja, a petición o programado cada noche, lista lo que ve, y usted elige lo que se convierte en ficha.
 - **Cuentas de cliente**: invite a un cliente por correo desde la pestaña Acceso de un sitio. Lee la documentación y la topología de los sitios que se le conceden, y nada más: ni credenciales, ni cajas, ni archivos, ni sesiones, ni ajustes.
 - **Servidor MCP para asistentes de IA**: una clave de API por usuario, que lleva sus derechos. El asistente lee la documentación del sitio y la escribe (redes, equipos, puertos y VLAN, enlaces, archivos), y ejecuta comandos en los equipos del sitio a través de la caja: los de solo lectura enseguida, los demás tras la aprobación de una persona en el hub, o directamente en modo Go activado por el propietario de la clave; reload, borrado y similares siempre esperan a una persona. Nunca obtiene el valor de una credencial. Vea (en inglés) [`docs/en/mcp.md`](docs/en/mcp.md).
 - **Biblioteca**: sus documentos e imágenes, enviados a una caja con un clic.
 - **Parque**: perfiles de red, ajustes y actualizaciones de las cajas dirigidos desde el hub.
 - **Salto SSH**: `ssh -J` por el hub hasta la caja, con sus claves.
+- **Notificaciones** por correo o webhook: caja desconectada y de nuevo en línea, orden pendiente de aprobación, derechos modificados, copia de seguridad fallida, y más.
+- **Copias de seguridad**: un archivo completo cada día, 7 conservados por defecto, cada uno releído después de escribirse.
 
 **En el sitio, en la caja**
 
@@ -52,10 +56,15 @@ En lo que sigue, «caja» designa también un servidor con el agente lite, dentr
 
 **Seguridad**
 
-- Segundo factor obligatorio (TOTP, passkeys).
+- Segundo factor obligatorio (TOTP o passkeys), pedido de nuevo antes de las acciones sensibles: revelar una credencial, añadir una clave SSH, cambiar derechos o los ajustes de copia de seguridad.
+- Las contraseñas erróneas se ralentizan por cuenta; los límites sobreviven a un reinicio.
+- Sus sesiones abiertas aparecen en su perfil y pueden cerrarse; una sesión inactiva termina al cabo de 2 horas, con sus terminales y pantallas web.
+- Restablecer la contraseña o el segundo factor, o desactivar una cuenta, revoca sus claves SSH, sus claves de API y sus tokens de configuración SSH. Las claves de API pueden caducar.
 - Contraseña olvidada: un enlace de un solo uso enviado por correo, válido una hora, cuando el SMTP y la URL pública están configurados.
 - Grupos de derechos: usted decide lo que puede hacer cada cuenta, derecho por derecho.
-- Datos del hub cifrados con una clave maestra que usted guarda.
+- Registro de los inicios de sesión, los rechazos, las elevaciones y cada consulta de credencial, escrito también en JSON en la salida estándar para un recolector de registros externo.
+- Datos del hub cifrados con una clave maestra que usted guarda; `relais-hub rotate-key` la cambia.
+- El contenedor del hub se ejecuta sin capacidades, sobre una raíz de solo lectura; el navegador de las pantallas web no tiene red.
 - Scripts y actualizaciones del agente verificados por firma.
 - La caja no guarda ninguna contraseña de equipo.
 
@@ -65,7 +74,7 @@ El modelo de confianza, lo que protege cada mecanismo y lo que no (en inglés): 
 
 ### 1. El hub
 
-Hace falta Docker con Compose v2, un nombre de dominio servido en HTTPS por un proxy inverso y un puerto UDP (51820) abierto para el túnel.
+Hace falta Docker con Compose v2, un nombre de dominio servido en HTTPS por un proxy inverso, el puerto UDP 51820 (túnel de las cajas) y el puerto TCP 2222 (salto SSH) abiertos.
 
 ```sh
 mkdir relais && cd relais
@@ -74,7 +83,8 @@ curl -fLO https://raw.githubusercontent.com/Ops-Lorva/relais/hub-1.33.1/.env.exa
 curl -fL --create-dirs -o deploy/hub/screen-seccomp.json https://raw.githubusercontent.com/Ops-Lorva/relais/hub-1.33.1/deploy/hub/screen-seccomp.json
 cp .env.example .env && chmod 600 .env
 echo "RELAIS_MASTER_KEY=$(openssl rand -base64 32)" >> .env
-# editar .env: RELAIS_PUBLIC_URL
+# editar .env: RELAIS_PUBLIC_URL y RELAIS_TRUSTED_PROXIES
+# proxy en esta máquina: descomentar "127.0.0.1:8470:8470" en docker-compose.yml
 docker compose up -d
 docker compose logs relais-hub | grep "jeton d'installation" | tail -n 1
 ```
@@ -100,7 +110,7 @@ Preparar una caja y enviarla a un cliente: [`docs/en/box-install.md`](docs/en/bo
 
 ### 3. O el agente lite, en un servidor que ya tiene
 
-Para un servidor que ya tiene una función (una VM de controlador UniFi, por ejemplo): amd64 o arm64, Debian 12 o 13, Ubuntu 22.04 a 26.04. Solo HTTPS saliente, cuentas sin privilegios, ningún puerto a la escucha, y nada cambiado en el host: ni cortafuegos, ni red, ni nombre, ni configuración SSH; el instalador solo añade las herramientas de red que faltan (`nmap`, `tshark`, `traceroute`, `iputils-ping`), salvo con `--no-tools`. Da SSH y telnet hacia los equipos del sitio, un shell, las herramientas de red y los vecinos; la interfaz web de los equipos cuando el hub la genera; ni consola serie, ni scripts, ni perfiles de red, ni actualización automática.
+Para un servidor que ya tiene una función: amd64 o arm64, Debian 12 o 13, Ubuntu 22.04 a 26.04. Solo HTTPS saliente, ningún puerto a la escucha, nada cambiado en el host. Lo que hace y lo que no: la tabla de más arriba.
 
 Instalación (en inglés): [`docs/en/lite-install.md`](docs/en/lite-install.md).
 
@@ -126,14 +136,14 @@ El hub y el agente se publican por separado:
 
 | Tag | Publica |
 |---|---|
-| `hub-X.Y.Z` | la imagen `ghcr.io/ops-lorva/relais-hub:X.Y.Z` |
+| `hub-X.Y.Z` | las imágenes `ghcr.io/ops-lorva/relais-hub:X.Y.Z` y `ghcr.io/ops-lorva/relais-screen:X.Y.Z` |
 | `agent-X.Y.Z` | el paquete `relais-agent` (arm64, armhf, amd64), el paquete `relais-agent-lite` (amd64, arm64), los binarios y `relais-sign` |
 
 No hay imagen `latest`: fije la versión en `docker-compose.yml`. Un agente más antiguo sigue funcionando con un hub más reciente; actualice primero el hub.
 
-## Hoja de ruta
+## Fuera de alcance
 
-Fuera de alcance: inventario automático, otras marcas que Cisco en el catálogo oficial, aplicación móvil.
+Inventario automático, otras marcas que Cisco en el catálogo oficial, aplicación móvil.
 
 ## Desarrollo
 

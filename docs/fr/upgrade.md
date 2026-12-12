@@ -5,6 +5,7 @@
 Le hub se met à jour d'abord, les boîtiers ensuite. Un hub accepte les agents plus anciens que lui : un boîtier pas encore mis à jour reste utilisable.
 
 - [De la 1.32 à la 1.33](#de-la-132-à-la-133)
+- [De la 1.27 à la 1.32](#de-la-127-à-la-132)
 - [De la 1.3 à la 1.4.0](#de-la-13-à-la-140)
 - [De la 1.2.0 à la 1.3.0](#de-la-120-à-la-130)
 - [De la 1.1.0 à la 1.2.0](#de-la-110-à-la-120)
@@ -34,9 +35,16 @@ Recommandé, pas obligatoire : passer la clé maîtresse de `.env` à un secret 
 
 Une commande nouvelle, hub arrêté, change la clé maîtresse : `relais-hub rotate-key` ([Sécurité](security.md#changer-la-clé-maîtresse)).
 
+## De la 1.27 à la 1.32
+
+Sauvegardez, changez l'image, relancez. Deux choses à faire à la main :
+
+- 1.28 : ajoutez le service `relais-screen` du nouveau [`docker-compose.yml`](../../docker-compose.yml) et récupérez `deploy/hub/screen-seccomp.json` à côté ([Installer le hub](hub-install.md#1-fichiers)).
+- 1.31 : `RELAIS_PUBLIC_URL` seul règle désormais l'URL des agents et active le tunnel, sur le même hôte en UDP 51820. Si `RELAIS_WG_ENDPOINT` était vide exprès, mettez `off`.
+
 ## De la 1.3 à la 1.4.0
 
-Sauvegardez (`relais-hub backup`), changez l'image en `ghcr.io/ops-lorva/relais-hub:1.33.1`, relancez. Une migration ajoute trois colonnes ; rien n'est supprimé. Aucune variable nouvelle, aucun port nouveau. Les boîtiers restent en agent 1.1.1. L'agent 1.2.0, facultatif, ajoute les noms et modèles lus en mDNS pendant un relevé ; il demande un hub 1.4.1 ou plus pour les afficher. L'agent 1.3.0 y ajoute ONVIF, la découverte UDP 37020 et SNMP `public` ; le hub 1.5.0 en tire type, marque et modèle, et ajoute les autres adresses d'une fiche (une migration, une colonne). Le hub 1.6.0 les remplace par les interfaces de la fiche : au premier démarrage, les autres adresses déjà saisies deviennent des interfaces, nommées d'après le VLAN de leur réseau.
+Sauvegardez (`relais-hub backup`), changez l'image en `ghcr.io/ops-lorva/relais-hub:1.4.0`, relancez. Une migration ajoute trois colonnes ; rien n'est supprimé. Aucune variable nouvelle, aucun port nouveau. Les boîtiers restent en agent 1.1.1. L'agent 1.2.0, facultatif, ajoute les noms et modèles lus en mDNS pendant un relevé ; il demande un hub 1.4.1 ou plus pour les afficher. L'agent 1.3.0 y ajoute ONVIF, la découverte UDP 37020 et SNMP `public` ; le hub 1.5.0 en tire type, marque et modèle, et ajoute les autres adresses d'une fiche (une migration, une colonne). Le hub 1.6.0 les remplace par les interfaces de la fiche : au premier démarrage, les autres adresses déjà saisies deviennent des interfaces, nommées d'après le VLAN de leur réseau.
 
 ## De la 1.2.0 à la 1.3.0
 
@@ -48,7 +56,7 @@ Seul le hub change. Les boîtiers restent en agent 1.1.0. Aucune variable nouvel
    docker compose exec relais-hub relais-hub backup
    ```
 
-2. Dans `docker-compose.yml`, `image: ghcr.io/ops-lorva/relais-hub:1.33.1`, puis :
+2. Dans `docker-compose.yml`, `image: ghcr.io/ops-lorva/relais-hub:1.3.0`, puis :
 
    ```sh
    docker compose pull && docker compose up -d

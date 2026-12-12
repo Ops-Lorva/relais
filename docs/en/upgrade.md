@@ -5,6 +5,7 @@
 The hub is upgraded first, the boxes afterwards. A hub accepts agents older than itself: a box not yet upgraded remains usable.
 
 - [From 1.32 to 1.33](#from-132-to-133)
+- [From 1.27 to 1.32](#from-127-to-132)
 - [From 1.3 to 1.4.0](#from-13-to-140)
 - [From 1.2.0 to 1.3.0](#from-120-to-130)
 - [From 1.1.0 to 1.2.0](#from-110-to-120)
@@ -34,9 +35,16 @@ Recommended, not required: move the master key from `.env` to a Docker secret ([
 
 A new command, hub stopped, changes the master key: `relais-hub rotate-key` ([Security](security.md#changing-the-master-key)).
 
+## From 1.27 to 1.32
+
+Back up, change the image, restart. Two things to do by hand:
+
+- 1.28: add the `relais-screen` service from the new [`docker-compose.yml`](../../docker-compose.yml) and fetch `deploy/hub/screen-seccomp.json` next to it ([Install the hub](hub-install.md#1-files)).
+- 1.31: `RELAIS_PUBLIC_URL` alone now sets the agent URL and turns the tunnel on, at the same host on UDP 51820. If `RELAIS_WG_ENDPOINT` was empty on purpose, set it to `off`.
+
 ## From 1.3 to 1.4.0
 
-Back up (`relais-hub backup`), change the image to `ghcr.io/ops-lorva/relais-hub:1.33.1`, restart. One migration adds three columns; nothing is removed. No new variable, no new port. Boxes stay on agent 1.1.1. Agent 1.2.0, optional, adds the names and models read over mDNS during a survey; it needs hub 1.4.1 or later to show them. Agent 1.3.0 adds ONVIF, the UDP 37020 discovery and SNMP `public`; hub 1.5.0 derives type, brand and model from them, and adds a record's other addresses (one migration, one column). Hub 1.6.0 replaces them with the record's interfaces: on first start, other addresses already entered become interfaces, named after their network's VLAN.
+Back up (`relais-hub backup`), change the image to `ghcr.io/ops-lorva/relais-hub:1.4.0`, restart. One migration adds three columns; nothing is removed. No new variable, no new port. Boxes stay on agent 1.1.1. Agent 1.2.0, optional, adds the names and models read over mDNS during a survey; it needs hub 1.4.1 or later to show them. Agent 1.3.0 adds ONVIF, the UDP 37020 discovery and SNMP `public`; hub 1.5.0 derives type, brand and model from them, and adds a record's other addresses (one migration, one column). Hub 1.6.0 replaces them with the record's interfaces: on first start, other addresses already entered become interfaces, named after their network's VLAN.
 
 ## From 1.2.0 to 1.3.0
 
@@ -48,7 +56,7 @@ Only the hub changes. Boxes stay on agent 1.1.0. No new variable, no new port.
    docker compose exec relais-hub relais-hub backup
    ```
 
-2. In `docker-compose.yml`, `image: ghcr.io/ops-lorva/relais-hub:1.33.1`, then:
+2. In `docker-compose.yml`, `image: ghcr.io/ops-lorva/relais-hub:1.3.0`, then:
 
    ```sh
    docker compose pull && docker compose up -d
