@@ -78,6 +78,30 @@ func mdpReussite(ctx context.Context, d *app.Deps, id int64) error {
 	return err
 }
 
+// CheckCurrentPassword checks mdp, typed again from adresse by the
+// signed-in owner of account id whose hash is hash, under the login's
+// per-account throttle: a held-back account answers false, as a wrong
+// password would, a wrong password counts and a right one clears.
+func CheckCurrentPassword(ctx context.Context, d *app.Deps, id int64, hash, mdp, adresse string) (bool, error) {
+	retenu, err := mdpRetenu(ctx, d, id, adresse, horloge())
+	if err != nil {
+		return false, err
+	}
+	bon := VerifierMotDePasse(hash, mdp)
+	if bon && !retenu {
+		if retenu, err = mdpRetenu(ctx, d, id, adresse, horloge()); err != nil {
+			return false, err
+		}
+	}
+	switch {
+	case retenu:
+		return false, nil
+	case !bon:
+		return false, mdpEchec(ctx, d, id, horloge())
+	}
+	return true, mdpReussite(ctx, d, id)
+}
+
 // ClearPasswordThrottle clears the account's password throttle within
 // tx: a password reset by link proved the mailbox, the failures before it
 // no longer hold the account back.
