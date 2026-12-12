@@ -182,6 +182,12 @@ func fermerWSFinies(ctx context.Context, d *app.Deps) {
 	}
 }
 
+// CloseEndedWebSockets ends at once the open WebSockets of the sessions
+// that have ended, for the packages that end sessions themselves
+// (password change or reset); otherwise they last until their next tick
+// of activity.
+func CloseEndedWebSockets(ctx context.Context, d *app.Deps) { fermerWSFinies(ctx, d) }
+
 // passkeyRecente says whether s was opened with a passkey less than
 // dureeElevation ago: that sign-in is worth a revalidation, the rest of
 // its 12 hours is not (a session left open on a computer).

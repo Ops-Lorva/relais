@@ -1,6 +1,7 @@
 package auth
 
 import (
+	"context"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -251,5 +252,31 @@ func TestResumeNavigateur(t *testing.T) {
 		if got := resumeNavigateur(ua); got != veut {
 			t.Errorf("%q : %q, %q attendu", ua, got, veut)
 		}
+	}
+}
+
+// TestTwoFactorResetEndsWebSockets: resetting an account's second factor
+// ends at once the WebSockets of its sessions.
+func TestTwoFactorResetEndsWebSockets(t *testing.T) {
+	d := apptest.Deps(t)
+	ouvert := make(chan struct{}, 4)
+	mux := http.NewServeMux()
+	Monter(mux, d)
+	mux.HandleFunc("GET /ws/test", func(w http.ResponseWriter, r *http.Request) {
+		ouvert <- struct{}{}
+		<-r.Context().Done()
+	})
+	h := Middleware(d, mux)
+	id := creerUtilisateur(t, d, "lea@example.test", mdpTest, "technicien", true)
+	c := connexionNavigateur(t, h, "198.51.100.7", "test")
+	d.DB.Exec(`UPDATE sessions_web SET etat = 'ok', facteur = 'totp' WHERE utilisateur_id = ?`, id)
+	fini := ouvrirWSTest(t, h, ouvert, c)
+	if err := ReinitialiserDeuxFA(context.Background(), d, "lea@example.test", "console"); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-fini:
+	case <-time.After(2 * time.Second):
+		t.Fatal("WebSocket of a reset account still open")
 	}
 }

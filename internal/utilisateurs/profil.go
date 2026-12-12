@@ -213,6 +213,9 @@ func changerMotDePasse(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 		err = remplacerMotDePasse(ctx, d, u.ID, hash, auth.SessionHash(ctx))
 	}
 	if err == nil {
+		auth.CloseEndedWebSockets(ctx, d)
+	}
+	if err == nil {
 		err = journal.Ecrire(ctx, d.DB, &u.ID, u.Nom, nil, "journal.password_changed", "")
 	}
 	if err != nil {
