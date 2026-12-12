@@ -53,9 +53,9 @@ You need Docker with Compose v2, a domain name served over HTTPS by a reverse pr
 
 ```sh
 mkdir relais && cd relais
-curl -fLO https://raw.githubusercontent.com/Ops-Lorva/relais/hub-1.30.0/docker-compose.yml
-curl -fLO https://raw.githubusercontent.com/Ops-Lorva/relais/hub-1.30.0/.env.example
-curl -fL --create-dirs -o deploy/hub/screen-seccomp.json https://raw.githubusercontent.com/Ops-Lorva/relais/hub-1.30.0/deploy/hub/screen-seccomp.json
+curl -fLO https://raw.githubusercontent.com/Ops-Lorva/relais/hub-1.30.1/docker-compose.yml
+curl -fLO https://raw.githubusercontent.com/Ops-Lorva/relais/hub-1.30.1/.env.example
+curl -fL --create-dirs -o deploy/hub/screen-seccomp.json https://raw.githubusercontent.com/Ops-Lorva/relais/hub-1.30.1/deploy/hub/screen-seccomp.json
 cp .env.example .env && chmod 600 .env
 echo "RELAIS_MASTER_KEY=$(openssl rand -base64 32)" >> .env
 # edit .env: RELAIS_PUBLIC_URL, RELAIS_WG_ENDPOINT, RELAIS_AGENT_URL

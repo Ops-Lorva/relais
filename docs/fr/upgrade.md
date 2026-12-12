@@ -14,7 +14,7 @@ Le hub se met à jour d'abord, les boîtiers ensuite. Un hub accepte les agents 
 
 ## De la 1.3 à la 1.4.0
 
-Sauvegardez (`relais-hub backup`), changez l'image en `ghcr.io/ops-lorva/relais-hub:1.30.0`, relancez. Une migration ajoute trois colonnes ; rien n'est supprimé. Aucune variable nouvelle, aucun port nouveau. Les boîtiers restent en agent 1.1.1. L'agent 1.2.0, facultatif, ajoute les noms et modèles lus en mDNS pendant un relevé ; il demande un hub 1.4.1 ou plus pour les afficher. L'agent 1.3.0 y ajoute ONVIF, la découverte UDP 37020 et SNMP `public` ; le hub 1.5.0 en tire type, marque et modèle, et ajoute les autres adresses d'une fiche (une migration, une colonne). Le hub 1.6.0 les remplace par les interfaces de la fiche : au premier démarrage, les autres adresses déjà saisies deviennent des interfaces, nommées d'après le VLAN de leur réseau.
+Sauvegardez (`relais-hub backup`), changez l'image en `ghcr.io/ops-lorva/relais-hub:1.30.1`, relancez. Une migration ajoute trois colonnes ; rien n'est supprimé. Aucune variable nouvelle, aucun port nouveau. Les boîtiers restent en agent 1.1.1. L'agent 1.2.0, facultatif, ajoute les noms et modèles lus en mDNS pendant un relevé ; il demande un hub 1.4.1 ou plus pour les afficher. L'agent 1.3.0 y ajoute ONVIF, la découverte UDP 37020 et SNMP `public` ; le hub 1.5.0 en tire type, marque et modèle, et ajoute les autres adresses d'une fiche (une migration, une colonne). Le hub 1.6.0 les remplace par les interfaces de la fiche : au premier démarrage, les autres adresses déjà saisies deviennent des interfaces, nommées d'après le VLAN de leur réseau.
 
 ## De la 1.2.0 à la 1.3.0
 
@@ -26,7 +26,7 @@ Seul le hub change. Les boîtiers restent en agent 1.1.0. Aucune variable nouvel
    docker compose exec relais-hub relais-hub backup
    ```
 
-2. Dans `docker-compose.yml`, `image: ghcr.io/ops-lorva/relais-hub:1.30.0`, puis :
+2. Dans `docker-compose.yml`, `image: ghcr.io/ops-lorva/relais-hub:1.30.1`, puis :
 
    ```sh
    docker compose pull && docker compose up -d
