@@ -65,8 +65,8 @@ func TestReglagesExigentElevation(t *testing.T) {
 	}
 }
 
-// TestRetentionNotifiee: lowering the retention, and archives removed by
-// it, publish hub.sauvegarde_retention; raising it does not.
+// TestRetentionNotifiee: lowering the retention publishes
+// hub.sauvegarde_retention; raising it and the usual rotation do not.
 func TestRetentionNotifiee(t *testing.T) {
 	d := nouveauHub(t)
 	peupler(t, d)
@@ -103,10 +103,8 @@ func TestRetentionNotifiee(t *testing.T) {
 	if _, err := Creer(ctx, d, Systeme); err != nil {
 		t.Fatal(err)
 	}
-	e = attendre(t, recus, evenements.HubSauvegardeRetention)
-	if e.Detail["motif"] != "rotation" || e.Detail["retirees"] != "2" || e.Detail["garder"] != "2" {
-		t.Fatalf("rotation : %+v", e)
-	}
+	// The usual rotation tells no one: it is journaled.
+	aucun(t, recus, evenements.HubSauvegardeRetention)
 }
 
 // TestArchiveRelueApresEcriture: an archive damaged once written is caught

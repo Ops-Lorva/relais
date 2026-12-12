@@ -15,7 +15,6 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
-	"strconv"
 	"strings"
 	"time"
 
@@ -82,10 +81,8 @@ func Creer(ctx context.Context, d *app.Deps, acteur Acteur) (Archive, error) {
 	for _, nom := range retires {
 		acteur.ecrire(ctx, d, "journal.backup_removed", nom)
 	}
-	if len(retires) > 0 {
-		d.Evenements.Publier(evenements.Evenement{Type: evenements.HubSauvegardeRetention, Quand: time.Now(), ActeurID: acteur.ID, Acteur: acteur.Nom,
-			Detail: map[string]string{"motif": "rotation", "garder": strconv.Itoa(r.Garder), "retirees": strconv.Itoa(len(retires))}})
-	}
+	// The usual rotation is journaled only: the admins are told when the
+	// retention itself is lowered (EnregistrerReglages).
 	return a, nil
 }
 
