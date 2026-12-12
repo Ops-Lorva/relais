@@ -604,3 +604,71 @@ func TestAvertissementProxy(t *testing.T) {
 		}
 	}
 }
+
+// TestRotateKey: rotate-key reads the new key from a file or a variable,
+// never from its arguments, refuses while the hub runs, and the hub then
+// starts with the new key only; the key never reaches the output.
+func TestRotateKey(t *testing.T) {
+	ctx := context.Background()
+	cfg := app.Config{Donnees: t.TempDir(), Cle: cleA}
+	d, err := demarrer(ctx, cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	d.DB.Close()
+	b64 := base64.StdEncoding.EncodeToString(cleB)
+	fichier := filepath.Join(t.TempDir(), "nouvelle.key")
+	if err := os.WriteFile(fichier, []byte(b64+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var sortie bytes.Buffer
+	env := func(k string) string { return map[string]string{"RELAIS_NEW_MASTER_KEY_FILE": fichier}[k] }
+	if code := rotateKeyCLI(ctx, cfg, []string{b64}, env, &sortie); code != 2 {
+		t.Fatalf("clé en argument : code %d", code)
+	}
+	if code := rotateKeyCLI(ctx, cfg, nil, func(string) string { return "" }, &sortie); code != 2 {
+		t.Fatalf("sans nouvelle clé : code %d", code)
+	}
+	liberer, err := sauvegardes.VerrouillerHub(cfg.Donnees)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if code := rotateKeyCLI(ctx, cfg, nil, env, &sortie); code != 1 {
+		t.Fatalf("hub en marche : code %d", code)
+	}
+	liberer()
+	sortie.Reset()
+	if code := rotateKeyCLI(ctx, cfg, nil, env, &sortie); code != 0 {
+		t.Fatalf("code %d : %s", code, sortie.String())
+	}
+	if strings.Contains(sortie.String(), b64) || strings.Contains(sortie.String(), base64.StdEncoding.EncodeToString(cleA)) {
+		t.Fatal("clé dans la sortie")
+	}
+	if !strings.Contains(sortie.String(), "avant-rotation-") {
+		t.Errorf("sortie sans l'état précédent : %q", sortie.String())
+	}
+	if _, err := demarrer(ctx, cfg); !errors.Is(err, chiffrement.ErrMauvaiseCle) {
+		t.Fatalf("ancienne clé : %v", err)
+	}
+	cfg.Cle = cleB
+	d, err = demarrer(ctx, cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	d.DB.Close()
+}
+
+// TestDemarrageApresRotationInterrompue: the hub refuses a data folder
+// whose rotation did not finish.
+func TestDemarrageApresRotationInterrompue(t *testing.T) {
+	cfg := app.Config{Donnees: t.TempDir(), Cle: cleA}
+	if err := os.WriteFile(filepath.Join(cfg.Donnees, sauvegardes.RotationMarker), []byte("phase install\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := demarrer(context.Background(), cfg); !errors.Is(err, sauvegardes.ErrRotationInterrupted) {
+		t.Fatalf("démarrage : %v", err)
+	}
+	if _, err := ouvrirBase(context.Background(), cfg); !errors.Is(err, sauvegardes.ErrRotationInterrupted) {
+		t.Fatalf("ligne de commande : %v", err)
+	}
+}

@@ -269,3 +269,56 @@ func (l *lecteur) Read(p []byte) (int, error) {
 	l.clair = l.clair[n:]
 	return n, nil
 }
+
+// TailleEntete is the size of an RLV1 header, the only part a change of
+// master key rewrites.
+const TailleEntete = tailleEntete
+
+// EstScelle says whether b starts with a whole RLV1 header, whatever the
+// key.
+func EstScelle(b []byte) bool {
+	return len(b) >= tailleEntete && string(b[:len(magique)]) == magique
+}
+
+// Possede says whether b starts with an RLV1 header sealed by t's key.
+func (t *Trousseau) Possede(b []byte) bool {
+	return EstScelle(b) && subtle.ConstantTimeCompare(b[len(magique):len(magique)+tailleID], t.idCle()) == 1
+}
+
+// Reemballer returns header entete (the first TailleEntete bytes of an
+// object sealed by t) with its object key wrapped by nouveau's master key
+// instead: the blocks that follow stay valid as they are. ErrMauvaiseCle
+// if entete is not t's, errAltere if its envelope does not open.
+func (t *Trousseau) Reemballer(entete []byte, nouveau *Trousseau) ([]byte, error) {
+	if len(entete) != tailleEntete || !EstScelle(entete) {
+		return nil, fmt.Errorf("chiffrement: en-tête: %w", errAltere)
+	}
+	if !t.Possede(entete) {
+		return nil, ErrMauvaiseCle
+	}
+	ancien, err := nouveauGCM(t.cle)
+	if err != nil {
+		return nil, err
+	}
+	enveloppe := entete[len(magique)+tailleID : len(magique)+tailleID+tailleEnvelop]
+	cleObjet, err := ancien.Open(nil, enveloppe[:tailleNonce], enveloppe[tailleNonce:], entete[:len(magique)+tailleID])
+	if err != nil {
+		return nil, errAltere
+	}
+	defer clear(cleObjet)
+	maitre, err := nouveauGCM(nouveau.cle)
+	if err != nil {
+		return nil, err
+	}
+	sortie := make([]byte, 0, tailleEntete)
+	sortie = append(sortie, magique...)
+	sortie = append(sortie, nouveau.idCle()...)
+	aad := sortie[:len(magique)+tailleID]
+	nonce := make([]byte, tailleNonce)
+	if _, err := rand.Read(nonce); err != nil {
+		return nil, err
+	}
+	sortie = append(sortie, nonce...)
+	sortie = maitre.Seal(sortie, nonce, cleObjet, aad)
+	return append(sortie, entete[tailleEntete-taillePrefixe:]...), nil
+}

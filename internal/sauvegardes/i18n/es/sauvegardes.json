@@ -5,6 +5,7 @@
   "journal.backup_settings": "Modifica los ajustes de copia de seguridad",
   "journal.backup_downloaded": "Descarga una copia de seguridad",
   "journal.backup_restored": "Restaura una copia de seguridad",
+  "journal.master_key_rotated": "Cambia la clave maestra",
   "backup.free": "Espacio libre",
   "backup.last": "Última copia",
   "backup.never": "Ninguna",

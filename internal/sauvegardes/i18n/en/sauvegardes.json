@@ -5,6 +5,7 @@
   "journal.backup_settings": "Changes the backup settings",
   "journal.backup_downloaded": "Downloads a backup",
   "journal.backup_restored": "Restores a backup",
+  "journal.master_key_rotated": "Changes the master key",
   "backup.free": "Free space",
   "backup.last": "Last backup",
   "backup.never": "None",

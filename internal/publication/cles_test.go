@@ -14,6 +14,7 @@ import (
 	"testing"
 
 	"github.com/Ops-Lorva/relais/internal/agentproto"
+	"github.com/Ops-Lorva/relais/internal/chiffrement"
 	"github.com/Ops-Lorva/relais/internal/signature"
 )
 
@@ -269,5 +270,40 @@ func TestSigningRedirige(t *testing.T) {
 	b.creerCleHub()
 	if w := b.envoyer(admin, "POST", "/settings/signing/rotate", url.Values{"nouvelle": {"hub"}}); w.Header().Get("Location") != "/settings/sources" {
 		t.Errorf("après rotation : %q", w.Header().Get("Location"))
+	}
+}
+
+// TestReemballerClesMaitre: a change of master key reseals the hub's
+// private keys under the new one; the key, its id and its signatures stay.
+func TestReemballerClesMaitre(t *testing.T) {
+	b := nouveauBanc(t)
+	c := b.creerCleHub()
+	avant := b.privee(c.ID)
+	cle := make([]byte, chiffrement.TailleCle)
+	cle[0] = 7
+	nouveau, err := chiffrement.NouveauTrousseau(cle)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	tx, err := b.d.DB.BeginTx(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n, err := ReemballerCles(ctx, tx, b.d.Cles, nouveau); err != nil || n != 1 {
+		t.Fatalf("réemballées : %d, %v", n, err)
+	}
+	if n, err := VerifierCles(ctx, tx, nouveau); err != nil || n != 1 {
+		t.Fatalf("vérifiées : %d, %v", n, err)
+	}
+	if _, err := VerifierCles(ctx, tx, b.d.Cles); err == nil {
+		t.Fatal("ancienne clé maîtresse encore valable")
+	}
+	if err := tx.Commit(); err != nil {
+		t.Fatal(err)
+	}
+	b.d.Cles = nouveau
+	if !bytes.Equal(b.privee(c.ID), avant) {
+		t.Fatal("clé de publication changée")
 	}
 }

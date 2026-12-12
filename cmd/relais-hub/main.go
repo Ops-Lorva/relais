@@ -10,6 +10,8 @@
 //	relais-hub backups                 lists the backup archives
 //	relais-hub restore <archive> [--force] [--password-file <f>]
 //	                                   restores an archive, hub stopped
+//	relais-hub rotate-key              re-seals the data under a new master key, hub
+//	                                   stopped (RELAIS_NEW_MASTER_KEY or RELAIS_NEW_MASTER_KEY_FILE)
 package main
 
 import (
@@ -26,6 +28,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"sort"
 	"strings"
 	"syscall"
 	"time"
@@ -87,6 +90,12 @@ func main() {
 		os.Exit(reinitialiserDeuxFA(context.Background(), cfg, argument(2), os.Stderr))
 	case "check-library":
 		os.Exit(verifierBibliotheque(argument(2), os.Stderr))
+	case "rotate-key":
+		cfg, err := app.ChargerConfig(os.Getenv)
+		if err != nil {
+			log.Fatal(err)
+		}
+		os.Exit(rotateKeyCLI(context.Background(), cfg, os.Args[2:], os.Getenv, os.Stdout))
 	case "backup", "backups", "restore":
 		cfg, err := app.ChargerConfig(os.Getenv)
 		if err != nil {
@@ -101,7 +110,7 @@ func main() {
 			os.Exit(restaurerCLI(context.Background(), cfg, os.Args[2:], os.Stdout))
 		}
 	default:
-		fmt.Fprintf(os.Stderr, "commande inconnue %q : serve, genkey, sante, version, reset-2fa, check-library, backup, backups ou restore\n", commande)
+		fmt.Fprintf(os.Stderr, "commande inconnue %q : serve, genkey, sante, version, reset-2fa, check-library, backup, backups, restore ou rotate-key\n", commande)
 		os.Exit(2)
 	}
 }
@@ -242,11 +251,68 @@ func restaurerCLI(ctx context.Context, cfg app.Config, args []string, sortie io.
 	return 0
 }
 
+// rotateKeyCLI re-seals the data folder of cfg under the new master key,
+// read from RELAIS_NEW_MASTER_KEY or RELAIS_NEW_MASTER_KEY_FILE (env), never
+// from the arguments, which ps would show. Hub stopped. Returns 0 done, 1
+// refusal or error, 2 usage.
+func rotateKeyCLI(ctx context.Context, cfg app.Config, args []string, env func(string) string, sortie io.Writer) int {
+	const usage = "usage : RELAIS_NEW_MASTER_KEY_FILE=<fichier> relais-hub rotate-key (ou RELAIS_NEW_MASTER_KEY), hub arrêté"
+	if len(args) > 0 {
+		fmt.Fprintln(sortie, usage)
+		return 2
+	}
+	valeur, fichier := env("RELAIS_NEW_MASTER_KEY"), env("RELAIS_NEW_MASTER_KEY_FILE")
+	if valeur == "" && fichier == "" {
+		fmt.Fprintln(sortie, usage)
+		return 2
+	}
+	nouvelle, _, err := chiffrement.ChargerCle(valeur, fichier)
+	if err != nil {
+		fmt.Fprintf(sortie, "nouvelle clé maîtresse : %v\n", err)
+		return 1
+	}
+	r, err := sauvegardes.RotateMasterKey(ctx, cfg, nouvelle, []string{fichier}, time.Now())
+	clear(nouvelle)
+	if err != nil {
+		fmt.Fprintf(sortie, "rotation refusée : %v\n", err)
+		return 1
+	}
+	if r.Resumed {
+		fmt.Fprintln(sortie, "rotation interrompue terminée")
+	} else {
+		noms := make([]string, 0, len(r.Values))
+		for k := range r.Values {
+			noms = append(noms, k)
+		}
+		sort.Strings(noms)
+		for _, k := range noms {
+			fmt.Fprintf(sortie, "%s\t%d valeur(s)\n", k, r.Values[k])
+		}
+		fmt.Fprintf(sortie, "clés de publication\t%d\nfichiers rescellés\t%d\nfichiers en clair copiés\t%d\n", r.PublishingKeys, r.Files, r.Copied)
+		for _, l := range r.Unreadable {
+			fmt.Fprintf(sortie, "déjà illisible avant la rotation, repris tel quel : %s\n", l)
+		}
+		for _, l := range r.OtherKey {
+			fmt.Fprintf(sortie, "scellé par une autre clé, repris tel quel : %s\n", l)
+		}
+		for _, l := range r.Skipped {
+			fmt.Fprintf(sortie, "ni fichier ni dossier, non repris : %s\n", l)
+		}
+	}
+	fmt.Fprintf(sortie, "état précédent (ancienne clé) déplacé dans %s\n", r.PreviousState)
+	fmt.Fprintln(sortie, "remplacer maintenant RELAIS_MASTER_KEY ou RELAIS_MASTER_KEY_FILE par la nouvelle clé, puis démarrer le hub")
+	return 0
+}
+
 // ouvrirBase opens the database with the master key of cfg, without
 // changing anything in the state of the hub that may be running (see demarrer).
 func ouvrirBase(ctx context.Context, cfg app.Config) (*app.Deps, error) {
-	// Neither a backup nor anything else on a half-restored data folder.
+	// Neither a backup nor anything else on a half-restored or half-rotated
+	// data folder.
 	if err := sauvegardes.CheckRestore(cfg.Donnees); err != nil {
+		return nil, err
+	}
+	if err := sauvegardes.CheckRotation(cfg.Donnees); err != nil {
 		return nil, err
 	}
 	cles, err := chiffrement.NouveauTrousseau(cfg.Cle)
@@ -272,6 +338,9 @@ func ouvrirBase(ctx context.Context, cfg app.Config) (*app.Deps, error) {
 // anything is created: the hub would otherwise start as a fresh install.
 func demarrer(ctx context.Context, cfg app.Config) (*app.Deps, error) {
 	if err := sauvegardes.CheckRestore(cfg.Donnees); err != nil {
+		return nil, err
+	}
+	if err := sauvegardes.CheckRotation(cfg.Donnees); err != nil {
 		return nil, err
 	}
 	cles, err := chiffrement.NouveauTrousseau(cfg.Cle)

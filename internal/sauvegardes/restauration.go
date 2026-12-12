@@ -115,6 +115,11 @@ func Restaurer(ctx context.Context, cfg app.Config, chemin, motDePasse string, f
 		return Rapport{}, err
 	}
 	defer liberer()
+	// A rotation left half done is finished first, never mixed with a
+	// restore.
+	if err := CheckRotation(cfg.Donnees); err != nil {
+		return Rapport{}, err
+	}
 
 	z, err := zip.OpenReader(chemin)
 	if err != nil && !errors.Is(err, zip.ErrInsecurePath) {
@@ -439,7 +444,7 @@ func enPlace(cfg app.Config, extraction string) ([]string, error) {
 	for _, e := range entrees {
 		nom := e.Name()
 		abs, _ := filepath.Abs(filepath.Join(cfg.Donnees, nom))
-		if nom == extraction || strings.HasPrefix(nom, ".") || strings.HasPrefix(nom, prefixeAvant) ||
+		if nom == extraction || strings.HasPrefix(nom, ".") || strings.HasPrefix(nom, prefixeAvant) || strings.HasPrefix(nom, prefixeAvantRotation) ||
 			(cfg.FichierCle != "" && abs == cle) {
 			continue
 		}

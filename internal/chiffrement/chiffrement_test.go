@@ -380,3 +380,42 @@ func TestDeriver(t *testing.T) {
 		t.Fatal("dérivation indépendante de la clé maîtresse")
 	}
 }
+
+// TestReemballer: rewrapping the header under another key leaves the
+// blocks as they are and the object readable by that key only.
+func TestReemballer(t *testing.T) {
+	a, b := trousseau(t), trousseau(t)
+	for _, clair := range [][]byte{nil, []byte("wifi-secret"), aleatoire(t, 3*TailleBloc+17)} {
+		scelle := chiffrerFlux(t, a, clair)
+		if !EstScelle(scelle) || !a.Possede(scelle) || b.Possede(scelle) {
+			t.Fatal("en-tête non reconnu")
+		}
+		entete, err := a.Reemballer(scelle[:TailleEntete], b)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(entete) != TailleEntete || !b.Possede(entete) {
+			t.Fatalf("nouvel en-tête de %d octets", len(entete))
+		}
+		nouveau := append(entete, scelle[TailleEntete:]...)
+		relu, err := dechiffrerFlux(b, nouveau)
+		if err != nil || !bytes.Equal(relu, clair) {
+			t.Fatalf("relecture : %v", err)
+		}
+		if _, err := a.Ouvrir(nouveau); !errors.Is(err, ErrMauvaiseCle) {
+			t.Fatalf("ancienne clé : err = %v", err)
+		}
+		// The header of another key, or an altered one, is refused.
+		if _, err := b.Reemballer(scelle[:TailleEntete], a); !errors.Is(err, ErrMauvaiseCle) {
+			t.Fatalf("autre clé : err = %v", err)
+		}
+		altere := bytes.Clone(scelle[:TailleEntete])
+		altere[30] ^= 1
+		if _, err := a.Reemballer(altere, b); err == nil {
+			t.Fatal("en-tête altéré réemballé")
+		}
+	}
+	if EstScelle([]byte("RLV")) || EstScelle([]byte("#!/bin/sh\necho")) {
+		t.Fatal("faux en-tête reconnu")
+	}
+}

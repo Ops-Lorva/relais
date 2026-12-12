@@ -116,5 +116,5 @@ func exclu(nom string, racine bool) bool {
 		return false
 	}
 	return nom == entreeBase || strings.HasPrefix(nom, entreeBase+"-") ||
-		strings.HasPrefix(nom, prefixeAvant) || nom == "tmp"
+		strings.HasPrefix(nom, prefixeAvant) || strings.HasPrefix(nom, prefixeAvantRotation) || nom == "tmp"
 }

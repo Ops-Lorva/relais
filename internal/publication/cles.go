@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/Ops-Lorva/relais/internal/app"
+	"github.com/Ops-Lorva/relais/internal/chiffrement"
 	"github.com/Ops-Lorva/relais/internal/journal"
 	"github.com/Ops-Lorva/relais/internal/signature"
 )
@@ -142,7 +143,12 @@ func chaine(ctx context.Context, d *app.Deps) ([]Cle, error) {
 // derived from the master key); the derived key is erased before
 // returning.
 func aeadMaitre(d *app.Deps) (cipher.AEAD, error) {
-	k := d.Cles.Deriver(usageMaitre)
+	return aeadDe(d.Cles)
+}
+
+// aeadDe returns the cipher of the hub's keys under master key cles.
+func aeadDe(cles *chiffrement.Trousseau) (cipher.AEAD, error) {
+	k := cles.Deriver(usageMaitre)
 	defer clear(k)
 	bloc, err := aes.NewCipher(k)
 	if err != nil {
@@ -179,6 +185,11 @@ func ouvrirCle(d *app.Deps, id string, blob []byte) (ed25519.PrivateKey, error) 
 	if err != nil {
 		return nil, err
 	}
+	return ouvrirAvec(aead, id, blob)
+}
+
+// ouvrirAvec opens private key id with the cipher aead.
+func ouvrirAvec(aead cipher.AEAD, id string, blob []byte) (ed25519.PrivateKey, error) {
 	n := aead.NonceSize()
 	if len(blob) != n+ed25519.SeedSize+aead.Overhead() {
 		return nil, fmt.Errorf("publication: clé %s : blob de %d octets", id, len(blob))
@@ -189,6 +200,81 @@ func ouvrirCle(d *app.Deps, id string, blob []byte) (ed25519.PrivateKey, error) 
 	}
 	defer clear(graine)
 	return ed25519.NewKeyFromSeed(graine), nil
+}
+
+// clesMaitre returns the id and the blob of the private keys sealed by the
+// master key.
+func clesMaitre(ctx context.Context, tx *sql.Tx) (ids []string, blobs [][]byte, err error) {
+	rows, err := tx.QueryContext(ctx, `SELECT id, privee FROM cles_publication WHERE privee IS NOT NULL AND kdf = ? ORDER BY rowid`, kdfMaitre)
+	if err != nil {
+		return nil, nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id string
+		var blob []byte
+		if err := rows.Scan(&id, &blob); err != nil {
+			return nil, nil, err
+		}
+		ids, blobs = append(ids, id), append(blobs, blob)
+	}
+	return ids, blobs, rows.Err()
+}
+
+// ReemballerCles reseals, within tx, the private keys sealed by master
+// key ancien under nouveau (a change of master key) and returns their
+// number. The keys themselves, their ids and signatures do not change.
+func ReemballerCles(ctx context.Context, tx *sql.Tx, ancien, nouveau *chiffrement.Trousseau) (int, error) {
+	ids, blobs, err := clesMaitre(ctx, tx)
+	if err != nil {
+		return 0, err
+	}
+	avant, err := aeadDe(ancien)
+	if err != nil {
+		return 0, err
+	}
+	apres, err := aeadDe(nouveau)
+	if err != nil {
+		return 0, err
+	}
+	for i, id := range ids {
+		priv, err := ouvrirAvec(avant, id, blobs[i])
+		if err != nil {
+			return 0, err
+		}
+		nonce := make([]byte, apres.NonceSize(), apres.NonceSize()+ed25519.SeedSize+apres.Overhead())
+		if _, err := rand.Read(nonce); err != nil {
+			clear(priv)
+			return 0, err
+		}
+		blob := apres.Seal(nonce, nonce, priv[:ed25519.SeedSize], []byte(id))
+		clear(priv)
+		if _, err := tx.ExecContext(ctx, `UPDATE cles_publication SET privee = ? WHERE id = ?`, blob, id); err != nil {
+			return 0, err
+		}
+	}
+	return len(ids), nil
+}
+
+// VerifierCles checks that every private key sealed by the master key
+// opens with cles; returns their number.
+func VerifierCles(ctx context.Context, tx *sql.Tx, cles *chiffrement.Trousseau) (int, error) {
+	ids, blobs, err := clesMaitre(ctx, tx)
+	if err != nil {
+		return 0, err
+	}
+	aead, err := aeadDe(cles)
+	if err != nil {
+		return 0, err
+	}
+	for i, id := range ids {
+		priv, err := ouvrirAvec(aead, id, blobs[i])
+		if err != nil {
+			return 0, err
+		}
+		clear(priv)
+	}
+	return len(ids), nil
 }
 
 // lirePublique validates a pasted Ed25519 public key and returns its id.
