@@ -157,7 +157,7 @@ Vérifiez le proxy : un échec de connexion volontaire doit apparaître dans Act
 
 ## 6. Sauvegardes
 
-Le hub se sauvegarde lui-même dans le volume `relais_backup`. Chaque archive est un ZIP complet (base, bibliothèque, enregistrements, scripts, photos de baies, images d'équipements, paquets de l'agent, captures, fichiers déposés par les exécutions) nommé `relais_backup_v<version>_<date>.zip`. Par défaut : chaque jour à 03:00, 7 archives gardées. Le rythme se règle dans Réglages › Données, carte « Sauvegardes » (heure, jour, ou expression cron).
+Le hub se sauvegarde lui-même dans le volume `relais_backup`. Chaque archive est un ZIP complet (base, bibliothèque, enregistrements, scripts, photos de baies, images d'équipements, paquets de l'agent, captures, fichiers déposés par les exécutions) nommé `relais_backup_v<version>_<date>.zip`. Par défaut : chaque jour à 03:00, 7 archives gardées. Le rythme se règle dans Réglages › Données, carte « Sauvegardes » (heure, jour, ou expression cron) ; le changer redemande le second facteur. Chaque nouvelle archive est relue avec les contrôles d'une restauration ; une archive abîmée est renommée `.zip.incomplet` et signalée comme un échec de sauvegarde. Baisser le nombre d'archives gardées, et les archives retirées par cette rétention, envoient aux administrateurs la notification « Sauvegardes retirées ou rétention réduite » (cochée par défaut).
 
 ```sh
 docker compose exec relais-hub relais-hub backup    # une archive maintenant

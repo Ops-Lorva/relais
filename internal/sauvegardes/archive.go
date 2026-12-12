@@ -15,12 +15,14 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 
 	_ "github.com/ncruces/go-sqlite3/driver"
 
 	"github.com/Ops-Lorva/relais/internal/app"
+	"github.com/Ops-Lorva/relais/internal/chiffrement"
 	"github.com/Ops-Lorva/relais/internal/evenements"
 )
 
@@ -35,6 +37,10 @@ var horloge = time.Now
 // avantEcriture is called between taking the sums and writing the
 // archive; replaced by the tests.
 var avantEcriture = func() {}
+
+// apresEcriture is called with the archive's path once it carries its
+// name, before it is read back; replaced by the tests.
+var apresEcriture = func(string) {}
 
 // fichier is a file to archive.
 type fichier struct {
@@ -76,7 +82,63 @@ func Creer(ctx context.Context, d *app.Deps, acteur Acteur) (Archive, error) {
 	for _, nom := range retires {
 		acteur.ecrire(ctx, d, "journal.backup_removed", nom)
 	}
+	if len(retires) > 0 {
+		d.Evenements.Publier(evenements.Evenement{Type: evenements.HubSauvegardeRetention, Quand: time.Now(), ActeurID: acteur.ID, Acteur: acteur.Nom,
+			Detail: map[string]string{"motif": "rotation", "garder": strconv.Itoa(r.Garder), "retirees": strconv.Itoa(len(retires))}})
+	}
 	return a, nil
+}
+
+// verifierArchive reads the archive at chemin back with the checks of a
+// restore: manifest, master key fingerprint, entries, size and sum of
+// each, integrity of the database (copied to temp, removed after).
+func verifierArchive(ctx context.Context, chemin string, cles *chiffrement.Trousseau, temp string) error {
+	z, err := zip.OpenReader(chemin)
+	if err != nil {
+		return err
+	}
+	defer z.Close()
+	m, err := lireManifeste(&z.Reader, "")
+	if err != nil {
+		return err
+	}
+	if m.EmpreinteCle != EmpreinteCle(cles) {
+		return ErrAutreCle
+	}
+	if err := verifierEntrees(m); err != nil {
+		return err
+	}
+	for _, e := range m.Entrees {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		f := fichierDe(&z.Reader, e.Chemin)
+		if f == nil {
+			return fmt.Errorf("%s : au manifeste, absente de l'archive", e.Chemin)
+		}
+		if e.Chemin == entreeBase {
+			defer os.Remove(temp) // this call's copy only
+			if err := extraireEntree(f, e, temp, ""); err != nil {
+				return err
+			}
+			continue
+		}
+		src, err := ouvrirEntree(f, "")
+		if err != nil {
+			return err
+		}
+		err = copierEntree(src, e, io.Discard)
+		src.Close()
+		if err != nil {
+			return err
+		}
+	}
+	db, err := sql.Open("sqlite3", dsn(temp))
+	if err != nil {
+		return err
+	}
+	defer db.Close()
+	return verifierIntegrite(ctx, db)
 }
 
 // echec logs and publishes a backup's failure, and returns err.
@@ -147,6 +209,16 @@ func creer(ctx context.Context, d *app.Deps) (Archive, error) {
 		return Archive{}, err
 	}
 	synchroniserDossier(dossier)
+	apresEcriture(final)
+	// Read back as a restore would: a disk that lies is caught now, not
+	// on the day the archive is needed. A damaged archive loses its name,
+	// so the retention never trades a good one for it.
+	if err := verifierArchive(ctx, final, d.Cles, filepath.Join(dossier, ".relecture-"+quand.Format("20060102-150405")+".db")); err != nil {
+		if rerr := os.Rename(final, enCours); rerr != nil {
+			log.Printf("sauvegardes: %s: %v", nom, rerr)
+		}
+		return Archive{}, fmt.Errorf("relecture de %s : %w", nom, err)
+	}
 	info, err := os.Stat(final)
 	if err != nil {
 		return Archive{}, err

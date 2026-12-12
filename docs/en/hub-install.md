@@ -157,7 +157,7 @@ Check the proxy: a deliberate failed sign-in must show up in Activity › Audit 
 
 ## 6. Backups
 
-The hub backs itself up into the `relais_backup` volume. Each archive is a complete ZIP (database, library, recordings, scripts, rack photos, device images, agent packages, captures, files dropped by executions) named `relais_backup_v<version>_<date>.zip`. By default: every day at 03:00, 7 archives kept. The schedule is set in Settings › Data, "Backups" card (time, day, or cron expression).
+The hub backs itself up into the `relais_backup` volume. Each archive is a complete ZIP (database, library, recordings, scripts, rack photos, device images, agent packages, captures, files dropped by executions) named `relais_backup_v<version>_<date>.zip`. By default: every day at 03:00, 7 archives kept. The schedule is set in Settings › Data, "Backups" card (time, day, or cron expression); changing it asks for the second factor again. Each new archive is read back with the checks of a restore; a damaged one is renamed `.zip.incomplet` and reported as a failed backup. Lowering the number of archives kept, and archives removed by it, send the "Backups removed or retention lowered" notification to the admins (on by default).
 
 ```sh
 docker compose exec relais-hub relais-hub backup    # one archive now

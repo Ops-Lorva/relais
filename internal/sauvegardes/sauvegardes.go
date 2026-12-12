@@ -47,6 +47,7 @@ import (
 
 	"github.com/Ops-Lorva/relais/internal/app"
 	"github.com/Ops-Lorva/relais/internal/chiffrement"
+	"github.com/Ops-Lorva/relais/internal/evenements"
 	"github.com/Ops-Lorva/relais/internal/i18n"
 	"github.com/Ops-Lorva/relais/internal/journal"
 )
@@ -297,6 +298,10 @@ func EcrireReglages(ctx context.Context, d *app.Deps, u *app.Utilisateur, r Regl
 	if err != nil {
 		return err
 	}
+	avant, err := LireReglages(ctx, d)
+	if err != nil {
+		return err
+	}
 	tx, err := d.DB.BeginTx(ctx, nil)
 	if err != nil {
 		return err
@@ -313,7 +318,13 @@ func EcrireReglages(ctx context.Context, d *app.Deps, u *app.Utilisateur, r Regl
 	if err := tx.Commit(); err != nil {
 		return err
 	}
-	ActeurDe(u).ecrire(ctx, d, "journal.backup_settings", fmt.Sprintf("%s · %d", r.Planif.texte(), r.Garder))
+	a := ActeurDe(u)
+	a.ecrire(ctx, d, "journal.backup_settings", fmt.Sprintf("%s · %d", r.Planif.texte(), r.Garder))
+	// Fewer archives kept (0 keeps them all): the admins are told.
+	if r.Garder > 0 && (avant.Garder == 0 || r.Garder < avant.Garder) {
+		d.Evenements.Publier(evenements.Evenement{Type: evenements.HubSauvegardeRetention, Quand: time.Now(), ActeurID: a.ID, Acteur: a.Nom,
+			Detail: map[string]string{"motif": "baisse", "avant": strconv.Itoa(avant.Garder), "garder": strconv.Itoa(r.Garder)}})
+	}
 	return nil
 }
 

@@ -113,7 +113,7 @@ func lien(e evenements.Evenement) string {
 		return "/settings/devices"
 	case evenements.TunnelRenumerote:
 		return "/settings/network"
-	case evenements.HubSauvegardeEchec:
+	case evenements.HubSauvegardeEchec, evenements.HubSauvegardeRetention:
 		return "/settings/data"
 	case evenements.MajAgentEchec:
 		return "/settings/devices"

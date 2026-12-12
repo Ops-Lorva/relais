@@ -406,15 +406,24 @@ func extraireEntree(f *zip.File, e Entree, dest, motDePasse string) error {
 		return err
 	}
 	defer sortie.Close()
+	if err := copierEntree(src, e, sortie); err != nil {
+		return err
+	}
+	return sortie.Close()
+}
+
+// copierEntree copies the content src of entry e into w, checking its
+// size and SHA-256 sum against the manifest.
+func copierEntree(src io.Reader, e Entree, w io.Writer) error {
 	h := sha256.New()
-	n, err := io.Copy(io.MultiWriter(sortie, h), io.LimitReader(src, e.Taille+1))
+	n, err := io.Copy(io.MultiWriter(w, h), io.LimitReader(src, e.Taille+1))
 	if err != nil {
 		return fmt.Errorf("%s : %w", e.Chemin, err)
 	}
 	if n != e.Taille || hex.EncodeToString(h.Sum(nil)) != e.SHA256 {
 		return fmt.Errorf("%s : taille ou somme SHA-256 fausse (archive altérée)", e.Chemin)
 	}
-	return sortie.Close()
+	return nil
 }
 
 // enPlace returns the top-level names of the data folder that a restore

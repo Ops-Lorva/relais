@@ -43,7 +43,9 @@ func Register(mux *http.ServeMux, d *app.Deps) {
 	mux.HandleFunc("GET /settings/data", gerer(func(w http.ResponseWriter, r *http.Request) {
 		afficher(w, r, d, http.StatusOK, "", false)
 	}))
-	mux.HandleFunc("POST /settings/storage", gerer(func(w http.ResponseWriter, r *http.Request) { modifier(w, r, d) }))
+	// The retention decides how many archives survive: changing the
+	// settings requires revalidation.
+	mux.HandleFunc("POST /settings/storage", gerer(auth.ExigerElevation(d, func(w http.ResponseWriter, r *http.Request) { modifier(w, r, d) })))
 	mux.HandleFunc("POST /settings/storage/backup", gerer(func(w http.ResponseWriter, r *http.Request) { sauvegarderPage(w, r, d) }))
 	mux.HandleFunc("GET /settings/data/next", gerer(func(w http.ResponseWriter, r *http.Request) { prochainePage(w, r, d) }))
 	// An archive carries the whole database: downloading it requires

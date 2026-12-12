@@ -32,6 +32,10 @@ const (
 	ReglagesModifies     Type = "reglages.modifies"
 	TunnelRenumerote     Type = "tunnel.renumerote"
 	HubSauvegardeEchec   Type = "hub.sauvegarde_echec"
+	// HubSauvegardeRetention: fewer backups kept: retention lowered
+	// (Detail["motif"] "baisse", ["avant"], ["garder"]) or archives
+	// removed by it (["motif"] "rotation", ["garder"], ["retirees"]).
+	HubSauvegardeRetention Type = "hub.sauvegarde_retention"
 	// Milestone 5. ExecutionEchec: Detail["execution"] (id), ["script"].
 	ExecutionEchec Type = "execution.echec"
 	// MajAgentEchec: Detail["version"], ["raison"].
@@ -113,6 +117,7 @@ var Catalogue = []Definition{
 	{ReglagesModifies, AudienceAdmin, false, false},
 	{TunnelRenumerote, AudienceAdmin, true, false},
 	{HubSauvegardeEchec, AudienceAdmin, true, false},
+	{HubSauvegardeRetention, AudienceAdmin, true, false},
 	{ExecutionEchec, AudienceSite, true, false},
 	{MajAgentEchec, AudienceAdmin, true, false},
 	{CleNonReconnue, AudienceAdmin, true, false},
