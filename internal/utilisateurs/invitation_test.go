@@ -178,7 +178,7 @@ func TestInvitationRenvoyee(t *testing.T) {
 
 func TestInviteDoitInscrire2FA(t *testing.T) {
 	d, h := hub(t)
-	_, admin := compte(t, d, "Bruno", "admin")
+	bruno, admin := compte(t, d, "Bruno", "admin")
 	id, jeton := inviter(t, d, h, admin)
 	recus := make(chan evenements.Evenement, 4)
 	d.Evenements.Abonner(func(e evenements.Evenement) { recus <- e })
@@ -209,6 +209,10 @@ func TestInviteDoitInscrire2FA(t *testing.T) {
 	case e := <-recus:
 		if e.Type != evenements.UtilisateurCree || e.SujetID == nil || *e.SujetID != id {
 			t.Fatalf("événement %+v", e)
+		}
+		// The author is the admin who invited, not the invitee.
+		if e.ActeurID == nil || *e.ActeurID != bruno || e.Acteur != "Bruno" {
+			t.Fatalf("author %v %q, want the inviting admin", e.ActeurID, e.Acteur)
 		}
 	case <-time.After(2 * time.Second):
 		t.Fatal("utilisateur.cree non publié")

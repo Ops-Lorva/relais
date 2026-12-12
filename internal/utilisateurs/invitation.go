@@ -186,15 +186,22 @@ type invite struct {
 	// chooses its name here; Saisi, the name typed.
 	Client bool
 	Saisi  string
+	// ParID and ParNom: the account that invited, the author of the
+	// account's creation; nil for the system.
+	ParID  *int64
+	ParNom string
 }
 
 // lireInvitation returns the account of the token's valid invitation; ok
 // false if the token is unknown, used, cancelled, expired or the account
 // disabled.
 func lireInvitation(ctx context.Context, d *app.Deps, jeton string) (v invite, ok bool, err error) {
-	err = d.DB.QueryRowContext(ctx, `SELECT u.id, u.nom, u.email, u.langue, u.client FROM invitations i JOIN utilisateurs u ON u.id = i.utilisateur_id
+	var parNom sql.NullString
+	err = d.DB.QueryRowContext(ctx, `SELECT u.id, u.nom, u.email, u.langue, u.client, p.id, p.nom FROM invitations i JOIN utilisateurs u ON u.id = i.utilisateur_id
+		LEFT JOIN utilisateurs p ON p.id = i.cree_par
 		WHERE i.jeton_hash = ? AND i.utilise_le IS NULL AND i.annulee_le IS NULL AND i.expire_le > ? AND u.actif = 1`,
-		store.HashJeton(jeton), time.Now().Unix()).Scan(&v.ID, &v.Nom, &v.Email, &v.Langue, &v.Client)
+		store.HashJeton(jeton), time.Now().Unix()).Scan(&v.ID, &v.Nom, &v.Email, &v.Langue, &v.Client, &v.ParID, &parNom)
+	v.ParNom = parNom.String
 	if errors.Is(err, sql.ErrNoRows) {
 		return invite{}, false, nil
 	}
@@ -301,8 +308,8 @@ func accepterInvitation(w http.ResponseWriter, r *http.Request, d *app.Deps, v i
 	if err := journal.Ecrire(ctx, d.DB, &v.ID, v.Nom, nil, "journal.invitation_accepted", v.Email); err != nil {
 		log.Printf("utilisateurs: journal : %v", err)
 	}
-	d.Evenements.Publier(evenements.Evenement{Type: evenements.UtilisateurCree, Quand: time.Now(), SujetID: &v.ID, ActeurID: &v.ID,
-		Acteur: v.Nom, Detail: map[string]string{"nom": v.Nom, "email": v.Email}})
+	d.Evenements.Publier(evenements.Evenement{Type: evenements.UtilisateurCree, Quand: time.Now(), SujetID: &v.ID, ActeurID: v.ParID,
+		Acteur: v.ParNom, Detail: map[string]string{"nom": v.Nom, "email": v.Email}})
 	if err := auth.OuvrirSessionInscription(w, r, d, v.ID); err != nil {
 		erreurInvitation(w, r, err)
 		return
