@@ -18,9 +18,9 @@
 <label for="f-groupe">{{t "users.col.role"}}</label><select class="sel" id="f-groupe" name="groupe"{{with $c}} data-initial="{{.GroupeID}}"{{end}}>{{range $v.Groupes}}<option value="{{.ID}}"{{if eq .ID $v.Saisie.Groupe}} selected{{end}}>{{.Nom}}</option>{{end}}</select>
 </div></div>
 <div class="card"><h2>{{t "users.access"}}</h2><div class="acces">
-{{- if and $c (eq $c.Role "admin")}}<input type="hidden" name="acces" value="tous"><div class="pk-tot"><b>{{$v.NbSites}}</b> {{t "users.access.admin"}}</div>
+{{- if and $c (eq $c.Role "admin")}}<input type="hidden" name="acces" value="tous"><div class="pk-tot"><b>{{$v.NbSites}}</b> {{tn "users.access.admin" $v.NbSites}}</div>
 {{- else}}<div class="seg" role="radiogroup" aria-label="{{t "users.access"}}"><label><input type="radio" name="acces" value="tous"{{if $v.Saisie.TousSites}} checked{{end}}>{{t "users.access.all"}}</label><label><input type="radio" name="acces" value="certains"{{if not $v.Saisie.TousSites}} checked{{end}}>{{t "users.access.some"}}</label></div>
-<div class="pk-tot acces-tous"><b>{{$v.NbSites}}</b> {{t "users.access.all_hint"}}</div>
+<div class="pk-tot acces-tous"><b>{{$v.NbSites}}</b> {{tn "users.access.all_hint" $v.NbSites}}</div>
 <div class="acces-certains">{{template "selecteur" $v.Sel}}</div>
 {{- end}}
 </div></div>
