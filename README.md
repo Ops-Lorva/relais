@@ -31,9 +31,9 @@ Below, "box" also stands for a server running the lite agent, within these limit
 ## Screenshots
 
 <table>
-<tr><td align="center" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/img/screens/terminal-dark.png"><img src="docs/img/screens/terminal-light.png" alt="Terminal in the browser on a box" width="440"></picture><br><sub>Terminal in the browser, through the box</sub></td><td align="center" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/img/screens/site-overview-dark.png"><img src="docs/img/screens/site-overview-light.png" alt="Overview of a site" width="440"></picture><br><sub>A site: networks, equipment, racks</sub></td></tr>
-<tr><td align="center" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/img/screens/networks-dark.png"><img src="docs/img/screens/networks-light.png" alt="Address plan of a network" width="440"></picture><br><sub>A network and its address plan</sub></td><td align="center" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/img/screens/rack-dark.png"><img src="docs/img/screens/rack-light.png" alt="Front view of a rack" width="440"></picture><br><sub>A rack, front view</sub></td></tr>
-<tr><td align="center" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/img/screens/mcp-request-dark.png"><img src="docs/img/screens/mcp-request-light.png" alt="Command requested by an AI assistant, waiting for approval" width="440"></picture><br><sub>A command asked by an AI assistant, waiting for a person</sub></td></tr>
+<tr><td align="center" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/img/screens/topology-dark.png"><img src="docs/img/screens/topology-light.png" alt="Topology of a site, racks in levels" width="440"></picture><br><sub>A site's topology, rack by rack</sub></td><td align="center" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/img/screens/terminal-dark.png"><img src="docs/img/screens/terminal-light.png" alt="Terminal in the browser on a box" width="440"></picture><br><sub>Terminal in the browser, through the box</sub></td></tr>
+<tr><td align="center" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/img/screens/site-overview-dark.png"><img src="docs/img/screens/site-overview-light.png" alt="Overview of a site" width="440"></picture><br><sub>A site: networks, equipment, racks</sub></td><td align="center" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/img/screens/networks-dark.png"><img src="docs/img/screens/networks-light.png" alt="Address plan of a network" width="440"></picture><br><sub>A network and its address plan</sub></td></tr>
+<tr><td align="center" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/img/screens/rack-dark.png"><img src="docs/img/screens/rack-light.png" alt="Front view of a rack" width="440"></picture><br><sub>A rack, front view</sub></td><td align="center" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/img/screens/mcp-request-dark.png"><img src="docs/img/screens/mcp-request-light.png" alt="Command requested by an AI assistant, waiting for approval" width="440"></picture><br><sub>A command asked by an AI assistant, waiting for a person</sub></td></tr>
 </table>
 
 ## What you do with it
@@ -87,9 +87,9 @@ You need Docker with Compose v2, a domain name served over HTTPS by a reverse pr
 
 ```sh
 mkdir relais && cd relais
-curl -fLO https://raw.githubusercontent.com/Ops-Lorva/relais/hub-1.33.2/docker-compose.yml
-curl -fLO https://raw.githubusercontent.com/Ops-Lorva/relais/hub-1.33.2/.env.example
-curl -fL --create-dirs -o deploy/hub/screen-seccomp.json https://raw.githubusercontent.com/Ops-Lorva/relais/hub-1.33.2/deploy/hub/screen-seccomp.json
+curl -fLO https://raw.githubusercontent.com/Ops-Lorva/relais/hub-1.33.3/docker-compose.yml
+curl -fLO https://raw.githubusercontent.com/Ops-Lorva/relais/hub-1.33.3/.env.example
+curl -fL --create-dirs -o deploy/hub/screen-seccomp.json https://raw.githubusercontent.com/Ops-Lorva/relais/hub-1.33.3/deploy/hub/screen-seccomp.json
 cp .env.example .env && chmod 600 .env
 echo "RELAIS_MASTER_KEY=$(openssl rand -base64 32)" >> .env
 # edit .env: RELAIS_PUBLIC_URL and RELAIS_TRUSTED_PROXIES

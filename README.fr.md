@@ -31,9 +31,9 @@ Dans la suite, « boîtier » désigne aussi un serveur qui porte l'agent lite, 
 ## Captures d'écran
 
 <table>
-<tr><td align="center" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/img/screens/terminal-dark.png"><img src="docs/img/screens/terminal-light.png" alt="Terminal dans le navigateur sur un boîtier" width="440"></picture><br><sub>Terminal dans le navigateur, à travers le boîtier</sub></td><td align="center" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/img/screens/site-overview-dark.png"><img src="docs/img/screens/site-overview-light.png" alt="Aperçu d'un site" width="440"></picture><br><sub>Un site : réseaux, équipements, baies</sub></td></tr>
-<tr><td align="center" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/img/screens/networks-dark.png"><img src="docs/img/screens/networks-light.png" alt="Plan d'adresses d'un réseau" width="440"></picture><br><sub>Un réseau et son plan d'adresses</sub></td><td align="center" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/img/screens/rack-dark.png"><img src="docs/img/screens/rack-light.png" alt="Vue de face d'une baie" width="440"></picture><br><sub>Une baie, vue de face</sub></td></tr>
-<tr><td align="center" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/img/screens/mcp-request-dark.png"><img src="docs/img/screens/mcp-request-light.png" alt="Commande demandée par un assistant IA, en attente d'approbation" width="440"></picture><br><sub>Une commande demandée par un assistant IA, en attente d'une personne</sub></td></tr>
+<tr><td align="center" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/img/screens/topology-dark.png"><img src="docs/img/screens/topology-light.png" alt="Topologie d'un site, baies en niveaux" width="440"></picture><br><sub>La topologie d'un site, baie par baie</sub></td><td align="center" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/img/screens/terminal-dark.png"><img src="docs/img/screens/terminal-light.png" alt="Terminal dans le navigateur sur un boîtier" width="440"></picture><br><sub>Terminal dans le navigateur, à travers le boîtier</sub></td></tr>
+<tr><td align="center" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/img/screens/site-overview-dark.png"><img src="docs/img/screens/site-overview-light.png" alt="Aperçu d'un site" width="440"></picture><br><sub>Un site : réseaux, équipements, baies</sub></td><td align="center" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/img/screens/networks-dark.png"><img src="docs/img/screens/networks-light.png" alt="Plan d'adresses d'un réseau" width="440"></picture><br><sub>Un réseau et son plan d'adresses</sub></td></tr>
+<tr><td align="center" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/img/screens/rack-dark.png"><img src="docs/img/screens/rack-light.png" alt="Vue de face d'une baie" width="440"></picture><br><sub>Une baie, vue de face</sub></td><td align="center" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/img/screens/mcp-request-dark.png"><img src="docs/img/screens/mcp-request-light.png" alt="Commande demandée par un assistant IA, en attente d'approbation" width="440"></picture><br><sub>Une commande demandée par un assistant IA, en attente d'une personne</sub></td></tr>
 </table>
 
 ## Ce que l'on fait avec
@@ -87,9 +87,9 @@ Il faut Docker avec Compose v2, un nom de domaine servi en HTTPS par un proxy in
 
 ```sh
 mkdir relais && cd relais
-curl -fLO https://raw.githubusercontent.com/Ops-Lorva/relais/hub-1.33.2/docker-compose.yml
-curl -fLO https://raw.githubusercontent.com/Ops-Lorva/relais/hub-1.33.2/.env.example
-curl -fL --create-dirs -o deploy/hub/screen-seccomp.json https://raw.githubusercontent.com/Ops-Lorva/relais/hub-1.33.2/deploy/hub/screen-seccomp.json
+curl -fLO https://raw.githubusercontent.com/Ops-Lorva/relais/hub-1.33.3/docker-compose.yml
+curl -fLO https://raw.githubusercontent.com/Ops-Lorva/relais/hub-1.33.3/.env.example
+curl -fL --create-dirs -o deploy/hub/screen-seccomp.json https://raw.githubusercontent.com/Ops-Lorva/relais/hub-1.33.3/deploy/hub/screen-seccomp.json
 cp .env.example .env && chmod 600 .env
 echo "RELAIS_MASTER_KEY=$(openssl rand -base64 32)" >> .env
 # éditer .env : RELAIS_PUBLIC_URL et RELAIS_TRUSTED_PROXIES
