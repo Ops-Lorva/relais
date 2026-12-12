@@ -1,5 +1,5 @@
 # Relais hub image. The agent binary is not in it: it is published separately.
-FROM golang:1.27.4-alpine AS build
+FROM golang:1.27.5-alpine AS build
 ARG VERSION=dev
 ENV CGO_ENABLED=0 GOFLAGS=-p=2
 WORKDIR /src

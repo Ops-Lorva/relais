@@ -1,7 +1,7 @@
 # relais-screen image: the hub's neighbour that renders the web screens of
 # devices (docs/web-screen-hub.md). Run without network (network_mode: none),
 # next to the hub, sharing the relais_screen volume with it.
-FROM golang:1.27.4-alpine AS build
+FROM golang:1.27.5-alpine AS build
 ARG VERSION=dev
 ENV CGO_ENABLED=0 GOFLAGS=-p=2
 WORKDIR /src
