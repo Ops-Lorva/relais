@@ -40,7 +40,14 @@ import (
 	"github.com/Ops-Lorva/relais/internal/utilisateurs"
 )
 
-const csp = "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'"
+// csp: form-action 'self' holds as no form posts to another origin
+// (passkeys go through fetch, there is no external identity provider).
+const csp = "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'; " +
+	"base-uri 'self'; form-action 'self'; object-src 'none'"
+
+// hsts is the Strict-Transport-Security of a request in https; without
+// includeSubDomains: the hub's domain may carry other sites.
+const hsts = "max-age=31536000"
 
 // Nouveau returns the handler of the web port. All of /agent/v1 is served
 // there as on the agents' port, for the boxes that go through the public
@@ -90,7 +97,7 @@ func Nouveau(d *app.Deps, p *passerelle.Passerelle) http.Handler {
 		http.Redirect(w, r, "/devices", http.StatusSeeOther)
 	})
 	agents, site := p.HandlerAgents(), auth.Middleware(d, mux)
-	return enTetes(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	return enTetes(d, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/agent/v1" || strings.HasPrefix(r.URL.Path, "/agent/v1/") {
 			agents.ServeHTTP(w, r)
 			return
@@ -99,10 +106,30 @@ func Nouveau(d *app.Deps, p *passerelle.Passerelle) http.Handler {
 	}))
 }
 
-func enTetes(h http.Handler) http.Handler {
+// enTetes sets the security headers of every answer. A handler can
+// override them (Referrer-Policy of the pages whose path carries a token).
+func enTetes(d *app.Deps, h http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Security-Policy", csp)
 		w.Header().Set("X-Content-Type-Options", "nosniff")
+		w.Header().Set("Referrer-Policy", "same-origin")
+		if enHTTPS(d, r) {
+			w.Header().Set("Strict-Transport-Security", hsts)
+		}
 		h.ServeHTTP(w, r)
 	})
+}
+
+// enHTTPS says whether the browser reached the hub in https: TLS, an https
+// RELAIS_PUBLIC_URL, or X-Forwarded-Proto https from a trusted proxy
+// (RELAIS_TRUSTED_PROXIES).
+func enHTTPS(d *app.Deps, r *http.Request) bool {
+	if r.TLS != nil || strings.HasPrefix(strings.ToLower(d.Cfg.URLPublique), "https://") {
+		return true
+	}
+	if !app.DepuisProxyFiable(r, d.Cfg.ProxiesFiables) {
+		return false
+	}
+	p, _, _ := strings.Cut(r.Header.Get("X-Forwarded-Proto"), ",")
+	return strings.EqualFold(strings.TrimSpace(p), "https")
 }

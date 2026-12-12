@@ -1,8 +1,10 @@
 package web
 
 import (
+	"crypto/tls"
 	"net/http"
 	"net/http/httptest"
+	"net/netip"
 	"net/url"
 	"strings"
 	"testing"
@@ -63,11 +65,59 @@ func TestSante(t *testing.T) {
 
 func TestEnTetesSecurite(t *testing.T) {
 	w := servir(routeur(t), httptest.NewRequest("GET", "/login", nil))
-	if got := w.Header().Get("Content-Security-Policy"); got != "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'" {
+	if got := w.Header().Get("Content-Security-Policy"); got != "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'" {
 		t.Errorf("CSP %q", got)
 	}
 	if got := w.Header().Get("X-Content-Type-Options"); got != "nosniff" {
 		t.Errorf("nosniff %q", got)
+	}
+	if got := w.Header().Get("Referrer-Policy"); got != "same-origin" {
+		t.Errorf("Referrer-Policy %q", got)
+	}
+	// Plain http, no public URL: no HSTS.
+	if got := w.Header().Get("Strict-Transport-Security"); got != "" {
+		t.Errorf("HSTS over http %q", got)
+	}
+}
+
+// TestHSTS: Strict-Transport-Security only when the request is in https:
+// TLS, an https public URL, or a trusted proxy announcing https; never on
+// the word of an untrusted client.
+func TestHSTS(t *testing.T) {
+	const hsts = "max-age=31536000"
+	for _, c := range []struct {
+		nom          string
+		publique     string
+		proxy, proto string
+		tls          bool
+		attendu      string
+	}{
+		{nom: "http", attendu: ""},
+		{nom: "tls", tls: true, attendu: hsts},
+		{nom: "https public URL", publique: "https://relais.example.test", attendu: hsts},
+		{nom: "http public URL", publique: "http://relais.example.test", attendu: ""},
+		{nom: "trusted proxy https", proxy: "192.0.2.0/24", proto: "https", attendu: hsts},
+		{nom: "trusted proxy http", proxy: "192.0.2.0/24", proto: "http", attendu: ""},
+		{nom: "untrusted client claims https", proto: "https", attendu: ""},
+	} {
+		t.Run(c.nom, func(t *testing.T) {
+			d := apptest.Deps(t)
+			d.Cfg.URLPublique = c.publique
+			if c.proxy != "" {
+				d.Cfg.ProxiesFiables = []netip.Prefix{netip.MustParsePrefix(c.proxy)}
+			}
+			r := httptest.NewRequest("GET", "/login", nil)
+			if c.proto != "" {
+				r.Header.Set("X-Forwarded-Proto", c.proto)
+			}
+			if c.tls {
+				r.TLS = &tls.ConnectionState{}
+			}
+			w := servir(Nouveau(d, passerelle.New(d)), r)
+			if got := w.Header().Get("Strict-Transport-Security"); got != c.attendu {
+				t.Errorf("HSTS %q, want %q", got, c.attendu)
+			}
+		})
 	}
 }
 
