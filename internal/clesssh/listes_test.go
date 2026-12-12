@@ -169,6 +169,39 @@ func TestListeParSite(t *testing.T) {
 	}
 }
 
+// TestListeSansConsole: a key only reaches a box if its owner can open a
+// console there (console.ouvrir, as the jump host checks): a group
+// without the right keeps its keys off the boxes; an admin keeps them.
+func TestListeSansConsole(t *testing.T) {
+	ctx := context.Background()
+	d := apptest.Deps(t)
+	nord := creerSite(t, d, "Nord")
+	admin := creerUtilisateur(t, d, "ada@example.test", "Ada", "admin", false)
+	lecteur := creerUtilisateur(t, d, "leo@example.test", "Léo", "technicien", true)
+	tech := creerUtilisateur(t, d, "nina@example.test", "Nina", "technicien", false, nord)
+	for _, u := range []*app.Utilisateur{admin, lecteur, tech} {
+		ajouterCle(t, d, u)
+	}
+	for _, q := range []string{
+		`INSERT INTO groupes_droits (id, nom, cree_le) VALUES (10, 'Lecture', 1)`,
+		`INSERT INTO groupe_droits (groupe_id, droit, accorde_le) VALUES (10, 'sessions.siennes', 1)`,
+	} {
+		if _, err := d.DB.Exec(q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := d.DB.Exec(`UPDATE utilisateurs SET groupe_droits_id = 10 WHERE id = ?`, lecteur.ID); err != nil {
+		t.Fatal(err)
+	}
+	cles, err := Liste(ctx, d, creerBoitier(t, d, "Relais-01", &nord))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, veut := identifiants(cles), []string{"ada", "nina"}; !egales(got, veut) {
+		t.Errorf("clés : %v, %v attendu", got, veut)
+	}
+}
+
 func TestCleRetiree(t *testing.T) {
 	ctx := context.Background()
 	d := apptest.Deps(t)
