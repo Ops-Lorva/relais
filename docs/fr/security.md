@@ -234,8 +234,10 @@ Ce qu'un hub compromis obtient encore sur un hôte lite : un shell sans privilè
 
 ## Un compte compromis
 
-1. Désactivez-le (Réglages › Utilisateurs, « Désactiver »). Ses sessions, terminaux et rebonds se ferment, ses clés d'API sont révoquées ; sa clé SSH quitte les boîtiers en moins d'une minute.
-2. Réinitialisez son second facteur et son mot de passe avant de le réactiver.
+1. Désactivez-le (Réglages › Utilisateurs, « Désactiver »). Ses sessions, terminaux et rebonds se ferment ; ses clés SSH, ses clés d'API et son jeton de configuration SSH sont révoqués. Ses clés SSH quittent les boîtiers en moins d'une minute.
+2. Réinitialisez son second facteur et son mot de passe avant de le réactiver. La réactivation ne rend pas ses clés : elles restent affichées « Révoquée » dans son profil, et leur titulaire les ajoute de nouveau.
+
+Une réinitialisation du mot de passe par lien envoyé par mail et une réinitialisation du second facteur révoquent aussi les clés SSH, les clés d'API et le jeton de configuration SSH du compte.
 3. Relisez Activité › Journal et Sessions. Chaque affichage d'un identifiant y est noté (« Révèle l'identifiant », avec l'identifiant et le site), et chaque export pour un navigateur (« Exporte les mots de passe pour un navigateur », avec le site). Changez les valeurs de ceux que ce compte a révélés ou exportés.
 4. Un compte **admin** compromis vaut un hub compromis :
    - vérifiez les clés SSH, les adresses SSH déclarées, les scripts publiés et la clé de publication ;

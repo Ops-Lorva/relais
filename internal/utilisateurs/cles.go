@@ -22,11 +22,13 @@ var (
 	ErrCleConnue   = errors.New("clé déjà enregistrée")
 )
 
-// Cle is a current SSH public key of a user.
+// Cle is a current SSH public key of a user, or one revoked with the
+// account's access (RevoqueeLe, auth.RevoquerAcces).
 type Cle struct {
 	ID                   int64
 	Nom, Type, Empreinte string
 	AjouteeLe            int64
+	RevoqueeLe           int64
 }
 
 // lireCle parses a line in authorized_keys format and returns the
@@ -135,8 +137,8 @@ func retirerCle(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 }
 
 func clesDe(ctx context.Context, d *app.Deps, utilisateurID int64) ([]Cle, error) {
-	rows, err := d.DB.QueryContext(ctx, `SELECT id, nom, type, empreinte, ajoutee_le FROM cles_ssh
-		WHERE utilisateur_id = ? AND retiree_le IS NULL ORDER BY ajoutee_le, id`, utilisateurID)
+	rows, err := d.DB.QueryContext(ctx, `SELECT id, nom, type, empreinte, ajoutee_le, IFNULL(revoquee_le, 0) FROM cles_ssh
+		WHERE utilisateur_id = ? AND (retiree_le IS NULL OR revoquee_le IS NOT NULL) ORDER BY ajoutee_le, id`, utilisateurID)
 	if err != nil {
 		return nil, err
 	}
@@ -144,7 +146,7 @@ func clesDe(ctx context.Context, d *app.Deps, utilisateurID int64) ([]Cle, error
 	var l []Cle
 	for rows.Next() {
 		var c Cle
-		if err := rows.Scan(&c.ID, &c.Nom, &c.Type, &c.Empreinte, &c.AjouteeLe); err != nil {
+		if err := rows.Scan(&c.ID, &c.Nom, &c.Type, &c.Empreinte, &c.AjouteeLe, &c.RevoqueeLe); err != nil {
 			return nil, err
 		}
 		l = append(l, c)

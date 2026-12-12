@@ -44,9 +44,56 @@ func ReinitialiserDeuxFAParID(ctx context.Context, d *app.Deps, utilisateurID in
 	return reinitialiser(ctx, d, utilisateurID, &u.ID, u.Nom)
 }
 
-// reinitialiser removes TOTP and passkeys, replaces the recovery codes and
-// expires the account's sessions and elevations, in one transaction; then
-// journal and compte.securite.
+// RevoquerAcces revokes, in tx, what lets account id in without its
+// password and second factor: its current SSH keys (retiree_le and
+// revoquee_le, migration 999_users_ssh_keys_revoked), its API keys and its
+// SSH config token. The rows stay. Returns the fingerprints of the SSH
+// keys revoked, for PublierClesRevoquees once tx is committed.
+func RevoquerAcces(ctx context.Context, tx *sql.Tx, id, maintenant int64) ([]string, error) {
+	rows, err := tx.QueryContext(ctx, `UPDATE cles_ssh SET retiree_le = ?1, revoquee_le = ?1
+		WHERE utilisateur_id = ?2 AND retiree_le IS NULL RETURNING IFNULL(empreinte, '')`, maintenant, id)
+	if err != nil {
+		return nil, err
+	}
+	var empreintes []string
+	for rows.Next() {
+		var e string
+		if err := rows.Scan(&e); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		if e != "" {
+			empreintes = append(empreintes, e)
+		}
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	for _, q := range []string{
+		`UPDATE cles_api SET revoque_le = ?1 WHERE utilisateur_id = ?2 AND revoque_le IS NULL`,
+		`UPDATE jetons_config_ssh SET revoque_le = ?1 WHERE utilisateur_id = ?2 AND revoque_le IS NULL`,
+	} {
+		if _, err := tx.ExecContext(ctx, q, maintenant, id); err != nil {
+			return nil, err
+		}
+	}
+	return empreintes, nil
+}
+
+// PublierClesRevoquees publishes utilisateur.cle_retiree for each SSH key
+// that RevoquerAcces revoked: internal/acces closes the jumps opened with
+// them.
+func PublierClesRevoquees(d *app.Deps, id int64, acteurID *int64, acteur string, empreintes []string) {
+	for _, e := range empreintes {
+		d.Evenements.Publier(evenements.Evenement{Type: evenements.UtilisateurCleRetiree, Quand: time.Now(), SujetID: &id, ActeurID: acteurID,
+			Acteur: acteur, Detail: map[string]string{"empreinte": e}})
+	}
+}
+
+// reinitialiser removes TOTP and passkeys, replaces the recovery codes,
+// expires the account's sessions and elevations and revokes its keys
+// (RevoquerAcces), in one transaction; then journal and compte.securite.
 func reinitialiser(ctx context.Context, d *app.Deps, id int64, acteurID *int64, acteur string) error {
 	tx, err := d.DB.BeginTx(ctx, nil)
 	if err != nil {
@@ -66,9 +113,14 @@ func reinitialiser(ctx context.Context, d *app.Deps, id int64, acteurID *int64, 
 			return err
 		}
 	}
+	empreintes, err := RevoquerAcces(ctx, tx, id, maintenant)
+	if err != nil {
+		return err
+	}
 	if err := tx.Commit(); err != nil {
 		return err
 	}
+	PublierClesRevoquees(d, id, acteurID, acteur, empreintes)
 	var email string
 	d.DB.QueryRowContext(ctx, `SELECT email FROM utilisateurs WHERE id = ?`, id).Scan(&email)
 	if err := journal.Ecrire(ctx, d.DB, acteurID, acteur, nil, "journal.2fa_reset", email); err != nil {

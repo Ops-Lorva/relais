@@ -14,7 +14,7 @@
 </div>
 <div class="card"><h2>{{t "profile.keys.title"}}</h2>
 {{- if $v.Cles}}<div class="rows">
-{{- range $v.Cles}}<div><span>{{.Nom}}</span><span class="row"><span class="mono">{{.Type}} · {{template "empreinte" .Empreinte}}</span><span class="muted">{{t "profile.keys.added_on" (date .AjouteeLe)}}</span><form class="inl" method="post" action="/profile/keys/{{.ID}}/remove"><button class="btn sm" type="submit">{{t "profile.keys.remove"}}</button></form></span></div>{{end}}
+{{- range $v.Cles}}<div><span>{{.Nom}}</span><span class="row"><span class="mono">{{.Type}} · {{template "empreinte" .Empreinte}}</span><span class="muted">{{t "profile.keys.added_on" (date .AjouteeLe)}}</span>{{if .RevoqueeLe}}<span class="badge ko" title="{{date .RevoqueeLe}}">{{t "profile.keys.revoked"}}</span>{{else}}<form class="inl" method="post" action="/profile/keys/{{.ID}}/remove"><button class="btn sm" type="submit">{{t "profile.keys.remove"}}</button></form>{{end}}</span></div>{{end}}
 </div>{{else}}<div class="empty">{{t "profile.keys.none"}}</div>{{end}}
 <div class="side-acts"><details class="conf"><summary class="btn sm pri">{{t "profile.keys.add"}}</summary><form method="post" action="/profile/keys"><textarea class="in mono" name="cle" rows="2" required spellcheck="false" placeholder="ssh-ed25519 AAAA…" aria-label="{{t "profile.keys.public_key"}}"></textarea><input class="in" name="nom" aria-label="{{t "profile.keys.name"}}" placeholder="{{t "profile.keys.name"}}"><button class="btn sm pri" type="submit">{{t "profile.keys.add"}}</button></form></details></div>
 </div>

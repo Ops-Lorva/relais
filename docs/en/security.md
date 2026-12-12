@@ -234,8 +234,10 @@ What a compromised hub still gets on a lite host: an unprivileged shell, TCP con
 
 ## A compromised account
 
-1. Disable it (Settings › Users, "Disable"). Its sessions, terminals and jumps close, its API keys are revoked; its SSH key leaves the boxes within a minute.
-2. Reset its second factor and password before enabling it again.
+1. Disable it (Settings › Users, "Disable"). Its sessions, terminals and jumps close; its SSH keys, API keys and SSH config token are revoked. Its SSH keys leave the boxes within a minute.
+2. Reset its second factor and password before enabling it again. Enabling it does not bring its keys back: they stay listed as "Revoked" in its profile, and its owner adds them again.
+
+A password reset by mailed link and a second factor reset also revoke the account's SSH keys, API keys and SSH config token.
 3. Review Activity › Audit log and Sessions. Every display of a credential is written there ("Revealed credential", with the credential and the site), and every browser export ("Exported passwords for a browser", with the site). Change the values of those this account revealed or exported.
 4. A compromised **admin** account is a compromised hub:
    - check SSH keys, declared SSH addresses, published scripts and the publishing key;

@@ -816,10 +816,8 @@ func appliquerEtat(ctx context.Context, d *app.Deps, u *app.Utilisateur, id int6
 				_, err = tx.ExecContext(ctx, `UPDATE sessions_web SET expire_le = ? WHERE utilisateur_id = ? AND expire_le > ?`, maintenant, id, maintenant)
 			}
 			if err == nil {
-				_, err = tx.ExecContext(ctx, `UPDATE jetons_config_ssh SET revoque_le = ? WHERE utilisateur_id = ? AND revoque_le IS NULL`, maintenant, id)
-			}
-			if err == nil {
-				_, err = tx.ExecContext(ctx, `UPDATE cles_api SET revoque_le = ? WHERE utilisateur_id = ? AND revoque_le IS NULL`, maintenant, id)
+				// Revoked, not suspended: a reactivated account adds its keys again.
+				_, err = auth.RevoquerAcces(ctx, tx, id, maintenant)
 			}
 			if err == nil {
 				err = annulerInvitations(ctx, tx, id, maintenant)

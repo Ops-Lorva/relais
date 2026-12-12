@@ -2,6 +2,7 @@
   "profile.keys.title": "Claves SSH",
   "profile.keys.added_on": "añadida el {0}",
   "profile.keys.remove": "Retirar",
+  "profile.keys.revoked": "Revocada",
   "profile.keys.public_key": "Clave pública",
   "profile.keys.name": "Nombre",
   "profile.keys.add": "Añadir una clave",

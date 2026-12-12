@@ -194,8 +194,9 @@ func afficherReset(w http.ResponseWriter, r *http.Request, code int, c resetComp
 		Donnees: vueReset{Jeton: c.Jeton, Email: c.Email}})
 }
 
-// appliquerReset sets the new password, consumes the link and closes the
-// account's sessions and elevations, in one transaction; then journal and
+// appliquerReset sets the new password, consumes the link, closes the
+// account's sessions and elevations and revokes its keys
+// (auth.RevoquerAcces), in one transaction; then journal and
 // compte.securite. Back to the login page, without a session.
 func appliquerReset(w http.ResponseWriter, r *http.Request, d *app.Deps, c resetCompte) {
 	ctx := r.Context()
@@ -213,6 +214,7 @@ func appliquerReset(w http.ResponseWriter, r *http.Request, d *app.Deps, c reset
 		erreurInvitation(w, r, err)
 		return
 	}
+	var empreintes []string
 	servi, err := func() (bool, error) {
 		tx, err := d.DB.BeginTx(ctx, nil)
 		if err != nil {
@@ -247,6 +249,9 @@ func appliquerReset(w http.ResponseWriter, r *http.Request, d *app.Deps, c reset
 				return false, err
 			}
 		}
+		if empreintes, err = auth.RevoquerAcces(ctx, tx, c.ID, maintenant); err != nil {
+			return false, err
+		}
 		return true, tx.Commit()
 	}()
 	if err != nil {
@@ -260,6 +265,7 @@ func appliquerReset(w http.ResponseWriter, r *http.Request, d *app.Deps, c reset
 	if err := journal.Ecrire(ctx, d.DB, &c.ID, c.Nom, nil, "journal.password_reset", c.Email); err != nil {
 		log.Printf("utilisateurs: journal : %v", err)
 	}
+	auth.PublierClesRevoquees(d, c.ID, &c.ID, c.Nom, empreintes)
 	d.Evenements.Publier(evenements.Evenement{Type: evenements.CompteSecurite, Quand: time.Now(), SujetID: &c.ID, ActeurID: &c.ID,
 		Acteur: c.Nom, Detail: map[string]string{"action": "password_reset"}})
 	http.Redirect(w, r, "/login?reset=1", http.StatusSeeOther)
