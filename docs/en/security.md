@@ -74,7 +74,7 @@ Good to know:
 - Management and administration rights apply to the whole hub. They require an account open to **all sites**; the account page refuses the other case. "Replay everyone's sessions" is the exception: it follows the account's sites.
 - The "Users and rights groups" right lets its holder grant themselves every other right. Keep it for few people.
 - A removed right applies from the next request. A terminal already open stays open until it is closed.
-- Rights govern what the hub accepts. An account stays known to the boxes of its sites (SSH key, PIN of the local page), whatever its group.
+- Rights govern what the hub accepts. An account stays known to the boxes of its sites by its PIN of the local page, whatever its group; its SSH keys only reach them with the "Serial console and box shell" right, which the SSH jump also requires.
 - The second factor asked again before a sensitive action does not depend on rights.
 - Every creation or change of a group is written to the audit log, with its rights.
 
