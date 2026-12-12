@@ -2,13 +2,29 @@
 
 # Relais
 
-**Reach the network equipment of a client site remotely (serial console, SSH, network) through a small box left on site.**
+**Reach the network equipment of a client site remotely (serial console, SSH, network) through a small box left on site, or a lite agent on a server already there.**
 
-Relais is self-hosted and made of two parts: a **hub**, which you install on your server, and an **agent**, installed on a box (Raspberry Pi) plugged in at the client's. Anyone can plug the box in; it calls your hub, and your technicians work from their browser. No VPN into the client network, nothing to open on their side.
+Relais is self-hosted and made of two parts: a **hub**, which you install on your server, and an **agent** on the client site. The agent comes in two forms: a **box** (Raspberry Pi) that anyone can plug in, or the **lite agent**, installed on a server the site already has, when no box can be sent. Either one calls your hub, and your technicians work from their browser. No VPN into the client network, nothing to open on their side.
 
 <p align="center"><img src="docs/img/schema-en.svg" alt="Diagram: the technician reaches the hub over HTTPS; the box, on the client site, opens an outbound tunnel to the hub and reaches the consoles and the client network." width="900"></p>
 
-The box always calls the hub, never the other way round.
+The agent always calls the hub, never the other way round.
+
+## Box or lite agent
+
+| | Box | Lite agent |
+|---|---|---|
+| Runs on | a dedicated Raspberry Pi | a server that already has a job (amd64, arm64) |
+| Link to the hub | WireGuard tunnel, HTTPS as fallback | outbound HTTPS only |
+| SSH and telnet to the site's equipment, shell, network tools, neighbours | yes | yes |
+| Device web interfaces | yes | yes, rendered by the hub |
+| Network survey for the site documentation | yes | yes |
+| Serial console | yes | no |
+| Scripts, file server (TFTP/HTTP), network profiles, self-update | yes | no |
+| Management Wi-Fi, local page, client and technician modes | yes | no |
+| Changes on its host | it is its own system | none: no listening port, nothing asked of root |
+
+Below, "box" also stands for a server running the lite agent, within these limits.
 
 ## What you do with it
 
@@ -84,7 +100,7 @@ Preparing a box and shipping it to a client: [`docs/en/box-install.md`](docs/en/
 
 ### 3. Or the lite agent, on a server you already have
 
-For a server that already has a job (a UniFi controller VM, for instance): amd64 or arm64, Debian 12 or 13, Ubuntu 22.04 to 26.04. Outbound HTTPS only, unprivileged accounts, no listening port, and nothing changed on the host: no firewall, network, hostname or SSH configuration; the installer only adds the missing network tools (`nmap`, `tshark`, `traceroute`, `iputils-ping`) unless `--no-tools`. It gives SSH and telnet to the site's equipment, a shell, the network tools and the neighbours; no web screen, scripts, network profiles or self-update.
+For a server that already has a job (a UniFi controller VM, for instance): amd64 or arm64, Debian 12 or 13, Ubuntu 22.04 to 26.04. Outbound HTTPS only, unprivileged accounts, no listening port, and nothing changed on the host: no firewall, network, hostname or SSH configuration; the installer only adds the missing network tools (`nmap`, `tshark`, `traceroute`, `iputils-ping`) unless `--no-tools`. It gives SSH and telnet to the site's equipment, a shell, the network tools and the neighbours; device web interfaces when the hub renders them; no serial console, scripts, network profiles or self-update.
 
 Installation: [`docs/en/lite-install.md`](docs/en/lite-install.md).
 

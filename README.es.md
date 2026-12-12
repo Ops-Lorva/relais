@@ -2,13 +2,29 @@
 
 # Relais
 
-**Acceder a distancia a los equipos de red de un sitio cliente (consola serie, SSH, red) gracias a una pequeña caja instalada allí.**
+**Acceder a distancia a los equipos de red de un sitio cliente (consola serie, SSH, red) gracias a una pequeña caja instalada allí, o a un agente lite en un servidor que ya está en el sitio.**
 
-Relais es autoalojado y se compone de dos piezas: un **hub**, que usted instala en su servidor, y un **agente**, instalado en una caja (Raspberry Pi) conectada en casa del cliente. Cualquiera puede conectar la caja; ella llama a su hub, y sus técnicos trabajan desde el navegador. Sin VPN hacia la red del cliente, nada que abrir en su lado.
+Relais es autoalojado y se compone de dos piezas: un **hub**, que usted instala en su servidor, y un **agente** en el sitio del cliente. El agente existe en dos formas: una **caja** (Raspberry Pi) que cualquiera puede conectar, o el **agente lite**, instalado en un servidor que el sitio ya tiene, cuando no se puede enviar una caja. Uno y otro llaman a su hub, y sus técnicos trabajan desde el navegador. Sin VPN hacia la red del cliente, nada que abrir en su lado.
 
 <p align="center"><img src="docs/img/schema-es.svg" alt="Esquema: el técnico llega al hub por HTTPS; la caja, en el sitio del cliente, abre un túnel saliente hacia el hub y alcanza las consolas y la red del cliente." width="900"></p>
 
-Siempre es la caja la que llama al hub, nunca al revés.
+Siempre es el agente el que llama al hub, nunca al revés.
+
+## Caja o agente lite
+
+| | Caja | Agente lite |
+|---|---|---|
+| Funciona en | una Raspberry Pi dedicada | un servidor que ya tiene una función (amd64, arm64) |
+| Enlace con el hub | túnel WireGuard, HTTPS de respaldo | solo HTTPS saliente |
+| SSH y telnet hacia los equipos del sitio, shell, herramientas de red, vecinos | sí | sí |
+| Interfaz web de los equipos | sí | sí, generada por el hub |
+| Sondeo de la red para la documentación del sitio | sí | sí |
+| Consola serie | sí | no |
+| Scripts, servidor de archivos (TFTP/HTTP), perfiles de red, actualización automática | sí | no |
+| Wi-Fi de gestión, página local, modos cliente y técnico | sí | no |
+| Cambios en su host | es su propio sistema | ninguno: ningún puerto a la escucha, nada pedido a root |
+
+En lo que sigue, «caja» designa también un servidor con el agente lite, dentro de estos límites.
 
 ## Qué se hace con él
 
@@ -84,7 +100,7 @@ Preparar una caja y enviarla a un cliente: [`docs/en/box-install.md`](docs/en/bo
 
 ### 3. O el agente lite, en un servidor que ya tiene
 
-Para un servidor que ya tiene una función (una VM de controlador UniFi, por ejemplo): amd64 o arm64, Debian 12 o 13, Ubuntu 22.04 a 26.04. Solo HTTPS saliente, cuentas sin privilegios, ningún puerto a la escucha, y nada cambiado en el host: ni cortafuegos, ni red, ni nombre, ni configuración SSH; el instalador solo añade las herramientas de red que faltan (`nmap`, `tshark`, `traceroute`, `iputils-ping`), salvo con `--no-tools`. Da SSH y telnet hacia los equipos del sitio, un shell, las herramientas de red y los vecinos; ni pantalla web, ni scripts, ni perfiles de red, ni actualización automática.
+Para un servidor que ya tiene una función (una VM de controlador UniFi, por ejemplo): amd64 o arm64, Debian 12 o 13, Ubuntu 22.04 a 26.04. Solo HTTPS saliente, cuentas sin privilegios, ningún puerto a la escucha, y nada cambiado en el host: ni cortafuegos, ni red, ni nombre, ni configuración SSH; el instalador solo añade las herramientas de red que faltan (`nmap`, `tshark`, `traceroute`, `iputils-ping`), salvo con `--no-tools`. Da SSH y telnet hacia los equipos del sitio, un shell, las herramientas de red y los vecinos; la interfaz web de los equipos cuando el hub la genera; ni consola serie, ni scripts, ni perfiles de red, ni actualización automática.
 
 Instalación (en inglés): [`docs/en/lite-install.md`](docs/en/lite-install.md).
 

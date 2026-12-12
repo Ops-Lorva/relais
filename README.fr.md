@@ -2,13 +2,29 @@
 
 # Relais
 
-**Atteindre à distance les équipements réseau d'un site client (console série, SSH, réseau) grâce à un petit boîtier posé sur place.**
+**Atteindre à distance les équipements réseau d'un site client (console série, SSH, réseau) grâce à un petit boîtier posé sur place, ou à un agent lite sur un serveur déjà présent.**
 
-Relais est auto-hébergé et se compose de deux pièces : un **hub**, que vous installez sur votre serveur, et un **agent**, installé sur un boîtier (Raspberry Pi) branché chez le client. N'importe qui peut brancher le boîtier ; il appelle votre hub, et vos techniciens travaillent depuis leur navigateur. Pas de VPN vers le réseau du client, rien à ouvrir chez lui.
+Relais est auto-hébergé et se compose de deux pièces : un **hub**, que vous installez sur votre serveur, et un **agent** sur le site du client. L'agent existe sous deux formes : un **boîtier** (Raspberry Pi) que n'importe qui peut brancher, ou l'**agent lite**, installé sur un serveur que le site a déjà, quand on ne peut pas envoyer de boîtier. L'un comme l'autre appelle votre hub, et vos techniciens travaillent depuis leur navigateur. Pas de VPN vers le réseau du client, rien à ouvrir chez lui.
 
 <p align="center"><img src="docs/img/schema-fr.svg" alt="Schéma : le technicien joint le hub en HTTPS ; le boîtier, sur le site client, ouvre un tunnel sortant vers le hub et atteint les consoles et le réseau du client." width="900"></p>
 
-C'est toujours le boîtier qui appelle le hub, jamais l'inverse.
+C'est toujours l'agent qui appelle le hub, jamais l'inverse.
+
+## Boîtier ou agent lite
+
+| | Boîtier | Agent lite |
+|---|---|---|
+| Tourne sur | un Raspberry Pi dédié | un serveur qui a déjà un rôle (amd64, arm64) |
+| Lien vers le hub | tunnel WireGuard, HTTPS en secours | HTTPS sortant seulement |
+| SSH et telnet vers les équipements du site, shell, outils réseau, voisins | oui | oui |
+| Interface web des équipements | oui | oui, rendue par le hub |
+| Relevé du réseau pour la documentation du site | oui | oui |
+| Console série | oui | non |
+| Scripts, serveur de fichiers (TFTP/HTTP), profils réseau, mise à jour automatique | oui | non |
+| Wi-Fi de gestion, page locale, modes client et technicien | oui | non |
+| Changements sur son hôte | c'est son propre système | aucun : aucun port en écoute, rien demandé à root |
+
+Dans la suite, « boîtier » désigne aussi un serveur qui porte l'agent lite, dans ces limites.
 
 ## Ce que l'on fait avec
 
@@ -84,7 +100,7 @@ Préparer un boîtier et l'envoyer chez un client : [`docs/fr/box-install.md`](d
 
 ### 3. Ou l'agent lite, sur un serveur que vous avez déjà
 
-Pour un serveur qui a déjà un rôle (une VM de contrôleur UniFi, par exemple) : amd64 ou arm64, Debian 12 ou 13, Ubuntu 22.04 à 26.04. HTTPS sortant seulement, comptes sans privilèges, aucun port en écoute, et rien de changé sur l'hôte : ni pare-feu, ni réseau, ni nom, ni configuration SSH ; l'installeur ajoute seulement les outils réseau absents (`nmap`, `tshark`, `traceroute`, `iputils-ping`), sauf avec `--no-tools`. Il donne SSH et telnet vers les équipements du site, un shell, les outils réseau et les voisins ; ni écran web, ni scripts, ni profils réseau, ni mise à jour automatique.
+Pour un serveur qui a déjà un rôle (une VM de contrôleur UniFi, par exemple) : amd64 ou arm64, Debian 12 ou 13, Ubuntu 22.04 à 26.04. HTTPS sortant seulement, comptes sans privilèges, aucun port en écoute, et rien de changé sur l'hôte : ni pare-feu, ni réseau, ni nom, ni configuration SSH ; l'installeur ajoute seulement les outils réseau absents (`nmap`, `tshark`, `traceroute`, `iputils-ping`), sauf avec `--no-tools`. Il donne SSH et telnet vers les équipements du site, un shell, les outils réseau et les voisins ; l'interface web des équipements quand le hub la rend ; ni console série, ni scripts, ni profils réseau, ni mise à jour automatique.
 
 Installation : [`docs/fr/lite-install.md`](docs/fr/lite-install.md).
 
