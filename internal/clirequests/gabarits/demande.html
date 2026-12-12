@@ -5,7 +5,7 @@
 {{- if $v.Pending}}<div class="r"><form class="inl" method="post" action="/activity/requests/{{.ID}}/refuse"><button class="btn" type="submit">{{t "clirequests.refuse"}}</button></form><form class="inl" method="post" action="/activity/requests/{{.ID}}/approve" data-elevation><button class="btn pri" type="submit">{{t "clirequests.approve"}}</button></form></div>{{end}}</div>
 <div class="grid2">
 <div class="card"><h2>{{t "clirequests.card.target"}}</h2><div class="rows">
-<div><span>{{t "clirequests.field.device"}}</span><span><a href="/sites/{{.SiteID}}/equipment/{{.EquipmentID}}">{{or $v.Equipment "—"}}</a>{{with $v.Kind}} <span class="muted">· {{.}}</span>{{end}}{{if or $v.Brand $v.Model}} <span class="muted">· {{$v.Brand}} {{$v.Model}}</span>{{end}}</span></div>
+<div><span>{{t "clirequests.field.device"}}</span><span><a href="/sites/{{.SiteID}}/equipment/{{.EquipmentID}}">{{or $v.Equipment "—"}}</a>{{with $v.Kind}} <span class="muted">· {{t (print "sitedoc.type." .)}}</span>{{end}}{{if or $v.Brand $v.Model}} <span class="muted">· {{$v.Brand}} {{$v.Model}}</span>{{end}}</span></div>
 <div><span>{{t "clirequests.field.address"}}</span><span class="mono">{{.Address}}</span></div>
 <div><span>{{t "clirequests.field.site"}}</span><span>{{or $v.Site "—"}}</span></div>
 <div><span>{{t "clirequests.field.box"}}</span><span><a href="/devices/{{.BoxID}}">{{or $v.Box "—"}}</a></span></div>
