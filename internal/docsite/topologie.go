@@ -28,6 +28,58 @@ type Topologie struct {
 // Vide says that no infrastructure link is documented.
 func (t Topologie) Vide() bool { return len(t.Arbres) == 0 }
 
+// TypesClientsTopo: the infrastructure types that the Topologie tab shows
+// as clients, hidden with them by default (SansClients). Only the tab: the
+// topology itself (MCP, counts) keeps them as infrastructure.
+var TypesClientsTopo = []string{"borne"}
+
+// SansClients returns the topology as the tab shows it by default: the
+// clients' counts set to zero, the access points (TypesClientsTopo) left
+// out with the links that name them, unless one leads to other
+// infrastructure, which then stays with it. t is not changed.
+func (t Topologie) SansClients() Topologie {
+	client := func(e Equipement) bool { return e.ID != 0 && slices.Contains(TypesClientsTopo, e.Type) }
+	caches := map[int64]bool{}
+	var elaguer func(n NoeudTopo) (NoeudTopo, bool)
+	elaguer = func(n NoeudTopo) (NoeudTopo, bool) {
+		n.Clients = 0
+		var enfants []NoeudTopo
+		for _, e := range n.Enfants {
+			if x, ok := elaguer(e); ok {
+				enfants = append(enfants, x)
+			}
+		}
+		n.Enfants = enfants
+		if client(n.Equipement) && n.Texte == "" && !slices.ContainsFunc(enfants, func(e NoeudTopo) bool { return e.Texte == "" }) {
+			caches[n.ID] = true
+			return n, false
+		}
+		return n, true
+	}
+	var x Topologie
+	for _, a := range t.Arbres {
+		if n, ok := elaguer(a); ok {
+			x.Arbres = append(x.Arbres, n)
+		}
+	}
+	var aussi func(n *NoeudTopo)
+	aussi = func(n *NoeudTopo) {
+		n.Aussi = slices.DeleteFunc(slices.Clone(n.Aussi), func(l LienTopo) bool { return caches[l.VersID] })
+		for k := range n.Enfants {
+			aussi(&n.Enfants[k])
+		}
+	}
+	for k := range x.Arbres {
+		aussi(&x.Arbres[k])
+	}
+	for _, e := range t.SansLien {
+		if !client(e) {
+			x.SansLien = append(x.SansLien, e)
+		}
+	}
+	return x
+}
+
 // NoeudTopo is a node of a tree: an infrastructure device, or an end
 // named by free text (Texte, without a device). Lien: the one that
 // connects it to its parent; Clients: the clients plugged into it; Amont:
@@ -451,6 +503,10 @@ type topologieDonnees struct {
 	Site site
 	Topo Topologie
 	Plan TopologyLayout
+	// Clients: shown (?clients=1); Bascule: the address that flips them,
+	// empty on a site without any link.
+	Clients bool
+	Bascule string
 }
 
 // topologiePage returns the site's topology, read by anyone who sees its
@@ -465,7 +521,16 @@ func topologiePage(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 		erreurInterne(w, r, err)
 		return
 	}
-	x := topologieDonnees{Site: s, Topo: topo}
+	x := topologieDonnees{Site: s, Topo: topo, Clients: r.URL.Query().Get("clients") == "1"}
+	if !topo.Vide() || len(topo.SansLien) > 0 {
+		x.Bascule = s.CheminTopologie()
+	}
+	if !x.Clients {
+		x.Topo = topo.SansClients()
+		if x.Bascule != "" {
+			x.Bascule += "?clients=1"
+		}
+	}
 	for k := range x.Topo.Arbres {
 		poserChemins(&x.Topo.Arbres[k], s.CheminEquipements()+"/")
 	}

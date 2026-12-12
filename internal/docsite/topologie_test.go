@@ -315,10 +315,17 @@ func TestPageTopologie(t *testing.T) {
 	if w := envoyer("POST", "/sites/1/equipment/2/ports", url.Values{"na_24": {"FW-01"}, "pa_24": {"2"}, "na_1": {"CAM-01"}, "na_2": {"AP-01"}}, "marc"); w.Code != http.StatusSeeOther {
 		t.Fatal(w.Code)
 	}
+	// By default, the infrastructure only: no access point, no client.
 	corps := envoyer("GET", "/sites/1/topology", nil, "zoe").Body.String()
-	contient(t, "arbre", corps, `href="/sites/1/equipment/1"`, `href="/sites/1/equipment/2"`, `href="/sites/1/equipment/4"`, "192.0.2.1",
-		`<span class="mono">2 ↔ 24</span>`, "1 client", "Sans lien", `href="/sites/1/equipment/5"`)
-	exclut(t, "arbre", corps, "CAM-01", `href="/sites/1/equipment/3"`, `<p class="muted">`)
+	contient(t, "infra", corps, `href="/sites/1/equipment/1"`, `href="/sites/1/equipment/2"`, "192.0.2.1", `<span class="mono">2 ↔ 24</span>`,
+		`<a class="chip" href="/sites/1/topology?clients=1" aria-pressed="false">Clients</a>`)
+	exclut(t, "infra", corps, `href="/sites/1/equipment/4"`, `href="/sites/1/equipment/5"`, "1 client", "Sans lien", "CAM-01")
+	// The switch shows them as before.
+	tout := envoyer("GET", "/sites/1/topology?clients=1", nil, "zoe").Body.String()
+	contient(t, "clients", tout, `href="/sites/1/equipment/1"`, `href="/sites/1/equipment/2"`, `href="/sites/1/equipment/4"`, "192.0.2.1",
+		`<span class="mono">2 ↔ 24</span>`, "1 client", "Sans lien", `href="/sites/1/equipment/5"`,
+		`<a class="chip" href="/sites/1/topology" aria-pressed="true">Clients</a>`)
+	exclut(t, "clients", tout, "CAM-01", `href="/sites/1/equipment/3"`, `<p class="muted">`)
 	// One plan: each device once, the links as paths, no island separator.
 	contient(t, "plan", corps, `<div class="topo-plan" style="width:`, `<svg class="topo-fils"`, `<path d="M`)
 	if n := strings.Count(corps, `href="/sites/1/equipment/2"`); n != 1 {
@@ -627,4 +634,29 @@ func points(t *testing.T, d string) [][2]int {
 	}
 	lire()
 	return pts
+}
+
+// TestTopologyWithoutClients: without the clients, the access points go,
+// with the links that name them and the counts of other clients; an
+// access point that leads to more infrastructure stays.
+func TestTopologyWithoutClients(t *testing.T) {
+	p := planSite()
+	p.eq(30, "ap-relay", "borne", 2)
+	p.eq(31, "sw-shed", "switch", 8)
+	p.eq(32, "ap-alone", "borne", 1)
+	p.relier(5, 3, FaceAvant, 30, 1, FaceAvant)
+	p.relier(30, 2, FaceAvant, 31, 1, FaceAvant)
+	x := p.topologie().SansClients()
+	if len(x.Arbres) != 1 {
+		t.Fatalf("%d arbres", len(x.Arbres))
+	}
+	verifierDessin(t, "sans clients", x.Arbres[0],
+		"^ « Arrivée opérateur » [1]\nfw-01\n  sw-core-01 [2 ↔ 24]\n    sw-access-01 [1 ↔ 24]\n    sw-access-02 [2 ↔ 24] via pp-b aussi sw-access-01 [23 ↔ 23]\n      ap-relay [3 ↔ 1]\n        sw-shed [2 ↔ 1]\n")
+	if len(x.SansLien) != 0 {
+		t.Errorf("sans lien : %+v", x.SansLien)
+	}
+	// Nothing is lost: the full topology is untouched.
+	if y := p.topologie(); compterNoeuds(y.Arbres[0]) != 9 || len(y.SansLien) != 1 {
+		t.Errorf("topologie complète : %d nœuds, %d sans lien", compterNoeuds(y.Arbres[0]), len(y.SansLien))
+	}
 }
