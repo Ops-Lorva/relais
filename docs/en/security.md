@@ -105,7 +105,8 @@ The **run folders** (`/var/lib/relais-script/executions`) are deleted as soon as
 ### Master key (`RELAIS_MASTER_KEY`)
 
 - Protects data at rest: database (secrets, credentials, the hub's signing key), library, recordings, scripts, backup archives. A stolen volume or archive cannot be read without the key.
-- Does not protect a running hub, nor a compromised host: the key is in the container's environment.
+- Does not protect a running hub, nor a compromised host: the key is in the container's environment, or in its secret file.
+- Can be changed, hub stopped: [Changing the master key](#changing-the-master-key).
 
 ### Offline signing (`relais-sign`)
 
@@ -130,7 +131,8 @@ The **run folders** (`/var/lib/relais-script/executions`) are deleted as soon as
 - per account, whatever the address: after 5 wrong passwords in a row, each new failure holds the account back for 1 min, then 2, 4, 8, up to 15 min at most. Meanwhile even the right password gets the answer of a wrong one. A success clears the count; a day without failure forgets it;
 - an address that signed in to the account in the last 30 days is not held back: under an attack from elsewhere, its owner still enters from there. A passkey sign-in is not held back either;
 - per account, second factor: 5 failures within 15 min lock it for 15 min;
-- the per-account counts are kept in the database: restarting the hub does not reset them. The per-address counts are in memory.
+- the per-account counts are kept in the database: restarting the hub does not reset them. The per-address counts are in memory;
+- a password reset by mailed link clears the account's password count: whoever proved the mailbox signs in at once.
 
 ### PIN attempt limits (box)
 
@@ -234,6 +236,38 @@ What a compromised hub still gets on a lite host: an unprivileged shell, TCP con
 - the **offline key** `key.relais` and its passphrase, if you use one;
 - the `tech` password and the installation Wi‑Fi, shown once by `install.sh`.
 
+## Changing the master key
+
+`relais-hub rotate-key`, hub stopped, re-seals everything under a new master key.
+
+What the master key seals. Every secret value and every stored file is sealed with its own AES-256-GCM key, itself wrapped by the master key in a 79-byte header. A change of key rewrites that header only:
+
+- in the database: the key check value; the sealed settings (SMTP password, the tunnel's WireGuard private key, the jump host's SSH host key and the other secret settings); site credentials and their history; TOTP secrets; technicians' PIN verifiers and each box's PIN key; webhook addresses and secrets; secrets of library sources; queued notifications; command requests from MCP and their outputs; tool results;
+- in the data folder: library, console recordings, box uploads, script outputs, captures, rack photos, agent packages, imported scripts and sources.
+
+The hub's own publishing key is sealed by a key derived from the master key: it is re-sealed too. Kept in clear: extracted sources and the vendor list. Backup archives carry the data as they were, under the key of the day.
+
+Procedure:
+
+```sh
+docker compose run --rm relais-hub genkey > relais_master_key.new
+sudo chown 10001 relais_master_key.new && sudo chmod 600 relais_master_key.new
+docker compose exec relais-hub relais-hub backup
+docker compose stop relais-hub
+docker compose run --rm -v "$PWD/relais_master_key.new:/run/relais_master_key.new:ro" \
+  -e RELAIS_NEW_MASTER_KEY_FILE=/run/relais_master_key.new relais-hub rotate-key
+```
+
+The current key is read as usual (`RELAIS_MASTER_KEY` or `RELAIS_MASTER_KEY_FILE`), the new one from `RELAIS_NEW_MASTER_KEY_FILE` or `RELAIS_NEW_MASTER_KEY`, never from the command line. Then put the new key in place of the old one (secret file or `.env`), `docker compose up -d`, and take a backup.
+
+- The command refuses while the hub runs, and when the current key does not open the database.
+- It works on a copy of the data folder, then reads it back with the new key: free space as large as the data is needed. Only then the current data move into `avant-rotation-<date>`, in the data folder, never deleted.
+- Killed halfway, it leaves a marker: the hub, the command-line tools and restores refuse to start. Run the same command again, with the same keys: it finishes.
+- It prints what it re-sealed, and the objects it carried over as they were: already unreadable before, or sealed by another key. Never a key, never a value.
+- The values themselves do not change. If the old key leaked with a copy of the data, change the secrets at their source: [A compromised hub](#a-compromised-hub).
+- Archives made before the change still need the old key: a restore under the new one refuses them. Keep the old key as long as you keep them. To restore one: old key back in place, restore, then `rotate-key` again.
+- Once the hub runs with the new key, `avant-rotation-<date>` is readable with the old key only. Remove it when you no longer need it.
+
 ## A stolen box
 
 1. Revoke it: device page, Administration card, "Revoke". Its token and WireGuard peer are dropped at once.
@@ -243,7 +277,9 @@ What a compromised hub still gets on a lite host: an unprivileged shell, TCP con
 
 ## A compromised account
 
-My account › Security lists the open sessions of the account (opening, address, browser) and closes one, or all the others. A session ends after 2 hours without activity (an open terminal or screen counts as activity), 12 hours at most.
+My account › Security lists the open sessions of the account (opening, address, browser) and closes one, or all the others. A session ends after 2 hours without activity (an open terminal or screen counts as activity), 12 hours at most. Its terminals and web screens end with it: at once when it is closed there or by signing out, within a minute when it ends otherwise.
+
+Each audit log line is also written to the hub's standard output as one JSON line (`RELAIS_AUDIT_STDOUT`, on by default). Send it to a log collector outside the hub: what was already sent stays, even if the hub is taken over later.
 
 1. Disable it (Settings › Users, "Disable"). Its sessions, terminals and jumps close; its SSH keys, API keys and SSH config token are revoked. Its SSH keys leave the boxes within a minute.
 2. Reset its second factor and password before enabling it again. Enabling it does not bring its keys back: they stay listed as "Revoked" in its profile, and its owner adds them again.
@@ -254,7 +290,27 @@ A password reset by mailed link and a second factor reset also revoke the accoun
 4. A compromised **admin** account is a compromised hub:
    - check SSH keys, declared SSH addresses, published scripts and the publishing key;
    - change the exposed vault credentials;
-   - if the host itself may have been read, so has the master key, and therefore all data.
+   - if the host itself may have been read, so has the master key, and therefore all data: see [A compromised hub](#a-compromised-hub).
+
+## A compromised hub
+
+Whoever held the host, or an admin account, may have read the master key and every secret, and acted with the hub's rights. In this order:
+
+1. **Keep the evidence** before changing anything: `docker compose logs relais-hub`, what your log collector received from the audit output, a backup (`relais-hub backup`) kept offline.
+2. **The host.** If the server itself was reached, install a new one and restore a backup onto it ([Restore](hub-install.md#7-restore)), choosing an archive from before the intrusion if you can date it.
+3. **The master key**: `relais-hub rotate-key` ([Changing the master key](#changing-the-master-key)). It makes a stolen copy of the volume or of future archives useless; it does not change the secrets the hub holds, which follow.
+4. **Accounts.** There is no button to close every session at once. For each account: disable then enable it (Settings › Users), which closes its sessions, terminals and jumps and revokes its SSH keys, API keys and SSH config token; reset its second factor (Settings › Users, or `relais-hub reset-2fa <email>`); have its owner set a new password, enrol a factor again and draw new recovery codes. Check that no account was added.
+5. **API keys** and **SSH keys**: their owners create new ones (My account); check the declared SSH addresses.
+6. **Boxes.** Revoke each box (device page, "Revoke"), then pair it again with a new code ([Re-pair](box-install.md#update-re-pair-remove)): its token and tunnel peer are dropped, it gets a new token. Generate a new management Wi‑Fi password (Settings › Devices) and reprint the labels.
+7. **Publishing key.** With the key on the hub, the intruder could sign scripts and agent packages. Move to an offline key ([Signing](signing.md)); review the published scripts. Boxes take a new key signed by the previous one, or accepted on site.
+8. **Webhook secrets** (Settings › Notifications, each webhook), the **SMTP password** and the **secrets of library sources**: change them at the service first, then in the hub.
+9. **Stored credentials**: change on the equipment every password, key and community the hub held, then in the hub. An intruder on the host read them all, not only those the audit log shows as revealed.
+
+The hub's WireGuard key and the jump host's SSH host key keep their value: no command regenerates them in this version. Step 3 re-seals them; whoever read them can still impersonate the hub to a box whose traffic they intercept, or the jump host to a technician.
+
+To check: the audit log shows "Changes the master key", the disabled and enabled accounts, the reset factors; each box comes back online after its re-pairing; each webhook answers its test ("Send a test"); `docker compose logs relais-hub` shows the start without error.
+
+What cannot be undone: what was read (credentials, recordings, library, configurations) stays known until changed at its source; commands, scripts and transfers run on the boxes during the intrusion happened; what the publishing key signed stays valid on the boxes until it is replaced; archives and `avant-rotation-` folders stay readable with the old key.
 
 ## Reporting a vulnerability
 

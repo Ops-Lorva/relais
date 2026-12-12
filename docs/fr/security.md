@@ -105,7 +105,8 @@ Les **fichiers déposés** par les scripts (`relais_deposer`, dans `/var/lib/rel
 ### Clé maîtresse (`RELAIS_MASTER_KEY`)
 
 - Protège les données au repos : base (secrets, identifiants, clé de signature du hub), bibliothèque, enregistrements, scripts, archives de sauvegarde. Un volume ou une archive volés ne se lisent pas sans la clé.
-- Ne protège pas un hub en marche, ni un hôte pris : la clé est dans l'environnement du conteneur.
+- Ne protège pas un hub en marche, ni un hôte pris : la clé est dans l'environnement du conteneur, ou dans son fichier secret.
+- Se change, hub arrêté : [Changer la clé maîtresse](#changer-la-clé-maîtresse).
 
 ### Signature hors ligne (`relais-sign`)
 
@@ -130,7 +131,8 @@ Les **fichiers déposés** par les scripts (`relais_deposer`, dans `/var/lib/rel
 - par compte, quelle que soit l'adresse : après 5 mauvais mots de passe d'affilée, chaque nouvel échec retient le compte 1 min, puis 2, 4, 8, jusqu'à 15 min au plus. Pendant ce temps, même le bon mot de passe reçoit la réponse d'un mauvais. Une réussite remet le compte à zéro ; une journée sans échec l'oublie ;
 - une adresse qui s'est connectée au compte dans les 30 derniers jours n'est pas retenue : sous une attaque venue d'ailleurs, son titulaire entre encore depuis là. Une connexion par passkey ne l'est pas non plus ;
 - par compte, second facteur : 5 échecs en 15 min le bloquent 15 min ;
-- les compteurs par compte sont gardés en base : redémarrer le hub ne les remet pas à zéro. Ceux par adresse sont en mémoire.
+- les compteurs par compte sont gardés en base : redémarrer le hub ne les remet pas à zéro. Ceux par adresse sont en mémoire ;
+- une réinitialisation du mot de passe par lien envoyé par mail remet à zéro le compteur de mots de passe du compte : qui a prouvé la boîte mail entre aussitôt.
 
 ### Limites d'essais de PIN (boîtier)
 
@@ -234,6 +236,38 @@ Ce qu'un hub compromis obtient encore sur un hôte lite : un shell sans privilè
 - la **clé hors ligne** `key.relais` et sa phrase, si vous l'utilisez ;
 - le mot de passe de `tech` et le Wi‑Fi d'installation, affichés une fois par `install.sh`.
 
+## Changer la clé maîtresse
+
+`relais-hub rotate-key`, hub arrêté, rescelle tout sous une nouvelle clé maîtresse.
+
+Ce que scelle la clé maîtresse. Chaque valeur secrète et chaque fichier gardé est scellé par sa propre clé AES-256-GCM, elle-même emballée par la clé maîtresse dans un en-tête de 79 octets. Un changement de clé ne réécrit que cet en-tête :
+
+- dans la base : le témoin de clé ; les réglages scellés (mot de passe SMTP, clé privée WireGuard du tunnel, clé d'hôte SSH du rebond et les autres réglages secrets) ; les identifiants des sites et leur historique ; les secrets TOTP ; les vérificateurs de PIN des techniciens et la clé de PIN de chaque boîtier ; les adresses et secrets des webhooks ; les secrets des sources de la bibliothèque ; les notifications en attente ; les demandes de commandes par MCP et leurs sorties ; les résultats des outils ;
+- dans le dossier de données : bibliothèque, enregistrements de console, dépôts des boîtiers, sorties de scripts, captures, photos de baies, paquets de l'agent, scripts importés et sources.
+
+La clé de publication du hub est scellée par une clé dérivée de la clé maîtresse : elle est rescellée elle aussi. Restent en clair : les sources extraites et la liste des constructeurs. Les archives de sauvegarde portent les données telles qu'elles étaient, sous la clé du jour.
+
+Marche à suivre :
+
+```sh
+docker compose run --rm relais-hub genkey > relais_master_key.new
+sudo chown 10001 relais_master_key.new && sudo chmod 600 relais_master_key.new
+docker compose exec relais-hub relais-hub backup
+docker compose stop relais-hub
+docker compose run --rm -v "$PWD/relais_master_key.new:/run/relais_master_key.new:ro" \
+  -e RELAIS_NEW_MASTER_KEY_FILE=/run/relais_master_key.new relais-hub rotate-key
+```
+
+La clé actuelle se lit comme d'habitude (`RELAIS_MASTER_KEY` ou `RELAIS_MASTER_KEY_FILE`), la nouvelle dans `RELAIS_NEW_MASTER_KEY_FILE` ou `RELAIS_NEW_MASTER_KEY`, jamais sur la ligne de commande. Mettez ensuite la nouvelle clé à la place de l'ancienne (fichier secret ou `.env`), `docker compose up -d`, et faites une sauvegarde.
+
+- La commande refuse tant que le hub tourne, et quand la clé actuelle n'ouvre pas la base.
+- Elle travaille sur une copie du dossier de données, puis la relit avec la nouvelle clé : il faut autant de place libre que de données. Ensuite seulement, les données actuelles passent dans `avant-rotation-<date>`, dans le dossier de données, jamais supprimé.
+- Interrompue en route, elle laisse un marqueur : le hub, les outils en ligne de commande et les restaurations refusent de démarrer. Relancez la même commande, avec les mêmes clés : elle termine.
+- Elle affiche ce qu'elle a rescellé, et les objets repris tels quels : déjà illisibles avant, ou scellés par une autre clé. Jamais une clé, jamais une valeur.
+- Les valeurs elles-mêmes ne changent pas. Si l'ancienne clé a fui avec une copie des données, changez les secrets à leur source : [Un hub compromis](#un-hub-compromis).
+- Les archives faites avant le changement demandent toujours l'ancienne clé : une restauration sous la nouvelle les refuse. Gardez l'ancienne clé tant que vous les gardez. Pour en restaurer une : ancienne clé remise en place, restauration, puis `rotate-key` de nouveau.
+- Une fois le hub reparti avec la nouvelle clé, `avant-rotation-<date>` ne se lit qu'avec l'ancienne. Supprimez-le quand vous n'en avez plus besoin.
+
 ## Un boîtier volé
 
 1. Révoquez-le : fiche du boîtier, carte Administration, « Révoquer ». Son jeton et son pair WireGuard tombent aussitôt.
@@ -243,7 +277,9 @@ Ce qu'un hub compromis obtient encore sur un hôte lite : un shell sans privilè
 
 ## Un compte compromis
 
-Mon compte › Sécurité liste les sessions ouvertes du compte (ouverture, adresse, navigateur) et en ferme une, ou toutes les autres. Une session prend fin après 2 heures sans activité (un terminal ou un écran ouvert compte comme activité), 12 heures au plus.
+Mon compte › Sécurité liste les sessions ouvertes du compte (ouverture, adresse, navigateur) et en ferme une, ou toutes les autres. Une session prend fin après 2 heures sans activité (un terminal ou un écran ouvert compte comme activité), 12 heures au plus. Ses terminaux et écrans web prennent fin avec elle : aussitôt quand elle est fermée là ou par une déconnexion, en moins d'une minute quand elle finit autrement.
+
+Chaque ligne du journal d'audit est aussi écrite sur la sortie standard du hub, en une ligne JSON (`RELAIS_AUDIT_STDOUT`, active par défaut). Envoyez-la à un collecteur de journaux hors du hub : ce qui est déjà parti reste, même si le hub est pris plus tard.
 
 1. Désactivez-le (Réglages › Utilisateurs, « Désactiver »). Ses sessions, terminaux et rebonds se ferment ; ses clés SSH, ses clés d'API et son jeton de configuration SSH sont révoqués. Ses clés SSH quittent les boîtiers en moins d'une minute.
 2. Réinitialisez son second facteur et son mot de passe avant de le réactiver. La réactivation ne rend pas ses clés : elles restent affichées « Révoquée » dans son profil, et leur titulaire les ajoute de nouveau.
@@ -254,7 +290,27 @@ Une réinitialisation du mot de passe par lien envoyé par mail et une réinitia
 4. Un compte **admin** compromis vaut un hub compromis :
    - vérifiez les clés SSH, les adresses SSH déclarées, les scripts publiés et la clé de publication ;
    - changez les identifiants du coffre exposés ;
-   - si l'hôte lui-même a pu être lu, la clé maîtresse l'est aussi, et donc toutes les données.
+   - si l'hôte lui-même a pu être lu, la clé maîtresse l'est aussi, et donc toutes les données : voir [Un hub compromis](#un-hub-compromis).
+
+## Un hub compromis
+
+Qui a tenu l'hôte, ou un compte admin, a pu lire la clé maîtresse et tous les secrets, et agir avec les droits du hub. Dans cet ordre :
+
+1. **Gardez les traces** avant de rien changer : `docker compose logs relais-hub`, ce que votre collecteur de journaux a reçu de la sortie d'audit, une sauvegarde (`relais-hub backup`) gardée hors ligne.
+2. **L'hôte.** Si le serveur lui-même a été atteint, installez-en un neuf et restaurez-y une sauvegarde ([Restaurer](hub-install.md#7-restaurer)), en choisissant une archive d'avant l'intrusion si vous pouvez la dater.
+3. **La clé maîtresse** : `relais-hub rotate-key` ([Changer la clé maîtresse](#changer-la-clé-maîtresse)). Elle rend inutile une copie volée du volume ou des archives à venir ; elle ne change pas les secrets que garde le hub, qui suivent.
+4. **Les comptes.** Aucun bouton ne ferme toutes les sessions d'un coup. Pour chaque compte : désactivez-le puis réactivez-le (Réglages › Utilisateurs), ce qui ferme ses sessions, terminaux et rebonds et révoque ses clés SSH, ses clés d'API et son jeton de configuration SSH ; réinitialisez son second facteur (Réglages › Utilisateurs, ou `relais-hub reset-2fa <email>`) ; faites choisir à son titulaire un nouveau mot de passe, réenrôler un facteur et tirer de nouveaux codes de secours. Vérifiez qu'aucun compte n'a été ajouté.
+5. **Clés d'API** et **clés SSH** : leurs titulaires en créent de nouvelles (Mon compte) ; vérifiez les adresses SSH déclarées.
+6. **Les boîtiers.** Révoquez chaque boîtier (page de l'appareil, « Révoquer »), puis réappairez-le avec un nouveau code ([Réappairer](box-install.md#mettre-à-jour-réappairer-retirer)) : son jeton et son pair de tunnel tombent, il reçoit un nouveau jeton. Tirez un nouveau mot de passe du Wi‑Fi de gestion (Réglages › Boîtiers) et réimprimez les étiquettes.
+7. **La clé de publication.** Avec la clé sur le hub, l'intrus a pu signer des scripts et des paquets de l'agent. Passez à une clé hors ligne ([Signature](signing.md)) ; relisez les scripts publiés. Les boîtiers prennent une nouvelle clé signée par la précédente, ou acceptée sur place.
+8. **Les secrets des webhooks** (Réglages › Notifications, chaque webhook), le **mot de passe SMTP** et les **secrets des sources de la bibliothèque** : changez-les d'abord au service, puis dans le hub.
+9. **Les identifiants gardés** : changez sur les équipements chaque mot de passe, clé et communauté que gardait le hub, puis dans le hub. Un intrus sur l'hôte les a tous lus, pas seulement ceux que le journal montre révélés.
+
+La clé WireGuard du hub et la clé d'hôte SSH du rebond gardent leur valeur : aucune commande ne les régénère dans cette version. L'étape 3 les rescelle ; qui les a lues peut encore se faire passer pour le hub auprès d'un boîtier dont il intercepte le trafic, ou pour le rebond auprès d'un technicien.
+
+Pour vérifier : le journal d'audit montre « Change la clé maîtresse », les comptes désactivés et réactivés, les facteurs réinitialisés ; chaque boîtier revient en ligne après son réappairage ; chaque webhook répond à son test (« Envoyer un test ») ; `docker compose logs relais-hub` montre le démarrage sans erreur.
+
+Ce qui ne se rattrape pas : ce qui a été lu (identifiants, enregistrements, bibliothèque, configurations) reste connu tant qu'il n'est pas changé à sa source ; les commandes, scripts et transferts lancés sur les boîtiers pendant l'intrusion ont eu lieu ; ce que la clé de publication a signé reste valable sur les boîtiers tant qu'elle n'est pas remplacée ; les archives et les dossiers `avant-rotation-` restent lisibles avec l'ancienne clé.
 
 ## Signaler une faille
 
