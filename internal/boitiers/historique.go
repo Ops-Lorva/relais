@@ -45,6 +45,32 @@ type evenement struct {
 // branch only reads the useful rows through its index (boitier_id,
 // time).
 func historique(ctx context.Context, d *app.Deps, boitierID int64, k string, page int) ([]evenement, bool, error) {
+	q, args := requeteHistorique(boitierID, k, page)
+	rows, err := d.DB.QueryContext(ctx, q, args...)
+	if err != nil {
+		return nil, false, err
+	}
+	defer rows.Close()
+	var l []evenement
+	for rows.Next() {
+		var e evenement
+		if err := rows.Scan(&e.Genre, &e.Temps, &e.Connexion, &e.Quoi, &e.Detail, &e.Qui, &e.Ref, &e.Etat, &e.Duree, &e.Fichier, &e.NomFich, &e.SiteFich); err != nil {
+			return nil, false, err
+		}
+		l = append(l, e)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, false, err
+	}
+	plus := len(l) > parPage
+	if plus {
+		l = l[:parPage]
+	}
+	return l, plus, nil
+}
+
+// requeteHistorique returns the query of historique and its arguments.
+func requeteHistorique(boitierID int64, k string, page int) (string, []any) {
 	debut := (page - 1) * parPage
 	n := debut + parPage + 1
 	var branches []string
@@ -100,27 +126,7 @@ func historique(ctx context.Context, d *app.Deps, boitierID int64, k string, pag
 			WHERE o.boitier_id = ? ORDER BY o.lance_le DESC LIMIT ?`, boitierID, n)
 	}
 	q := strings.Join(branches, " UNION ALL ") + ` ORDER BY 2 DESC, 7 DESC LIMIT ? OFFSET ?`
-	rows, err := d.DB.QueryContext(ctx, q, append(args, parPage+1, debut)...)
-	if err != nil {
-		return nil, false, err
-	}
-	defer rows.Close()
-	var l []evenement
-	for rows.Next() {
-		var e evenement
-		if err := rows.Scan(&e.Genre, &e.Temps, &e.Connexion, &e.Quoi, &e.Detail, &e.Qui, &e.Ref, &e.Etat, &e.Duree, &e.Fichier, &e.NomFich, &e.SiteFich); err != nil {
-			return nil, false, err
-		}
-		l = append(l, e)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, false, err
-	}
-	plus := len(l) > parPage
-	if plus {
-		l = l[:parPage]
-	}
-	return l, plus, nil
+	return q, append(args, parPage+1, debut)
 }
 
 // ligneHistorique is a row ready to render.

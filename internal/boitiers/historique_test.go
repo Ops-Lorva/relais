@@ -181,9 +181,58 @@ func TestHistoriqueAutreSite404(t *testing.T) {
 	}
 }
 
-// TestHistoriqueRapide: 10,000 rows per table, the first page and the
-// twentieth are read in less than 50 ms (a page's cost grows with its
-// rank: offset, no cursor).
+// TestHistoriqueIndexe: the sessions, executions and tools branches walk
+// their (boitier_id, time) index, already in order, instead of scanning
+// or sorting their table, whatever the page. (The operations branch is
+// sorted: its index is on jusqua.)
+func TestHistoriqueIndexe(t *testing.T) {
+	d, _ := parc(t)
+	for _, page := range []int{1, 20} {
+		q, args := requeteHistorique(4, "", page)
+		rows, err := d.DB.Query("EXPLAIN QUERY PLAN "+q, args...)
+		if err != nil {
+			t.Fatal(err)
+		}
+		type etape struct {
+			parent int
+			detail string
+		}
+		plan := map[int]etape{}
+		for rows.Next() {
+			var id, parent, inutilise int
+			var detail string
+			if err := rows.Scan(&id, &parent, &inutilise, &detail); err != nil {
+				t.Fatal(err)
+			}
+			plan[id] = etape{parent, detail}
+		}
+		rows.Close()
+		for _, index := range []string{"sessions_terminal_boitier", "executions_boitier", "outils_executions_boitier"} {
+			branche := -1
+			for _, e := range plan {
+				if strings.HasPrefix(e.detail, "SEARCH ") && strings.Contains(e.detail, " USING INDEX "+index+" (boitier_id=?)") {
+					branche = e.parent
+				}
+			}
+			if branche < 0 {
+				t.Errorf("page %d : %s not used", page, index)
+				continue
+			}
+			for _, e := range plan {
+				if e.parent == branche && strings.HasPrefix(e.detail, "USE TEMP B-TREE") {
+					t.Errorf("page %d : the branch of %s sorts its rows", page, index)
+				}
+			}
+		}
+	}
+}
+
+// TestHistoriqueRapide: 10,000 rows per table; the first page and the
+// twentieth cost a fraction of the deepest one, which reads every row of
+// the box. The bound is relative, measured on the same machine at the
+// same moment, so that a loaded runner slows both sides: a branch that
+// sorts its whole table instead of walking its index brings a page close
+// to the deepest one's cost.
 func TestHistoriqueRapide(t *testing.T) {
 	if testing.Short() || sousRace {
 		t.Skip("banc")
@@ -213,18 +262,25 @@ func TestHistoriqueRapide(t *testing.T) {
 	if err := tx.Commit(); err != nil {
 		t.Fatal(err)
 	}
-	for _, page := range []int{1, 20} {
-		meilleur := time.Hour
-		for range 3 {
+	// meilleur returns the best of 5 readings of page.
+	meilleur := func(page int) time.Duration {
+		m := time.Hour
+		for range 5 {
 			debut := time.Now()
 			l, _, err := historique(context.Background(), d, 4, "", page)
 			if err != nil || len(l) != parPage {
 				t.Fatalf("page %d : %d lignes, %v", page, len(l), err)
 			}
-			meilleur = min(meilleur, time.Since(debut))
+			m = min(m, time.Since(debut))
 		}
-		if meilleur > 50*time.Millisecond {
-			t.Errorf("page %d : %v", page, meilleur)
+		return m
+	}
+	profonde := meilleur(40000 / parPage)
+	for _, page := range []int{1, 20} {
+		if m := meilleur(page); m*2 > profonde {
+			t.Errorf("page %d : %v, deepest page %v", page, m, profonde)
+		} else {
+			t.Logf("page %d : %v, deepest page %v", page, m, profonde)
 		}
 	}
 }
