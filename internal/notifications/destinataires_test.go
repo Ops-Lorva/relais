@@ -138,14 +138,14 @@ func TestParDefaut(t *testing.T) {
 	d := banc(t)
 	s := nouveauService(d)
 	b := int64(4)
-	if ids := destinatairesDe(t, s, evenements.Evenement{Type: evenements.BoitierEnLigne, BoitierID: &b}); len(ids) != 0 {
-		t.Errorf("boitier.en_ligne (non par défaut) : %v", ids)
+	if ids := destinatairesDe(t, s, evenements.Evenement{Type: evenements.BoitierDeplace, BoitierID: &b}); len(ids) != 0 {
+		t.Errorf("boitier.deplace (non par défaut) : %v", ids)
 	}
-	if err := EcrireAbonnements(context.Background(), d, bruno, []evenements.Type{evenements.BoitierEnLigne}); err != nil {
+	if err := EcrireAbonnements(context.Background(), d, bruno, []evenements.Type{evenements.BoitierDeplace}); err != nil {
 		t.Fatal(err)
 	}
-	if ids := destinatairesDe(t, s, evenements.Evenement{Type: evenements.BoitierEnLigne, BoitierID: &b}); !slices.Equal(ids, []int64{1}) {
-		t.Errorf("boitier.en_ligne choisi : %v", ids)
+	if ids := destinatairesDe(t, s, evenements.Evenement{Type: evenements.BoitierDeplace, BoitierID: &b}); !slices.Equal(ids, []int64{1}) {
+		t.Errorf("boitier.deplace choisi : %v", ids)
 	}
 	ds, err := s.destinataires(context.Background(), evenements.Evenement{Type: evenements.BoitierTechnicien, BoitierID: &b})
 	if err != nil {
@@ -232,5 +232,57 @@ func TestDestinatairesParGroupe(t *testing.T) {
 	apptest.ArchiverGroupe(t, d.DB, g)
 	if ids := destinatairesDe(t, s, e); !slices.Equal(ids, []int64{1, 2}) {
 		t.Fatalf("groupe archivé : %v", ids)
+	}
+}
+
+// TestBackOnlineAfterToldOffline: boitier.en_ligne is told only for a box
+// whose boitier.hors_ligne was told, and once.
+func TestBackOnlineAfterToldOffline(t *testing.T) {
+	d := banc(t)
+	configurerSMTP(t, d, nouveauFauxSMTP(t, false))
+	s := nouveauService(d)
+	s.delaiHorsLigne = 0
+	ctx := context.Background()
+	b := int64(4)
+	enLigne := evenements.Evenement{Type: evenements.BoitierEnLigne, BoitierID: &b}
+	envois := func() int { return compter(t, d, `SELECT COUNT(*) FROM envois WHERE evenement = 'boitier.en_ligne'`) }
+	if err := s.recevoir(ctx, enLigne); err != nil {
+		t.Fatal(err)
+	}
+	if n := envois(); n != 0 {
+		t.Fatalf("%d sending(s) for a connection without a told outage", n)
+	}
+	if err := s.recevoir(ctx, evenements.Evenement{Type: evenements.BoitierHorsLigne, BoitierID: &b}); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.recevoir(ctx, enLigne); err != nil {
+		t.Fatal(err)
+	}
+	n := envois()
+	if n == 0 {
+		t.Fatal("no sending for a box back after a told outage")
+	}
+	if err := s.recevoir(ctx, enLigne); err != nil {
+		t.Fatal(err)
+	}
+	if envois() != n {
+		t.Fatal("told back twice")
+	}
+	// A hub restarted during the outage no longer knows it told so: the
+	// time away says it.
+	s.delaiHorsLigne = 2 * time.Minute
+	court := evenements.Evenement{Type: evenements.BoitierEnLigne, BoitierID: &b, Detail: map[string]string{"absent": "30"}}
+	if err := s.recevoir(ctx, court); err != nil {
+		t.Fatal(err)
+	}
+	if envois() != n {
+		t.Fatal("told back after a short absence")
+	}
+	long := evenements.Evenement{Type: evenements.BoitierEnLigne, BoitierID: &b, Detail: map[string]string{"absent": "3600"}}
+	if err := s.recevoir(ctx, long); err != nil {
+		t.Fatal(err)
+	}
+	if envois() == n {
+		t.Fatal("no sending after a long absence")
 	}
 }

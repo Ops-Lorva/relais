@@ -68,6 +68,11 @@ type service struct {
 	enCours  sync.WaitGroup
 	mu       sync.Mutex
 	attentes map[int64]bool // sendings in progress
+	// annonces: boxes whose boitier.hors_ligne was told. boitier.en_ligne
+	// is told only for them, or for a box away longer than the offline
+	// delay (Detail["absent"], seconds): a return, not every connection
+	// (a blip shorter than the delay, a restart of the hub).
+	annonces map[int64]bool
 }
 
 func nouveauService(d *app.Deps) *service {
@@ -78,6 +83,7 @@ func nouveauService(d *app.Deps) *service {
 		reveil:         make(chan struct{}, 1),
 		places:         make(chan struct{}, envoisParalleles),
 		attentes:       map[int64]bool{},
+		annonces:       map[int64]bool{},
 	}
 }
 
@@ -182,19 +188,34 @@ func (s *service) mettreEnFileWebhook(ctx context.Context, id int64, e evenement
 }
 
 // recevoir handles an event from the bus: boitier.hors_ligne waits for
-// its delay, the rest is queued at once.
+// its delay, boitier.en_ligne is kept for a box told offline, the rest is
+// queued at once.
 func (s *service) recevoir(ctx context.Context, e evenements.Evenement) error {
-	if e.Type == evenements.BoitierHorsLigne && e.BoitierID != nil && s.delaiHorsLigne > 0 {
+	if e.Type == evenements.BoitierHorsLigne && e.BoitierID != nil {
 		id := *e.BoitierID
+		if s.delaiHorsLigne <= 0 {
+			s.annoncer(id, true)
+			return s.distribuer(ctx, e)
+		}
 		time.AfterFunc(s.delaiHorsLigne, func() {
 			if ctx.Err() != nil || s.d.Agents.EnLigne(id) {
 				return
 			}
+			s.annoncer(id, true)
 			if err := s.distribuer(ctx, e); err != nil {
 				log.Printf("notifications: %s : %v", e.Type, err)
 			}
 		})
 		return nil
+	}
+	if e.Type == evenements.BoitierEnLigne && e.BoitierID != nil {
+		// Told offline, or away longer than the offline delay (the hub may
+		// have restarted since it told so): a return.
+		absent, _ := strconv.ParseInt(e.Detail["absent"], 10, 64)
+		dit := s.annoncer(*e.BoitierID, false)
+		if !dit && (s.delaiHorsLigne <= 0 || time.Duration(absent)*time.Second < s.delaiHorsLigne) {
+			return nil
+		}
 	}
 	// utilisateur.droits without a detail only closes sessions
 	// (internal/acces): nothing to tell anyone.
@@ -202,6 +223,20 @@ func (s *service) recevoir(ctx context.Context, e evenements.Evenement) error {
 		return nil
 	}
 	return s.distribuer(ctx, e)
+}
+
+// annoncer records that box id was told offline (hors) or back, and
+// returns whether it was told offline before.
+func (s *service) annoncer(id int64, hors bool) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	avant := s.annonces[id]
+	if hors {
+		s.annonces[id] = true
+	} else {
+		delete(s.annonces, id)
+	}
+	return avant
 }
 
 // distribuer queues the event for each recipient (if mail is configured)

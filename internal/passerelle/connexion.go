@@ -155,6 +155,10 @@ func (c *connexion) executer() {
 	if c.lite {
 		c.capabilities = bonjour.Capabilities
 	}
+	// Read before the hello overwrites it: how long the box was away
+	// (boitier.en_ligne tells a return, not every connection).
+	var vuAvant int64
+	p.d.DB.QueryRowContext(c.ctx, `SELECT IFNULL(vu_le, 0) FROM boitiers WHERE id = ?`, c.boitierID).Scan(&vuAvant)
 	if err := p.majBonjour(c.ctx, c.boitierID, bonjour, c.vu.Unix()); err != nil {
 		log.Printf("passerelle: bonjour de %s : %v", c.nom, err)
 		c.ws.Close(websocket.StatusInternalError, "erreur interne")
@@ -180,7 +184,12 @@ func (c *connexion) executer() {
 	if err := journal.Ecrire(c.ctx, p.d.DB, nil, c.nom, &c.boitierID, "gateway.audit.connected", bonjour.VersionAgent+" · "+c.client); err != nil {
 		log.Printf("passerelle: journal : %v", err)
 	}
-	p.publier(evenements.BoitierEnLigne, c.boitierID, c.nom)
+	absent := int64(0)
+	if vuAvant > 0 {
+		absent = max(c.vu.Unix()-vuAvant, 0)
+	}
+	p.d.Evenements.Publier(evenements.Evenement{Type: evenements.BoitierEnLigne, Quand: p.maintenant(), BoitierID: &c.boitierID,
+		Detail: map[string]string{"nom": c.nom, "absent": strconv.FormatInt(absent, 10)}})
 	// Outside the read loop: a hook can open a stream, whose response must be
 	// read.
 	go func() {

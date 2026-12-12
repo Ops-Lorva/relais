@@ -100,7 +100,7 @@ type Definition struct {
 
 // Catalogue lists all the events, in display order.
 var Catalogue = []Definition{
-	{BoitierEnLigne, AudienceSite, false, false},
+	{BoitierEnLigne, AudienceSite, true, false},
 	{BoitierHorsLigne, AudienceSite, true, false},
 	{BoitierAppaire, AudienceAdmin, true, false},
 	{BoitierRevoque, AudienceAdmin, true, false},
