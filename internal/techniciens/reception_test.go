@@ -2,6 +2,7 @@ package techniciens
 
 import (
 	"database/sql"
+	"fmt"
 	"strings"
 	"sync"
 	"testing"
@@ -191,5 +192,69 @@ func TestTroisRefus(t *testing.T) {
 	}
 	if !i18n.Connue("journal.technician_pin_refused") || !i18n.Connue("journal.pin_renewed") || !i18n.Connue("journal.pin_chosen") {
 		t.Error("clés de refus ou de PIN absentes des catalogues")
+	}
+}
+
+// preparerService is preparer with the service itself, and its clock
+// moved by the returned function.
+func preparerService(t *testing.T) (*service, *apptest.FauxAgents, int64, *app.Utilisateur, func(time.Duration)) {
+	t.Helper()
+	d := apptest.Deps(t)
+	agents := d.Agents.(*apptest.FauxAgents)
+	nord := creerSite(t, d, "Nord")
+	lea := creerUtilisateur(t, d, "lea@example.test", "Léa", "admin", true)
+	choisir(t, d, lea, "58392040")
+	boitier := creerBoitier(t, d, "Relais-04", &nord)
+	s := nouveauService(d)
+	var decale time.Duration
+	s.maintenant = func() time.Time { return time.Now().Add(decale) }
+	s.brancher()
+	agents.Connecter(boitier)
+	return s, agents, boitier, lea, func(de time.Duration) { decale += de }
+}
+
+// TestBoxEventsBudget: a box that sends technician messages in a loop
+// gets at most budgetEvenements events of each type published per
+// window; the surplus is told by the first event of the next window.
+func TestBoxEventsBudget(t *testing.T) {
+	s, agents, boitier, lea, avancer := preparerService(t)
+	entrees := ecouter(s.d, evenements.BoitierTechnicien)
+	alertes := ecouter(s.d, evenements.BoitierPINRefuse)
+	for range 100 {
+		agents.Recevoir(boitier, message(t, agentproto.ModeTechnicien{UtilisateurID: lea.ID, Identifiant: "lea", Action: "entree", Origine: "ssh"}))
+	}
+	for range 3 * 100 {
+		agents.Recevoir(boitier, message(t, agentproto.ModeTechnicien{Identifiant: "lea", Action: "refus", Origine: "ssh"}))
+	}
+	if n := len(entrees()); n != budgetEvenements {
+		t.Fatalf("%d boitier.technicien published, %d expected", n, budgetEvenements)
+	}
+	if n := len(alertes()); n != budgetEvenements {
+		t.Fatalf("%d boitier.pin_refuse published, %d expected", n, budgetEvenements)
+	}
+	// Every message is still in the journal.
+	if n := len(lignesJournal(t, s.d, "journal.technician_mode_on")); n != 100 {
+		t.Fatalf("%d entries in the journal", n)
+	}
+	avancer(budgetFenetre)
+	agents.Recevoir(boitier, message(t, agentproto.ModeTechnicien{UtilisateurID: lea.ID, Identifiant: "lea", Action: "sortie", Origine: "ssh"}))
+	recus := entrees()
+	if len(recus) != budgetEvenements+1 || recus[budgetEvenements].Detail["held_back"] != "95" {
+		t.Fatalf("event after the window: %+v", recus[len(recus)-1])
+	}
+}
+
+// TestRefusalRunsBounded: identifiers made up by a box do not grow the
+// table of refusal runs without bound.
+func TestRefusalRunsBounded(t *testing.T) {
+	s, agents, boitier, _, _ := preparerService(t)
+	for i := range 3 * refusParBoitier {
+		agents.Recevoir(boitier, message(t, agentproto.ModeTechnicien{Identifiant: fmt.Sprintf("x%d", i), Action: "refus", Origine: "ssh"}))
+	}
+	s.mu.Lock()
+	n := len(s.refus[boitier])
+	s.mu.Unlock()
+	if n > refusParBoitier {
+		t.Fatalf("%d runs kept for one box, at most %d expected", n, refusParBoitier)
 	}
 }

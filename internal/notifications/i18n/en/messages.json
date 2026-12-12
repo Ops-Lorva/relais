@@ -16,6 +16,7 @@
   "notifications.detail.ssh_adresse": "SSH address",
   "notifications.detail.site": "Site",
   "notifications.detail.refus": "Refusals in a row",
+  "notifications.detail.held_back": "Not notified",
   "notifications.detail.profil": "Profile",
   "notifications.detail.precedent": "Previous profile",
   "notifications.detail.nouveau": "New",

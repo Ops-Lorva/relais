@@ -209,12 +209,17 @@ type service struct {
 	d *app.Deps
 
 	mu        sync.Mutex
-	acquittes map[int64]int64 // box → last acknowledged version
-	refus     map[refusCle]int
+	acquittes map[int64]int64          // box → last acknowledged version
+	refus     map[int64]map[string]int // box → identifier → refusals in a row
+	budgets   map[budgetCle]*budget    // events published per box and type
+	// maintenant gives the time of the event budgets; replaceable by the
+	// tests.
+	maintenant func() time.Time
 }
 
 func nouveauService(d *app.Deps) *service {
-	return &service{d: d, acquittes: map[int64]int64{}, refus: map[refusCle]int{}}
+	return &service{d: d, acquittes: map[int64]int64{}, refus: map[int64]map[string]int{}, budgets: map[budgetCle]*budget{},
+		maintenant: time.Now}
 }
 
 // brancher subscribes the service to the boxes' connections and messages.

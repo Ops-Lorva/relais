@@ -154,9 +154,12 @@ type Evenement struct {
 const tailleFile = 1024
 
 // garantis are never lost: they take an access away (internal/acces
-// closes terminals and jumps on them). A full queue keeps them aside
-// instead, without bound: they are rare and each one matters.
-var garantis = map[Type]bool{UtilisateurDroits: true, UtilisateurDesactive: true, UtilisateurCleRetiree: true, BoitierDeplace: true}
+// closes terminals and jumps on them), or tell an account of a change to
+// its security (compte.securite), which a flood of other events must not
+// hide. A full queue keeps them aside instead, without bound: they are
+// rare and each one matters.
+var garantis = map[Type]bool{UtilisateurDroits: true, UtilisateurDesactive: true, UtilisateurCleRetiree: true, BoitierDeplace: true,
+	CompteSecurite: true}
 
 // Bus distributes the events to its subscribers. A nil bus does nothing.
 type Bus struct {
