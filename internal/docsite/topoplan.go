@@ -23,7 +23,10 @@ import (
 //   - below a rack, before the next row: the devices outside any rack
 //     plugged, through others outside any rack, into a device of that rack;
 //   - in a last column, from the top of the first row: the devices linked
-//     to no rack at all.
+//     to no rack at all;
+//   - beside an upstream box with upstream rows under it, on its row: the
+//     devices linked to no rack plugged, through others linked to no rack,
+//     into that box.
 //
 // The links only go down: from a rack to a rack it feeds, through the
 // gutter on the right of the first, the band under its row, then the top
@@ -121,6 +124,7 @@ const (
 	placeUp           // above the racks
 	placeBelow        // below the column of its nearest racked ancestor
 	placeFree         // in the last column
+	placeSide         // beside its upstream box, on its row
 )
 
 // topoNode is a node during the layout.
@@ -376,6 +380,28 @@ func LayOutTopology(arbres []NoeudTopo, racks string) TopologyLayout {
 	for _, r := range roots {
 		classer(r, nil, 0)
 	}
+	// The last upstream row: the boxes right over the racks.
+	dernier := -1
+	for _, t := range all {
+		if t.place == placeUp {
+			dernier = max(dernier, t.upRow)
+		}
+	}
+	// A tree linked to no rack, plugged into an upstream box with upstream
+	// rows under it, stands beside that box: down in the last column, its
+	// link would run along the trunk of the rows below, from another box.
+	var cotes []*column // by box, in the order of the walk
+	coteDe := map[*topoNode]*column{}
+	for _, t := range all {
+		if p := t.parent; t.place == placeFree && p != nil && p.place == placeUp && p.upRow < dernier {
+			t.walk(func(k *topoNode) { k.place = placeSide })
+			if coteDe[p] == nil {
+				coteDe[p] = &column{}
+				cotes = append(cotes, coteDe[p])
+			}
+			coteDe[p].below = append(coteDe[p].below, t)
+		}
+	}
 
 	// The rack tree. source is the rack a link from t comes from: its own,
 	// or that of its nearest racked ancestor; nil upstream or in the last
@@ -461,7 +487,7 @@ func LayOutTopology(arbres []NoeudTopo, racks string) TopologyLayout {
 	}
 
 	// Sizes of the columns; their trees laid out from x 0.
-	for _, c := range append(cols, libre) {
+	for _, c := range append(append(cols, libre), cotes...) {
 		if c.rack != 0 {
 			profMax := 0
 			c.frameH = topoFrameT + topoFrameB - topoStackGap
@@ -499,7 +525,8 @@ func LayOutTopology(arbres []NoeudTopo, racks string) TopologyLayout {
 		kUpRow        // upstream to upstream
 		kOut          // rack to the tree below it
 		kBack         // below a rack to a rack it feeds
-		kTree         // inside a tree below a rack or in the last column
+		kTree         // inside a tree below a rack, in the last column or beside an upstream box
+		kSide         // upstream to the tree beside it
 	)
 	premier := func(t *topoNode) bool { return t.place == placeRack && cols[t.col].members[0] == t }
 	var liens []lien
@@ -520,6 +547,8 @@ func LayOutTopology(arbres []NoeudTopo, racks string) TopologyLayout {
 			k = kBack
 		case p.place == placeUp && t.place == placeUp:
 			k = kUpRow
+		case p.place == placeUp && t.place == placeSide:
+			k = kSide
 		case p.place == placeUp:
 			k = kDown
 		default:
@@ -563,15 +592,9 @@ func LayOutTopology(arbres []NoeudTopo, racks string) TopologyLayout {
 		}
 	}
 	nbHaut := compteH.n[0]
-	// An upstream box with upstream rows below it leaves for a rack or the
-	// last column by its left side, down a lane left of those rows: never
-	// behind the boxes under it. Room for these lanes is kept on the left.
-	dernier := -1
-	for _, t := range all {
-		if t.place == placeUp {
-			dernier = max(dernier, t.upRow)
-		}
-	}
+	// An upstream box with upstream rows below it leaves for a rack by its
+	// left side, down a lane left of those rows: never behind the boxes
+	// under it. Room for these lanes is kept on the left.
 	parCote := func(x lien) bool { return x.kind == kDown && x.p.amontDe == nil && x.p.upRow < dernier }
 	compteC := newLanes()
 	for _, x := range liens {
@@ -607,37 +630,6 @@ func LayOutTopology(arbres []NoeudTopo, racks string) TopologyLayout {
 		}
 	}
 
-	// Rows from top to bottom: upstream, then each level of racks with
-	// the trees below them.
-	var ups []*topoNode
-	for _, t := range all {
-		if t.place == placeUp {
-			ups = append(ups, t)
-		}
-	}
-	ups = append(ups, amonts...)
-	hautRang := map[int]int{}
-	derRang := -1
-	for _, t := range ups {
-		hautRang[t.upRow] = max(hautRang[t.upRow], t.h)
-		derRang = max(derRang, t.upRow)
-	}
-	yRang := map[int]int{}
-	y := topoMargin
-	for r := 0; r <= derRang; r++ {
-		if h, ok := hautRang[r]; ok {
-			yRang[r] = y
-			y += h + topoGapY
-		}
-	}
-	basHaut := 0 // bottom of the upstream rows
-	if derRang >= 0 {
-		basHaut = y - topoGapY
-	}
-	yBaies := topoMargin
-	if derRang >= 0 || nbHaut > 0 {
-		yBaies = basHaut + bande(nbHaut)
-	}
 	// poser places the trees of a column from top; it returns their bottom.
 	poser := func(c *column, top int) int {
 		yRow := map[int]int{}
@@ -670,6 +662,42 @@ func LayOutTopology(arbres []NoeudTopo, racks string) TopologyLayout {
 			})
 		}
 		return bas
+	}
+
+	// Rows from top to bottom: upstream, then each level of racks with
+	// the trees below them.
+	var ups []*topoNode
+	for _, t := range all {
+		if t.place == placeUp {
+			ups = append(ups, t)
+		}
+	}
+	ups = append(ups, amonts...)
+	hautRang := map[int]int{}
+	derRang := -1
+	for _, t := range ups {
+		hautRang[t.upRow] = max(hautRang[t.upRow], t.h)
+		derRang = max(derRang, t.upRow)
+	}
+	// A row holds the trees beside its boxes, from half their height down.
+	for p, c := range coteDe {
+		hautRang[p.upRow] = max(hautRang[p.upRow], p.h/2+topoBand+poser(c, 0))
+	}
+	yRang := map[int]int{}
+	y := topoMargin
+	for r := 0; r <= derRang; r++ {
+		if h, ok := hautRang[r]; ok {
+			yRang[r] = y
+			y += h + topoGapY
+		}
+	}
+	basHaut := 0 // bottom of the upstream rows
+	if derRang >= 0 {
+		basHaut = y - topoGapY
+	}
+	yBaies := topoMargin
+	if derRang >= 0 || nbHaut > 0 {
+		yBaies = basHaut + bande(nbHaut)
 	}
 	basCadres, basNiveau := map[int]int{}, map[int]int{} // by level
 	y = yBaies
@@ -722,7 +750,7 @@ func LayOutTopology(arbres []NoeudTopo, racks string) TopologyLayout {
 			}
 			ancre[t] = topoMargin + topoNodeW/2
 			for _, k := range t.kids {
-				if k.place != placeBelow {
+				if k.place != placeBelow && k.place != placeSide {
 					ancre[t] = k.cx()
 					break
 				}
@@ -749,6 +777,18 @@ func LayOutTopology(arbres []NoeudTopo, racks string) TopologyLayout {
 				t.y = yRang[r]
 			}
 			bord = t.x + topoNodeW + topoGapX
+			// Its trees on its right, their tops below its middle.
+			if c := coteDe[t]; c != nil {
+				c.x = bord
+				for _, b := range c.below {
+					b.walk(func(k *topoNode) {
+						k.x += c.x
+						k.left += c.x
+					})
+				}
+				poser(c, t.mid()+topoBand)
+				bord = c.x + c.w + topoGapX
+			}
 		}
 	}
 
@@ -813,6 +853,8 @@ func LayOutTopology(arbres []NoeudTopo, racks string) TopologyLayout {
 			}
 		case kOut:
 			d = fmt.Sprintf("M%d %dH%dV%dH%dV%d", p.x+topoNodeW, p.mid(), xD(p.col, p), yB(cols[p.col].level, p), c.cx(), c.y)
+		case kSide:
+			d = fmt.Sprintf("M%d %dH%dV%d", p.x+topoNodeW, p.mid(), c.cx(), c.y)
 		case kTree:
 			if p.stacked {
 				d = fmt.Sprintf("M%d %dV%dH%d", p.x+topoStem, p.bottom(), c.mid(), c.x)

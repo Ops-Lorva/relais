@@ -667,10 +667,9 @@ func TestTopologyLayoutRackFeedsOutside(t *testing.T) {
 	}
 }
 
-// TestTopologyLayoutUpstreamSideExit: an upstream switch with upstream
-// boxes under it also feeds a loose switch: that link leaves by its left
-// side, not behind the boxes below.
-func TestTopologyLayoutUpstreamSideExit(t *testing.T) {
+// planChaine is an upstream chain fw-01 → sw-a → sw-b → sw-core, sw-core
+// feeding six switches, two of them in racks.
+func planChaine() plan {
 	var p plan
 	p.eq(1, "fw-01", "pare-feu", 4)
 	p.eq(2, "sw-a", "switch", 24)
@@ -685,24 +684,147 @@ func TestTopologyLayoutUpstreamSideExit(t *testing.T) {
 	}
 	p.baie(5, 10, "Rack 1")
 	p.baie(6, 11, "Rack 2")
+	return p
+}
+
+// noeuds returns the nodes of a plan by name.
+func noeuds(l TopologyLayout) map[string]PlacedNode {
+	m := map[string]PlacedNode{}
+	for _, n := range l.Nodes {
+		m[n.Nom+n.Texte] = n
+	}
+	return m
+}
+
+// verifierACote checks that n stands right of the upstream box p, its top
+// within p's height, linked to it by a short path that never goes below
+// n's top: no lane down to the bands under the upstream rows.
+func verifierACote(t *testing.T, l TopologyLayout, p, n PlacedNode) {
+	t.Helper()
+	if n.X < p.X+topoNodeW || n.Y < p.Y || n.Y >= p.Y+p.H {
+		t.Errorf("%s (%d, %d) pas à droite de %s (%d, %d, h %d)", n.Nom, n.X, n.Y, p.Nom, p.X, p.Y, p.H)
+	}
+	vu := false
+	for _, e := range l.Edges {
+		if e.To != n.N {
+			continue
+		}
+		vu = true
+		if e.From != p.N {
+			t.Errorf("lien vers %s : ne vient pas de %s", n.Nom, p.Nom)
+		}
+		pts := points(t, e.D)
+		if a := pts[0]; a[0] != p.X+topoNodeW {
+			t.Errorf("lien vers %s %q : ne part pas du flanc droit de %s", n.Nom, e.D, p.Nom)
+		}
+		if len(pts) > 3 {
+			t.Errorf("lien vers %s %q : pas un trait court", n.Nom, e.D)
+		}
+		for _, q := range pts {
+			if q[1] > n.Y || q[0] < p.X+topoNodeW || q[0] > n.X+topoNodeW {
+				t.Errorf("lien vers %s %q : sort de l'espace entre les deux boîtes", n.Nom, e.D)
+				break
+			}
+		}
+	}
+	if !vu {
+		t.Errorf("pas de lien vers %s", n.Nom)
+	}
+}
+
+// TestTopologyLayoutUpstreamSideExit: an upstream switch with upstream
+// boxes under it also feeds a loose switch: that switch stands beside it,
+// on its row, linked by a short line, not down in the last column along
+// the trunk of the boxes below.
+func TestTopologyLayoutUpstreamSideExit(t *testing.T) {
+	p := planChaine()
 	p.eq(20, "sw-direct", "switch", 24)
 	p.relier(2, 2, FaceAvant, 20, 24, FaceAvant)
 	a := p.topologie().Arbres
 	l := LayOutTopology(a, "/r/")
 	verifierPlan(t, a, l, 2)
-	var direct, source PlacedNode
-	for _, n := range l.Nodes {
-		switch n.Nom {
-		case "sw-direct":
-			direct = n
-		case "sw-a":
-			source = n
+	m := noeuds(l)
+	verifierACote(t, l, m["sw-a"], m["sw-direct"])
+	if d, b := m["sw-direct"], m["sw-b"]; d.Y+d.H > b.Y {
+		t.Errorf("sw-direct descend sur la rangée de sw-b")
+	}
+}
+
+// TestTopologyLayoutUpstreamSideTrees: two loose switches on one upstream
+// box with upstream rows under it, the second with two children: side by
+// side right of it, the children stacked under their parent, the rows
+// below pushed down to make room.
+func TestTopologyLayoutUpstreamSideTrees(t *testing.T) {
+	p := planChaine()
+	p.eq(20, "sw-direct", "switch", 24)
+	p.eq(21, "sw-direct-2", "switch", 24)
+	p.eq(22, "sw-leaf-1", "switch", 8)
+	p.eq(23, "sw-leaf-2", "switch", 8)
+	p.relier(2, 2, FaceAvant, 20, 24, FaceAvant)
+	p.relier(2, 3, FaceAvant, 21, 24, FaceAvant)
+	p.relier(21, 1, FaceAvant, 22, 8, FaceAvant)
+	p.relier(21, 2, FaceAvant, 23, 8, FaceAvant)
+	// sw-core's own loose switch stays as it was: in the last column.
+	p.eq(24, "sw-core-loose", "switch", 8)
+	p.relier(4, 20, FaceAvant, 24, 8, FaceAvant)
+	a := p.topologie().Arbres
+	l := LayOutTopology(a, "/r/")
+	verifierPlan(t, a, l, 2)
+	if len(l.Edges) != 14 {
+		t.Errorf("%d liens tracés, 14 attendus", len(l.Edges))
+	}
+	m := noeuds(l)
+	src, d1, d2 := m["sw-a"], m["sw-direct"], m["sw-direct-2"]
+	verifierACote(t, l, src, d1)
+	verifierACote(t, l, src, d2)
+	if d2.X < d1.X+topoNodeW {
+		t.Errorf("sw-direct-2 (%d) pas à droite de sw-direct (%d)", d2.X, d1.X)
+	}
+	for _, f := range []string{"sw-leaf-1", "sw-leaf-2"} {
+		n := m[f]
+		if n.X != d2.X+topoIndent || n.Y <= d2.Y {
+			t.Errorf("%s (%d, %d) pas empilé sous sw-direct-2 (%d, %d)", f, n.X, n.Y, d2.X, d2.Y)
+		}
+		if n.Y+n.H > m["sw-b"].Y {
+			t.Errorf("%s descend sur la rangée de sw-b", f)
 		}
 	}
+	if m["sw-leaf-2"].Y <= m["sw-leaf-1"].Y {
+		t.Error("feuilles dans le désordre")
+	}
+	// The last upstream box's loose switch: below the upstream rows.
+	if n := m["sw-core-loose"]; n.Y <= m["sw-core"].Y+m["sw-core"].H {
+		t.Errorf("sw-core-loose pas sous les rangées amont")
+	}
+}
+
+// TestTopologyLayoutUpstreamSideRack: an upstream box with upstream rows
+// under it feeding a racked switch still leaves by its left side, down a
+// lane left of those rows; its loose switch stands beside it.
+func TestTopologyLayoutUpstreamSideRack(t *testing.T) {
+	p := planChaine()
+	p.eq(20, "sw-direct", "switch", 24)
+	p.relier(2, 2, FaceAvant, 20, 24, FaceAvant)
+	p.eq(25, "sw-racked", "switch", 24)
+	p.baie(25, 12, "Rack 3")
+	p.relier(2, 3, FaceAvant, 25, 24, FaceAvant)
+	a := p.topologie().Arbres
+	l := LayOutTopology(a, "/r/")
+	verifierPlan(t, a, l, 3)
+	m := noeuds(l)
+	src := m["sw-a"]
+	verifierACote(t, l, src, m["sw-direct"])
+	vu := false
 	for _, e := range l.Edges {
-		if e.To == direct.N && !strings.HasPrefix(e.D, fmt.Sprintf("M%d %dH", source.X, source.Y+source.H/2)) {
-			t.Errorf("lien vers sw-direct %q : ne part pas du flanc gauche de sw-a", e.D)
+		if e.To == m["sw-racked"].N {
+			vu = true
+			if !strings.HasPrefix(e.D, fmt.Sprintf("M%d %dH", src.X, src.Y+src.H/2)) {
+				t.Errorf("lien vers sw-racked %q : ne part pas du flanc gauche de sw-a", e.D)
+			}
 		}
+	}
+	if !vu {
+		t.Error("pas de lien vers sw-racked")
 	}
 }
 
@@ -845,6 +967,8 @@ func verifierPlan(t *testing.T, arbres []NoeudTopo, l TopologyLayout, nbBaies in
 		z, okZ := bord(pts[len(pts)-1][0], pts[len(pts)-1][1])
 		if !okA || !okZ {
 			t.Errorf("lien %q : pas d'un bord de boîte à un autre", d)
+		} else if a.N != e.From || z.N != e.To {
+			t.Errorf("lien %q : de %s à %s, pas de %d à %d", d, a.Nom+a.Texte, z.Nom+z.Texte, e.From, e.To)
 		}
 		for k := 1; k < len(pts); k++ {
 			a, b := pts[k-1], pts[k]
@@ -877,6 +1001,38 @@ func verifierPlan(t *testing.T, arbres []NoeudTopo, l TopologyLayout, nbBaies in
 				if seg.x <= in.x+in.w && in.x <= seg.x+seg.w && seg.y <= in.y+in.h && in.y <= seg.y+seg.h {
 					t.Errorf("lien %q traverse le cadre %s", d, c.Name)
 				}
+			}
+		}
+	}
+	// Two links from two boxes never share a stretch of line: one would
+	// read as coming from the other's box.
+	type troncon struct {
+		from   int
+		seg    rect
+		d      string
+		vertic bool
+	}
+	var tr []troncon
+	for _, e := range l.Edges {
+		pts := points(t, e.D)
+		for k := 1; k < len(pts); k++ {
+			p, q := pts[k-1], pts[k]
+			seg := rect{min(p[0], q[0]), min(p[1], q[1]), max(p[0], q[0]) - min(p[0], q[0]), max(p[1], q[1]) - min(p[1], q[1])}
+			if seg.w == 0 && seg.h == 0 {
+				continue
+			}
+			tr = append(tr, troncon{e.From, seg, e.D, seg.w == 0})
+		}
+	}
+	for i, a := range tr {
+		for _, b := range tr[i+1:] {
+			if a.from == b.from || a.vertic != b.vertic {
+				continue
+			}
+			commun := a.vertic && a.seg.x == b.seg.x && a.seg.y < b.seg.y+b.seg.h && b.seg.y < a.seg.y+a.seg.h ||
+				!a.vertic && a.seg.y == b.seg.y && a.seg.x < b.seg.x+b.seg.w && b.seg.x < a.seg.x+a.seg.w
+			if commun {
+				t.Errorf("liens %q et %q : un tronçon commun", a.d, b.d)
 			}
 		}
 	}
