@@ -25,7 +25,10 @@
 <label for="f-dns_secours">{{t "settings.common.dns"}}</label><input class="in" id="f-dns_secours" name="dns_secours" value="{{.DNSSecours}}">
 </div><div class="savebar formbar"><button class="btn sm pri" type="submit">{{t "settings.save"}}</button></div></form>
 </div>
-<div class="card"><h2>{{t "ui.settings.group.hub"}}</h2><div class="rows"><div><span>{{t "majagent.devices.version"}}</span><span><code>{{$.Version}}</code></span></div></div></div>
+<div class="card"><h2>{{t "ui.settings.group.hub"}}</h2><div class="rows"><div><span>{{t "majagent.devices.version"}}</span><span><code>{{$.Version}}</code></span></div></div>
+<form method="post" action="/settings/elevation" data-elevation><div class="form">
+<label for="f-elevation_duree">{{t "settings.hub.elevation"}}</label><select class="sel" id="f-elevation_duree" name="elevation_duree">{{$e := .ElevationDuree}}{{range .Elevations}}<option value="{{.Valeur}}"{{if eq .Valeur $e}} selected{{end}}>{{.Libelle}}</option>{{end}}</select>
+</div><div class="savebar formbar"><button class="btn sm pri" type="submit">{{t "settings.save"}}</button></div></form></div>
 {{.Agent}}
 </div></div>{{end}}{{end}}
 {{define "scripts"}}<script src="/static/js/afficher.js"></script>{{end}}

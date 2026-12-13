@@ -32,8 +32,9 @@ const (
 	cleFuseau    = "fuseau"
 	cleNTP       = "ntp"
 	cleDNS       = "dns_secours"
-	cleWifiGest  = "wifi_gestion" // "1" enabled, "0" off
-	cleCleDelai  = "cle_delai"    // minutes after a security key is removed; "0": it must stay plugged in
+	cleWifiGest  = "wifi_gestion"    // "1" enabled, "0" off
+	cleCleDelai  = "cle_delai"       // minutes after a security key is removed; "0": it must stay plugged in
+	cleElevation = "elevation_duree" // hub only: identity confirmation window, minutes; "0": off
 )
 
 // The tunnel network is no longer set here: /settings/network changes it
@@ -73,11 +74,16 @@ var defauts = map[string]string{
 	cleDNS:       "1.1.1.1,9.9.9.9",
 	cleWifiGest:  "1",
 	cleCleDelai:  "30",
+	cleElevation: "15",
 }
 
 // DelaisCle: the offered delays, in minutes, before closing a session
 // opened by security key once the key is removed.
 var DelaisCle = []int{0, 5, 15, 30, 60}
+
+// DureesElevation: the offered identity confirmation windows, in minutes
+// (auth.FixerDureeElevation); 0 switches it off.
+var DureesElevation = []int{15, 30, 60, 240, 0}
 
 // etat is the set of settings, secrets included.
 type etat struct {
@@ -91,6 +97,7 @@ type etat struct {
 	DNSSecours      string
 	WifiGestion     bool // management Wi‑Fi enabled (global setting)
 	CleDelai        int  // minutes after a security key is removed
+	ElevationDuree  int  // identity confirmation window, minutes; 0: off (hub only)
 
 	wifiMdp string
 }
@@ -121,6 +128,10 @@ func (e *etat) poser(cle, v string) {
 		e.WifiGestion = v != "0"
 	case cleCleDelai:
 		e.CleDelai, _ = strconv.Atoi(v)
+	case cleElevation:
+		if n, err := strconv.Atoi(v); err == nil && slices.Contains(DureesElevation, n) {
+			e.ElevationDuree = n
+		}
 	}
 }
 

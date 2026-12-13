@@ -41,5 +41,11 @@
   "settings.wifi.applied_of.other": "{1} sur {0} boîtiers",
   "settings.system.title": "Accès et système",
   "settings.common.backup": "Secours",
-  "settings.save": "Enregistrer"
+  "settings.save": "Enregistrer",
+  "settings.hub.elevation": "Confirmation d'identité",
+  "settings.hub.elevation.minutes": "{0} min",
+  "settings.hub.elevation.hours": "{0} h",
+  "settings.hub.elevation.off": "Désactivée",
+  "settings.error.elevation": "Confirmation d'identité : durée inconnue",
+  "settings.audit.elevation": "Change la durée de la confirmation d'identité"
 }

@@ -22,7 +22,7 @@ Boîtiers › un boîtier. Onglets :
 - **Réseau** : profils réseau du boîtier, activation.
 - **Historique** : sessions, exécutions, journal du boîtier.
 
-Un technicien ne voit que les boîtiers de ses sites. Ouvrir un terminal et les actions sensibles demandent un second facteur récent (moins de 15 minutes).
+Un technicien ne voit que les boîtiers de ses sites. Ouvrir un terminal et les actions sensibles demandent un second facteur récent (selon le réglage « Confirmation d'identité » du hub).
 
 ## Terminal
 

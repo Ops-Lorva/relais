@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/Ops-Lorva/relais/internal/agentproto"
+	"github.com/Ops-Lorva/relais/internal/auth"
 	"github.com/Ops-Lorva/relais/internal/store"
 )
 
@@ -125,5 +126,28 @@ func TestRevelerValeurs(t *testing.T) {
 	// Creation, modification, removal: always admin.
 	if w := envoyer(h, "GET", fiche, nil, c[marcNord.ID]); w.Code != http.StatusForbidden && w.Code != http.StatusNotFound {
 		t.Errorf("fiche pour le technicien : %d", w.Code)
+	}
+}
+
+// TestRevelerConfirmationCoupee: identity confirmation switched off in the
+// hub's settings, a visible credential is revealed without a token, logged
+// the same way; the rights do not change.
+func TestRevelerConfirmationCoupee(t *testing.T) {
+	auth.FixerDureeElevation(0)
+	t.Cleanup(func() { auth.FixerDureeElevation(auth.DureeElevationDefaut) })
+	d, h, c := hub(t)
+	id := ajouter(t, d, Identifiant{Nom: "Switchs Nord", Portee: PorteeSite, SiteID: 1}, complet())
+	chemin := "/sites/1/credentials/" + strconv.FormatInt(id, 10) + "/reveal"
+	w := reveler(h, chemin, "", c[marcNord.ID])
+	var rep struct{ Valeurs map[string]string }
+	if w.Code != http.StatusOK || json.Unmarshal(w.Body.Bytes(), &rep) != nil || rep.Valeurs["mdp"] != mdpEssai {
+		t.Fatalf("sans jeton : %d %s", w.Code, w.Body)
+	}
+	if n := compter(t, d, `SELECT COUNT(*) FROM journal WHERE action = 'journal.credential_revealed' AND detail = 'Switchs Nord · Clinique Nord'`); n != 1 {
+		t.Errorf("journal : %d révélation(s)", n)
+	}
+	id2 := ajouter(t, d, Identifiant{Nom: "Est", Portee: PorteeSite, SiteID: 2}, complet())
+	if w := reveler(h, "/sites/2/credentials/"+strconv.FormatInt(id2, 10)+"/reveal", "", c[marcNord.ID]); w.Code != http.StatusNotFound || strings.Contains(w.Body.String(), mdpEssai) {
+		t.Errorf("sans accès au site : %d", w.Code)
 	}
 }

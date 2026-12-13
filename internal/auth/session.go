@@ -188,11 +188,11 @@ func fermerWSFinies(ctx context.Context, d *app.Deps) {
 // of activity.
 func CloseEndedWebSockets(ctx context.Context, d *app.Deps) { fermerWSFinies(ctx, d) }
 
-// passkeyRecente says whether s was opened with a passkey less than
-// dureeElevation ago: that sign-in is worth a revalidation, the rest of
-// its 12 hours is not (a session left open on a computer).
-func (s *session) passkeyRecente() bool {
-	return s != nil && s.etat == etatOK && s.facteur == "passkey" && horloge().Unix() < s.cree+int64(dureeElevation/time.Second)
+// passkeyRecente says whether s was opened with a passkey less than duree
+// ago: that sign-in is worth a revalidation, the rest of its 12 hours is
+// not (a session left open on a computer).
+func (s *session) passkeyRecente(duree time.Duration) bool {
+	return s != nil && s.etat == etatOK && s.facteur == "passkey" && horloge().Unix() < s.cree+int64(duree/time.Second)
 }
 
 type cleSession struct{}

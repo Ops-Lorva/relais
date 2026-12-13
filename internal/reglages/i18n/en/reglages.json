@@ -41,5 +41,11 @@
   "settings.wifi.applied_of.other": "{1} of {0} devices",
   "settings.system.title": "Access and system",
   "settings.common.backup": "Fallback",
-  "settings.save": "Save"
+  "settings.save": "Save",
+  "settings.hub.elevation": "Identity confirmation",
+  "settings.hub.elevation.minutes": "{0} min",
+  "settings.hub.elevation.hours": "{0} h",
+  "settings.hub.elevation.off": "Off",
+  "settings.error.elevation": "Identity confirmation: unknown duration",
+  "settings.audit.elevation": "Changed the identity confirmation window"
 }

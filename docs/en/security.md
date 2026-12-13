@@ -76,7 +76,8 @@ Good to know:
 - Only an administrator gives the "Administrator" group, to another account or to themselves. Setting or changing an account's role or rights group asks for the second factor again, and the administrators get a "Rights changed" notification (on by default).
 - A removed right applies from the next request. A terminal already open stays open until it is closed.
 - Rights govern what the hub accepts. An account stays known to the boxes of its sites by its PIN of the local page, whatever its group; its SSH keys only reach them with the "Serial console and box shell" right, which the SSH jump also requires.
-- The second factor asked again before a sensitive action does not depend on rights. A session opened with a passkey counts as revalidated for its first 15 minutes only; after that, the passkey is asked again like any second factor.
+- The second factor asked again before a sensitive action does not depend on rights. It holds for the "Identity confirmation" window (Settings › Devices, Hub card: 15 min by default, 30 min, 1 h, 4 h or Off); a session opened with a passkey counts as revalidated for that window only, then the passkey is asked again like any second factor.
+- "Off" drops the second factor before revealing a password, opening a terminal and the other sensitive actions, which are still logged; the account's security (second factors, SSH and API keys, PIN, accounts and rights groups, this setting) still asks for it, valid 15 min at least.
 - Every creation or change of a group is written to the audit log, with its rights.
 
 ## What the box keeps

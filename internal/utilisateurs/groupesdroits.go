@@ -225,7 +225,7 @@ func sectionsDe(ctx context.Context, coches app.Droits, tous bool) []sectionDroi
 
 func monterGroupesDroits(mux *http.ServeMux, d *app.Deps) {
 	eleve := func(h func(http.ResponseWriter, *http.Request, *app.Deps)) http.HandlerFunc {
-		return gerer(auth.ExigerElevation(d, func(w http.ResponseWriter, r *http.Request) { h(w, r, d) }))
+		return gerer(auth.ExigerElevationStricte(d, func(w http.ResponseWriter, r *http.Request) { h(w, r, d) }))
 	}
 	mux.HandleFunc("GET /settings/rights", gerer(func(w http.ResponseWriter, r *http.Request) { pageGroupesDroits(w, r, d) }))
 	mux.HandleFunc("GET /settings/rights/new", gerer(func(w http.ResponseWriter, r *http.Request) {
