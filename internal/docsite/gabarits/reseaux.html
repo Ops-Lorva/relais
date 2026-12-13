@@ -53,7 +53,7 @@
 {{- range .Wifis}}
 <tr><td>{{if $ecrit}}<a class="rl" href="{{$s.CheminWifi}}/{{.ID}}" data-ouvre="wifi-{{.ID}}">{{.SSID}}</a>{{else}}<span class="rl">{{.SSID}}</span>{{end}}</td>
 <td>{{or .Reseau "—"}}</td><td>{{if .Securite}}{{t (print "sitedoc.security." .Securite)}}{{else}}—{{end}}</td>
-{{if not $.Utilisateur.IsClient}}<td>{{if and .AvecMotDePasse (ne .Securite "ouvert")}}{{if $d.Reveler}}<div class="valeurs" data-reveler="{{$s.CheminWifi}}/{{.ID}}/reveal" data-libelle-voir="{{t "credentials.reveal.show"}}" data-libelle-masquer="{{t "credentials.reveal.hide"}}" data-copier-libelle="{{t "credentials.reveal.copy"}}">
+{{if not $.Utilisateur.IsClient}}<td>{{if and .AvecMotDePasse (ne .Securite "ouvert")}}{{if $d.Reveler}}<div class="valeurs flux" data-reveler="{{$s.CheminWifi}}/{{.ID}}/reveal" data-libelle-voir="{{t "credentials.reveal.show"}}" data-libelle-masquer="{{t "credentials.reveal.hide"}}" data-copier-libelle="{{t "credentials.reveal.copy"}}">
 <div><span class="mono" data-valeur="mdp">●●●●</span></div><div><button type="button" class="btn sm" data-voir>{{t "credentials.reveal.show"}}</button></div></div>{{else}}<span class="mono">●●●●</span>{{end}}{{else}}—{{end}}</td>{{end}}<td class="note">{{or .Note "—"}}</td></tr>
 {{- end}}
 </tbody></table></div>

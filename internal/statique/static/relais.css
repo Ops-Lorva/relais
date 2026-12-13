@@ -68,6 +68,8 @@ code{font:13px "JetBrains Mono",monospace}
 .valeurs{display:grid;gap:4px}
 .valeurs>div{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 10px;min-width:0}
 .valeurs [data-valeur]{white-space:pre-wrap;overflow-wrap:anywhere;min-width:0}
+.valeurs.flux{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px}
+.valeurs.flux>div{flex:0 1 auto;align-items:center}
 fieldset.fs0{border:0;margin:0;padding:0;min-width:0}
 th.coche,td.coche{width:28px;padding-right:0}
 .faits{display:flex;flex-wrap:wrap;gap:8px 28px;margin:0 0 12px}
