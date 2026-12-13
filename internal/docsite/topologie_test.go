@@ -1,6 +1,7 @@
 package docsite
 
 import (
+	"fmt"
 	"net/http"
 	"net/url"
 	"slices"
@@ -663,6 +664,45 @@ func TestTopologyLayoutRackFeedsOutside(t *testing.T) {
 	verifierPlan(t, a, l, 2)
 	if len(l.Edges) != 13 {
 		t.Errorf("%d liens tracés, 13 attendus", len(l.Edges))
+	}
+}
+
+// TestTopologyLayoutUpstreamSideExit: an upstream switch with upstream
+// boxes under it also feeds a loose switch: that link leaves by its left
+// side, not behind the boxes below.
+func TestTopologyLayoutUpstreamSideExit(t *testing.T) {
+	var p plan
+	p.eq(1, "fw-01", "pare-feu", 4)
+	p.eq(2, "sw-a", "switch", 24)
+	p.eq(3, "sw-b", "switch", 24)
+	p.eq(4, "sw-core", "switch", 24)
+	p.relier(1, 1, FaceAvant, 2, 24, FaceAvant)
+	p.relier(2, 1, FaceAvant, 3, 24, FaceAvant)
+	p.relier(3, 1, FaceAvant, 4, 24, FaceAvant)
+	for k := int64(0); k < 6; k++ {
+		p.eq(5+k, "idf-0"+string(rune('1'+k)), "switch", 24)
+		p.relier(4, int(1+k), FaceAvant, 5+k, 24, FaceAvant)
+	}
+	p.baie(5, 10, "Rack 1")
+	p.baie(6, 11, "Rack 2")
+	p.eq(20, "sw-direct", "switch", 24)
+	p.relier(2, 2, FaceAvant, 20, 24, FaceAvant)
+	a := p.topologie().Arbres
+	l := LayOutTopology(a, "/r/")
+	verifierPlan(t, a, l, 2)
+	var direct, source PlacedNode
+	for _, n := range l.Nodes {
+		switch n.Nom {
+		case "sw-direct":
+			direct = n
+		case "sw-a":
+			source = n
+		}
+	}
+	for _, e := range l.Edges {
+		if e.To == direct.N && !strings.HasPrefix(e.D, fmt.Sprintf("M%d %dH", source.X, source.Y+source.H/2)) {
+			t.Errorf("lien vers sw-direct %q : ne part pas du flanc gauche de sw-a", e.D)
+		}
 	}
 }
 

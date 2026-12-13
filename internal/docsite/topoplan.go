@@ -563,6 +563,22 @@ func LayOutTopology(arbres []NoeudTopo, racks string) TopologyLayout {
 		}
 	}
 	nbHaut := compteH.n[0]
+	// An upstream box with upstream rows below it leaves for a rack or the
+	// last column by its left side, down a lane left of those rows: never
+	// behind the boxes under it. Room for these lanes is kept on the left.
+	dernier := -1
+	for _, t := range all {
+		if t.place == placeUp {
+			dernier = max(dernier, t.upRow)
+		}
+	}
+	parCote := func(x lien) bool { return x.kind == kDown && x.p.amontDe == nil && x.p.upRow < dernier }
+	compteC := newLanes()
+	for _, x := range liens {
+		if parCote(x) {
+			compteC.take(0, x.p)
+		}
+	}
 	bande := func(n int) int { return max(topoGapY, topoBand+topoLane*max(n-1, 0)+topoFrameT+6) }
 
 	// Racks, left to right: each tree of racks after the previous one,
@@ -570,7 +586,7 @@ func LayOutTopology(arbres []NoeudTopo, racks string) TopologyLayout {
 	for k, c := range cols {
 		c.gl, c.gr = gutterWidth(compteG.n[k]), gutterWidth(compteD.n[k])
 	}
-	x := topoMargin
+	x := topoMargin + gutterWidth(compteC.n[0])
 	for _, c := range racines {
 		c.measure()
 		c.arrange(x)
@@ -741,7 +757,7 @@ func LayOutTopology(arbres []NoeudTopo, racks string) TopologyLayout {
 	for i, t := range append(all, amonts...) {
 		rangDe[t] = i
 	}
-	laneD, laneG, laneH, laneB, laneI, laneT := newLanes(), newLanes(), newLanes(), newLanes(), newLanes(), newLanes()
+	laneD, laneG, laneH, laneB, laneI, laneT, laneC := newLanes(), newLanes(), newLanes(), newLanes(), newLanes(), newLanes(), newLanes()
 	xD := func(c int, src *topoNode) int {
 		return cols[c].x + cols[c].w + topoGutter + topoLane*laneD.take(c, src)
 	}
@@ -775,6 +791,18 @@ func LayOutTopology(arbres []NoeudTopo, racks string) TopologyLayout {
 			}
 			d = fmt.Sprintf("M%d %dH%dV%d", p.x+topoNodeW, p.mid(), a, yI(cols[p.col].level, p)) + entrer(p, c)
 		case kDown:
+			if parCote(e) {
+				// Left of every upstream box from its row down.
+				g := p.x
+				for _, t := range all {
+					if t.place == placeUp && t.upRow >= p.upRow {
+						g = min(g, t.x)
+					}
+				}
+				g = max(g-topoGutter-topoLane*laneC.take(0, p), topoLane/2)
+				d = fmt.Sprintf("M%d %dH%dV%d", p.x, p.mid(), g, yH(p)) + entrer(p, c)
+				break
+			}
 			d = fmt.Sprintf("M%d %dV%d", p.cx(), p.bottom(), yH(p)) + entrer(p, c)
 		case kUpRow:
 			if p.cx() == c.cx() {
