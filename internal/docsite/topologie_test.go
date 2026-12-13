@@ -638,6 +638,34 @@ func TestTopologyLayoutFourRacks(t *testing.T) {
 	}
 }
 
+// TestTopologyLayoutRackFeedsOutside: a chain out of any rack feeds two
+// racks and loose switches; a rack feeds a loose switch. The link out of
+// the rack keeps clear of the boxes next to it.
+func TestTopologyLayoutRackFeedsOutside(t *testing.T) {
+	var p plan
+	p.eq(1, "sw-a", "switch", 24)
+	p.eq(2, "sw-b", "switch", 24)
+	p.eq(3, "sw-core", "switch", 24)
+	p.relier(1, 1, FaceAvant, 2, 24, FaceAvant)
+	p.relier(2, 1, FaceAvant, 3, 24, FaceAvant)
+	for k := int64(0); k < 9; k++ {
+		p.eq(4+k, "idf-0"+string(rune('1'+k)), "switch", 24)
+		p.relier(3, int(1+k), FaceAvant, 4+k, 24, FaceAvant)
+	}
+	p.baie(4, 10, "Rack 1")
+	p.baie(5, 11, "Rack 2")
+	p.eq(20, "node-x", "switch", 24)
+	p.relier(5, 1, FaceAvant, 20, 24, FaceAvant)
+	p.eq(21, "node-y", "switch", 24)
+	p.relier(11, 1, FaceAvant, 21, 24, FaceAvant)
+	a := p.topologie().Arbres
+	l := LayOutTopology(a, "/r/")
+	verifierPlan(t, a, l, 2)
+	if len(l.Edges) != 13 {
+		t.Errorf("%d liens tracés, 13 attendus", len(l.Edges))
+	}
+}
+
 // TestTopologyLayoutThroughAHall: a switch outside any rack, under rack A,
 // feeds rack B: B one level under A, the link going down.
 func TestTopologyLayoutThroughAHall(t *testing.T) {
@@ -770,7 +798,8 @@ func verifierPlan(t *testing.T, arbres []NoeudTopo, l TopologyLayout, nbBaies in
 		}
 		return PlacedNode{}, false
 	}
-	for _, d := range l.Edges {
+	for _, e := range l.Edges {
+		d := e.D
 		pts := points(t, d)
 		a, okA := bord(pts[0][0], pts[0][1])
 		z, okZ := bord(pts[len(pts)-1][0], pts[len(pts)-1][1])
@@ -787,6 +816,10 @@ func verifierPlan(t *testing.T, arbres []NoeudTopo, l TopologyLayout, nbBaies in
 				// The interior of the box: a segment along its edge does
 				// not cross it.
 				in := rect{n.X + 1, n.Y + 1, topoNodeW - 2, n.H - 2}
+				// Any other box: the link keeps clear of its edges too.
+				if n.N != e.From && n.N != e.To {
+					in = rect{n.X - 4, n.Y - 4, topoNodeW + 8, n.H + 8}
+				}
 				if seg.x <= in.x+in.w && in.x <= seg.x+seg.w && seg.y <= in.y+in.h && in.y <= seg.y+seg.h {
 					t.Errorf("lien %q traverse %s%s", d, n.Nom, n.Texte)
 				}

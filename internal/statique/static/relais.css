@@ -1008,10 +1008,14 @@ label.chip{position:relative}
    which computes the boxes' heights from their lines: inside the plan a
    line is 18px tall and never wraps. Rack frames behind, links in an SVG
    layer, nodes on top; a wide plan scrolls sideways. */
-.topo{--fil:color-mix(in srgb,var(--muted) 55%,var(--line));padding:8px 0;background:var(--sunk);overflow-x:auto}
+.topo{--marque:light-dark(#B45309,var(--tape));--fil:color-mix(in srgb,var(--muted) 55%,var(--line));padding:8px 0;background:var(--sunk);overflow-x:auto}
 .topo-plan{position:relative;margin:0 auto}
 .topo-fils{position:absolute;left:0;top:0;z-index:1;pointer-events:none}
 .topo-fils path{fill:none;stroke:var(--fil);stroke-width:2;stroke-linejoin:round}
+.topo-fils .prise{stroke:transparent;stroke-width:14;pointer-events:stroke;cursor:pointer}
+.topo-fils g.on path:first-child{stroke:var(--marque);stroke-width:3}
+.topo-plan>.noeud.on{outline:2px solid var(--marque);outline-offset:1px}
+.topo-plan>.noeud .liaison{cursor:pointer}
 .topo-baie{position:absolute;z-index:0;box-sizing:border-box;border:1px dashed color-mix(in srgb,var(--muted) 60%,var(--line));border-radius:var(--r2);color:var(--muted);text-decoration:none}
 .topo-baie span{position:absolute;top:3px;left:9px;max-width:calc(100% - 18px);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:600 11px/14px var(--sans);letter-spacing:.04em;text-transform:uppercase}
 .topo-baie:hover{border-color:var(--cable);color:var(--cable)}

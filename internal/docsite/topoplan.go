@@ -39,8 +39,8 @@ import (
 // .topo-plan).
 const (
 	topoNodeW    = 196 // box width, as .noeud
-	topoGapX     = 32  // between sibling subtrees, between columns
-	topoGapY     = 48  // between two rows
+	topoGapX     = 48  // between sibling subtrees, between columns
+	topoGapY     = 64  // between two rows
 	topoIndent   = 28  // a child stacked under its parent, from its left edge
 	topoStem     = 14  // the parent's stem, from its left edge
 	topoStackGap = 10  // between two stacked boxes
@@ -48,9 +48,9 @@ const (
 	topoLineH    = 18
 	topoBoxPad   = 15 // padding 6 + 7, borders 1 + 1
 	topoLinkPad  = 8  // separator under the link lines: margin, padding, border
-	topoBand     = 15 // first lane of a band, from the row above it
-	topoLane     = 6  // between two lanes
-	topoGutter   = 16 // first lane of a gutter, from the column on its left
+	topoBand     = 20 // first lane of a band, from the row above it
+	topoLane     = 10 // between two lanes
+	topoGutter   = 20 // first lane of a gutter, from the column on its left
 	// Rack frames: around the boxes, the label in the top padding.
 	topoFrameX, topoFrameT, topoFrameB = 10, 22, 8
 )
@@ -59,15 +59,24 @@ const (
 type TopologyLayout struct {
 	Width, Height int
 	Nodes         []PlacedNode
-	// Edges: SVG paths, one per tree link and per upstream end.
-	Edges []string
+	// Edges: one per tree link and per upstream end.
+	Edges []PlacedEdge
 	Racks []RackFrame
 }
 
+// PlacedEdge is a link of the plan: D its SVG path, From and To the
+// indexes in Nodes of its two ends, Port the one whose box shows its ports.
+type PlacedEdge struct {
+	D              string
+	From, To, Port int
+}
+
 // PlacedNode is a node of a tree at its place: X, Y, its top left corner,
-// H its height. Upstream: an upstream end of the root, shown above it.
+// H its height. N: its index in Nodes, as the links name it. Upstream: an
+// upstream end of the root, shown above it.
 type PlacedNode struct {
 	NoeudTopo
+	N        int
 	X, Y, H  int
 	Upstream bool
 }
@@ -270,7 +279,8 @@ func gutterWidth(n int) int {
 	if n == 0 {
 		return 0
 	}
-	return topoGutter + topoLane*(n-1)
+	// The last lane keeps topoGutter clear of what stands past the gutter.
+	return 2*topoGutter + topoLane*(n-1)
 }
 
 // lanes hands out the lanes of the gutters or of a band, in order: one
@@ -726,7 +736,11 @@ func LayOutTopology(arbres []NoeudTopo, racks string) TopologyLayout {
 		}
 	}
 
-	// Paths.
+	// Paths. The nodes go out in this order: a link names its ends by index.
+	rangDe := map[*topoNode]int{}
+	for i, t := range append(all, amonts...) {
+		rangDe[t] = i
+	}
 	laneD, laneG, laneH, laneB, laneI, laneT := newLanes(), newLanes(), newLanes(), newLanes(), newLanes(), newLanes()
 	xD := func(c int, src *topoNode) int {
 		return cols[c].x + cols[c].w + topoGutter + topoLane*laneD.take(c, src)
@@ -780,11 +794,15 @@ func LayOutTopology(arbres []NoeudTopo, racks string) TopologyLayout {
 				d = fmt.Sprintf("M%d %dV%dH%dV%d", p.cx(), p.bottom(), c.y-topoGapY+topoBand, c.cx(), c.y)
 			}
 		}
-		l.Edges = append(l.Edges, d)
+		port := c
+		if p.amontDe != nil {
+			port = p
+		}
+		l.Edges = append(l.Edges, PlacedEdge{D: d, From: rangDe[p], To: rangDe[c], Port: rangDe[port]})
 	}
 
 	for _, t := range append(all, amonts...) {
-		l.Nodes = append(l.Nodes, PlacedNode{NoeudTopo: t.n, X: t.x, Y: t.y, H: t.h, Upstream: t.amontDe != nil})
+		l.Nodes = append(l.Nodes, PlacedNode{NoeudTopo: t.n, N: len(l.Nodes), X: t.x, Y: t.y, H: t.h, Upstream: t.amontDe != nil})
 		l.Width = max(l.Width, t.x+topoNodeW+topoMargin)
 		l.Height = max(l.Height, t.bottom()+topoMargin)
 	}

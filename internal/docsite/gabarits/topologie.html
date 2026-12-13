@@ -6,20 +6,21 @@
      behind, the links as SVG paths, the nodes on top. */}}
 <div class="tw topo"><div class="topo-plan" style="width:{{.Plan.Width}}px;height:{{.Plan.Height}}px">
 {{- range .Plan.Racks}}<a class="topo-baie" href="{{.Path}}" style="left:{{.X}}px;top:{{.Y}}px;width:{{.W}}px;height:{{.H}}px"><span>{{.Name}}</span></a>{{end}}
-<svg class="topo-fils" width="{{.Plan.Width}}" height="{{.Plan.Height}}" aria-hidden="true">{{range .Plan.Edges}}<path d="{{.}}"/>{{end}}</svg>
+<svg class="topo-fils" width="{{.Plan.Width}}" height="{{.Plan.Height}}" aria-hidden="true">{{range .Plan.Edges}}<g data-a="{{.From}}" data-b="{{.To}}" data-port="{{.Port}}"><path d="{{.D}}"/><path class="prise" d="{{.D}}"/></g>{{end}}</svg>
 {{- range .Plan.Nodes}}{{template "topo-noeud" .}}{{end}}
 </div></div>
 {{- with .Topo.SansLien}}
 <section class="pan topo-seuls"><header><h2>{{t "sitedoc.topology.unlinked"}} <span class="badge">{{len .}}</span></h2></header>
 <div class="corps">{{range .}}<a class="noeud t-{{.Type}}" href="{{$s.CheminEquipements}}/{{.ID}}">{{template "topo-fiche" .}}</a>{{end}}</div></section>
 {{- end}}{{end}}{{end}}{{end}}
+{{define "scripts"}}<script src="/static/js/topologie.js"></script>{{end}}
 
 {{- /* topo-noeud: a placed node. A named end (free text) is not
      clickable; upstream of the root, its link comes under its name. */}}
 {{define "topo-noeud"}}
-{{- if .Upstream}}<div class="noeud nomme en-amont" style="left:{{.X}}px;top:{{.Y}}px;height:{{.H}}px"><span class="nom">{{.Texte}}</span>{{template "topo-lien" .Lien}}</div>
-{{- else if .Texte}}<div class="noeud nomme" style="left:{{.X}}px;top:{{.Y}}px;height:{{.H}}px">{{template "topo-lien" .Lien}}<span class="nom">{{.Texte}}</span></div>
-{{- else}}<a class="noeud t-{{.Type}}" href="{{.Chemin}}" style="left:{{.X}}px;top:{{.Y}}px;height:{{.H}}px">{{template "topo-lien" .Lien}}{{template "topo-fiche" .Equipement}}
+{{- if .Upstream}}<div class="noeud nomme en-amont" data-n="{{.N}}" style="left:{{.X}}px;top:{{.Y}}px;height:{{.H}}px"><span class="nom">{{.Texte}}</span>{{template "topo-lien" .Lien}}</div>
+{{- else if .Texte}}<div class="noeud nomme" data-n="{{.N}}" style="left:{{.X}}px;top:{{.Y}}px;height:{{.H}}px">{{template "topo-lien" .Lien}}<span class="nom">{{.Texte}}</span></div>
+{{- else}}<a class="noeud t-{{.Type}}" href="{{.Chemin}}" data-n="{{.N}}" style="left:{{.X}}px;top:{{.Y}}px;height:{{.H}}px">{{template "topo-lien" .Lien}}{{template "topo-fiche" .Equipement}}
 {{- with .Clients}}<span class="clients">{{tn "sitedoc.topology.clients" .}}</span>{{end}}
 {{- range .Aussi}}<span class="aussi" title="{{t "sitedoc.topology.also" .Vers}} {{.Ports}}"><span>{{t "sitedoc.topology.also" .Vers}}</span> <span class="mono">{{.Ports}}</span></span>{{end}}</a>{{end}}
 {{- end}}
