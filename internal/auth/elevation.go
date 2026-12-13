@@ -100,7 +100,11 @@ func exiger(d *app.Deps, h http.HandlerFunc, stricte bool) http.HandlerFunc {
 			refuserElevation(w, r, d, stricte)
 			return
 		}
-		h(w, r.WithContext(MarquerEleve(r.Context())))
+		ctx := MarquerEleve(r.Context())
+		if stricte {
+			ctx = context.WithValue(ctx, cleEleveStricte{}, true)
+		}
+		h(w, r.WithContext(ctx))
 	}
 }
 
@@ -134,6 +138,18 @@ type cleEleve struct{}
 // revalidation.
 func MarquerEleve(ctx context.Context) context.Context {
 	return context.WithValue(ctx, cleEleve{}, true)
+}
+
+// cleEleveStricte marks the context of a request that went through
+// ExigerElevationStricte.
+type cleEleveStricte struct{}
+
+// EleveStricte says whether ctx is that of a request that went through
+// ExigerElevationStricte: the account's security relies on it, never on
+// Eleve, which a switched-off window grants to every session.
+func EleveStricte(ctx context.Context) bool {
+	v, _ := ctx.Value(cleEleveStricte{}).(bool)
+	return v
 }
 
 // Eleve says whether ctx is that of a request that went through

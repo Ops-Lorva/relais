@@ -545,7 +545,7 @@ func creer(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 		ui.Erreur(w, r, http.StatusForbidden, i18n.TC(ctx, "auth.error.forbidden"))
 		return
 	}
-	if err == nil && !auth.Eleve(ctx) {
+	if err == nil && !auth.EleveStricte(ctx) {
 		auth.ExigerElevationStricte(d, func(w http.ResponseWriter, r *http.Request) { creer(w, r, d) })(w, r)
 		return
 	}
@@ -646,11 +646,11 @@ func modifier(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 				ui.Erreur(w, r, http.StatusForbidden, i18n.TC(ctx, "auth.error.forbidden"))
 				return
 			}
-			if !auth.Eleve(ctx) {
+			if !auth.EleveStricte(ctx) {
 				auth.ExigerElevationStricte(d, func(w http.ResponseWriter, r *http.Request) { modifier(w, r, d) })(w, r)
 				return
 			}
-		case (x.Role != ancienRole || (x.Groupe != 0 && x.Groupe != ancienGroupe)) && !auth.Eleve(ctx):
+		case (x.Role != ancienRole || (x.Groupe != 0 && x.Groupe != ancienGroupe)) && !auth.EleveStricte(ctx):
 			auth.ExigerElevationStricte(d, func(w http.ResponseWriter, r *http.Request) { modifier(w, r, d) })(w, r)
 			return
 		}
