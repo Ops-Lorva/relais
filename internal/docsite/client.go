@@ -8,7 +8,7 @@ import (
 
 // A client account reads the documentation without what belongs to the
 // technicians: the loaders below blank, for it, the credential attached
-// to a device or a Wi-Fi (name and id), the survey (made by a box, named
+// to a device (name and id), whether a Wi-Fi has a password, the survey (made by a box, named
 // after it, linked to its tool run) and the automatic survey's box. This
 // is done where the data is read, not in the templates.
 
@@ -27,7 +27,7 @@ func scrubEquipment(ctx context.Context, e *Equipement) {
 // scrubWifi removes from w what a client does not read.
 func scrubWifi(ctx context.Context, w *Wifi) {
 	if forClient(ctx) {
-		w.IdentifiantID, w.Identifiant = 0, ""
+		w.AvecMotDePasse = false
 	}
 }
 

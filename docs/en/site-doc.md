@@ -10,7 +10,7 @@ Nothing fills in by itself. A network survey runs on demand, or every night if y
 
 ## Networks
 
-A network: name, VLAN, subnet, gateway, DHCP range, note. A Wi‑Fi: SSID, network, security, vault credential.
+A network: name, VLAN, subnet, gateway, DHCP range, note. A Wi‑Fi: SSID, network, security, password, note. The password is typed in the Wi‑Fi window and stored encrypted; it is never shown back in the window: left empty, the current one stays, **Clear** removes it. An open Wi‑Fi has none. In the list, **Show** reveals it with a **Copy** button, like a credential's values: "View passwords" right, second factor asked again, written to the audit log ("Revealed Wi-Fi password", with the SSID and the site). The Export with credentials adds it to the Credentials sheet.
 
 The list gives the **load** of each network: addresses taken over usable addresses.
 

@@ -151,6 +151,7 @@ details.acc[open]>summary::after{content:"▾"}
 .baie-dlg .modes label:has(:focus-visible){outline:2px solid var(--cable);outline-offset:-2px}
 .baie-dlg .m{display:none;gap:8px}
 .baie-dlg form:has([value=place]:checked) .m-place,.baie-dlg form:has([value=add]:checked) .m-add,.baie-dlg form:has([value=reserve]:checked) .m-reserve{display:flex}
+.dlg form:has([name=securite] [value=ouvert]:checked) .wifi-mdp{display:none}
 .baie-dlg .m .in,.baie-dlg .m .sel{flex:1 1 0;min-width:0;height:34px;box-sizing:border-box}
 .baie-dlg .us{display:flex;gap:8px;align-items:center}
 .baie-dlg .us .in{width:84px;height:34px;box-sizing:border-box}

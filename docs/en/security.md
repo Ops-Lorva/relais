@@ -48,7 +48,7 @@ Create your own by ticking the rights you want.
 | Network tools and captures | Tools tab |
 | Box network profile | create, activate, retire a profile of the box |
 | Site files | upload and send the files of the site |
-| View passwords | "View" button of a credential, the credentials' browser export |
+| View passwords | "View" button of a credential or of a site's Wi‑Fi password, the credentials' browser export |
 | Replay own sessions | Activity › Sessions, their own |
 | Document the site | a site's networks, Wi-Fi, equipment and racks: create, edit, remove; reserve an address; rack photos |
 | API keys (AI, MCP) | profile API keys and the MCP server; with "Declare an SSH address", commands on equipment: see [API keys and MCP server](mcp.md). The shipped Technician group does not have it |

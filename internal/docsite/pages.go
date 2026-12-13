@@ -2,6 +2,7 @@ package docsite
 
 import (
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"log"
 	"net/http"
@@ -12,6 +13,7 @@ import (
 	"github.com/Ops-Lorva/relais/internal/droits"
 	"github.com/Ops-Lorva/relais/internal/fiche"
 	"github.com/Ops-Lorva/relais/internal/i18n"
+	"github.com/Ops-Lorva/relais/internal/journal"
 	"github.com/Ops-Lorva/relais/internal/ui"
 )
 
@@ -124,8 +126,10 @@ type reseauxDonnees struct {
 	// Empty without the right to document.
 	Nouveau      saisieReseau
 	FenetresWifi []fenetreWifi
-	Identifiants []Choix
 	Securites    []string
+	// Reveler: the account reveals the Wi-Fi passwords, as a credential's
+	// values (droits.IdentifiantsVoir).
+	Reveler bool
 }
 
 // afficherListe returns the page of networks and Wi-Fi; nouveau and wifi
@@ -153,7 +157,7 @@ func afficherListe(w http.ResponseWriter, r *http.Request, d *app.Deps, s site, 
 		erreurInterne(w, r, err)
 		return
 	}
-	x := reseauxDonnees{Site: s, Wifis: wifis, Nouveau: nouveau}
+	x := reseauxDonnees{Site: s, Wifis: wifis, Nouveau: nouveau, Reveler: app.UtilisateurDe(ctx).Peut(droits.IdentifiantsVoir)}
 	x.Reseaux = make([]ligneReseau, len(reseaux))
 	for k, n := range reseaux {
 		v, err := lireReleve(ctx, d, n)
@@ -164,10 +168,6 @@ func afficherListe(w http.ResponseWriter, r *http.Request, d *app.Deps, s site, 
 		x.Reseaux[k] = ligneReseau{n, Occuper(n, equipements, reservations[n.ID], v.Hotes)}
 	}
 	if app.UtilisateurDe(ctx).Peut(droits.SiteDocumenter) {
-		if x.Identifiants, err = identifiantsDuSite(ctx, d, s.ID); err != nil {
-			erreurInterne(w, r, err)
-			return
-		}
 		x.Securites = Securites
 		x.FenetresWifi = append(x.FenetresWifi, fenetreWifi{})
 		for _, f := range wifis {
@@ -302,9 +302,9 @@ func wifiEnregistrer(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 		return
 	}
 	reseau, _ := strconv.ParseInt(r.PostFormValue("reseau"), 10, 64)
-	identifiant, _ := strconv.ParseInt(r.PostFormValue("identifiant"), 10, 64)
 	x := Wifi{ID: objet(r), SiteID: s.ID, SSID: r.PostFormValue("ssid"), Securite: r.PostFormValue("securite"),
-		Note: r.PostFormValue("note"), ReseauID: reseau, IdentifiantID: identifiant}
+		Note: r.PostFormValue("note"), ReseauID: reseau,
+		MotDePasse: r.PostFormValue(colonneMotDePasse), EffacerMotDePasse: r.PostFormValue("effacer_"+colonneMotDePasse) != ""}
 	if x.ID < 0 {
 		introuvable(w, r)
 		return
@@ -313,6 +313,11 @@ func wifiEnregistrer(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	var saisie ErrSaisie
 	switch {
 	case errors.As(err, &saisie):
+		// The window comes back without the typed password.
+		x.MotDePasse, x.EffacerMotDePasse = "", false
+		if avant, e := lireWifi(r.Context(), d, s.ID, x.ID); e == nil {
+			x.AvecMotDePasse = avant.AvecMotDePasse
+		}
 		afficherListe(w, r, d, s, saisieReseau{}, &x, err)
 	case err != nil:
 		echec(w, r, err)
@@ -331,4 +336,46 @@ func wifiRetirer(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 		return
 	}
 	http.Redirect(w, r, s.Chemin(), http.StatusSeeOther)
+}
+
+// revelerWifi serves POST /sites/{id}/wifi/{oid}/reveal, under elevation
+// and with the right to display a credential's values, as a credential's
+// reveal: the password in JSON never kept (no-store), under the key
+// reveler.js reads. Each reveal is logged: who, which Wi-Fi, which site,
+// never the value. No password (or an open Wi-Fi): 404.
+func revelerWifi(w http.ResponseWriter, r *http.Request, d *app.Deps) {
+	s, ok := lireSite(w, r, d)
+	if !ok {
+		return
+	}
+	ctx := r.Context()
+	x, err := lireWifi(ctx, d, s.ID, objet(r))
+	if err == nil && (!x.AvecMotDePasse || x.Securite == "ouvert") {
+		err = ErrIntrouvable
+	}
+	if err != nil {
+		echec(w, r, err)
+		return
+	}
+	mdp, err := motDePasseWifi(ctx, d, s.ID, x.ID)
+	if err != nil {
+		erreurInterne(w, r, err)
+		return
+	}
+	u := app.UtilisateurDe(ctx)
+	if err := journal.Ecrire(ctx, d.DB, &u.ID, u.Nom, nil, "journal.site_wifi_revealed", x.SSID+" · "+s.Nom); err != nil {
+		// No reveal without a trace.
+		erreurInterne(w, r, err)
+		return
+	}
+	rep := struct {
+		Valeurs map[string]string `json:"valeurs"`
+	}{map[string]string{colonneMotDePasse: mdp}}
+	defer clear(rep.Valeurs)
+	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	if err := json.NewEncoder(w).Encode(rep); err != nil {
+		log.Printf("docsite: reveal of Wi-Fi %d: %v", x.ID, err)
+	}
 }

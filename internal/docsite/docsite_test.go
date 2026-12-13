@@ -150,30 +150,29 @@ func TestReseaux(t *testing.T) {
 	}
 }
 
-// TestWifi: a Wi-Fi attaches to a network and to a credential of the same
-// site; removing the network leaves it, without a network.
+// TestWifi: a Wi-Fi attaches to a network of the same site; removing the
+// network leaves it, without a network.
 func TestWifi(t *testing.T) {
 	d, envoyer := hub(t)
 	if w := envoyer("POST", "/sites/1/networks/new", url.Values{"nom": {"Invités"}, "vlan": {"105"}}, "marc"); w.Code != http.StatusSeeOther {
 		t.Fatal(w.Code)
 	}
-	f := url.Values{"ssid": {"Clinique-Invités"}, "reseau": {"1"}, "securite": {"wpa2"}, "identifiant": {"7"}}
+	f := url.Values{"ssid": {"Clinique-Invités"}, "reseau": {"1"}, "securite": {"wpa2"}}
 	if w := envoyer("POST", "/sites/1/wifi/new", f, "marc"); w.Code != http.StatusSeeOther {
 		t.Fatalf("création : %d\n%s", w.Code, w.Body)
 	}
 	corps := envoyer("GET", "/sites/1/networks", nil, "marc").Body.String()
-	for _, m := range []string{"Clinique-Invités", "WPA2 personnel", "Clé Wi-Fi invités", `href="/sites/1/wifi/1"`} {
+	for _, m := range []string{"Clinique-Invités", "WPA2 personnel", `href="/sites/1/wifi/1"`} {
 		if !strings.Contains(corps, m) {
 			t.Errorf("liste sans %q", m)
 		}
 	}
 	corps = envoyer("GET", "/sites/1/wifi/1", nil, "marc").Body.String()
-	if !strings.Contains(corps, `<option value="7" selected>`) || !strings.Contains(corps, `<option value="wpa2" selected>`) || strings.Contains(corps, "Clé Est") {
+	if !strings.Contains(corps, `<option value="1" selected>`) || !strings.Contains(corps, `<option value="wpa2" selected>`) || strings.Contains(corps, "Clé Wi-Fi invités") {
 		t.Errorf("fiche :\n%s", corps)
 	}
-	// Credential of another site, unknown network, unknown security: 400.
+	// Unknown network, unknown security: 400.
 	for cas, g := range map[string]url.Values{
-		"identifiant": {"ssid": {"x"}, "identifiant": {"8"}},
 		"réseau":      {"ssid": {"x"}, "reseau": {"99"}},
 		"sécurité":    {"ssid": {"x"}, "securite": {"wep"}},
 		"ssid":        {"ssid": {""}},

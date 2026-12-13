@@ -152,6 +152,19 @@ func ecrireClasseur(w http.ResponseWriter, r *http.Request, d *app.Deps, s site,
 				clear(x.Valeurs)
 			}
 		}()
+		// The Wi-Fi passwords go with the credentials' values, read after
+		// their export is logged, as a credential's password.
+		for _, x := range wifis {
+			if !x.AvecMotDePasse || x.Securite == "ouvert" {
+				continue
+			}
+			mdp, err := motDePasseWifi(ctx, d, s.ID, x.ID)
+			if err != nil {
+				erreurInterne(w, r, err)
+				return
+			}
+			coffre = append(coffre, identifiants.Exporte{Nom: x.SSID, Cible: t("sitedoc.wifi"), Valeurs: map[string]string{colonneMotDePasse: mdp}})
+		}
 	}
 	nomReseau := map[int64]string{}
 	prefixes := make([]netip.Prefix, len(reseaux))

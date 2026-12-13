@@ -22,7 +22,9 @@
 <label class="lt"><span>{{t "sitedoc.field.ssid"}}</span><input class="in" type="text" name="ssid" value="{{$w.SSID}}" required autofocus></label>
 <label><span>{{t "sitedoc.field.network"}}</span><select class="sel" name="reseau"><option value="0">—</option>{{range $d.Reseaux}}<option value="{{.ID}}"{{if eq .ID $w.ReseauID}} selected{{end}}>{{.Nom}}{{if .VLAN}} · VLAN {{.VLAN}}{{end}}</option>{{end}}</select></label>
 <label><span>{{t "sitedoc.field.security"}}</span><select class="sel" name="securite">{{range $d.Securites}}<option value="{{.}}"{{if eq . $w.Securite}} selected{{end}}>{{if .}}{{t (print "sitedoc.security." .)}}{{else}}—{{end}}</option>{{end}}</select></label>
-<label class="lt"><span>{{t "sitedoc.field.credential"}}</span><select class="sel" name="identifiant"><option value="0">—</option>{{range $d.Identifiants}}<option value="{{.ID}}"{{if eq .ID $w.IdentifiantID}} selected{{end}}>{{.Nom}}</option>{{end}}</select></label>
+{{- /* The password: never sent back; empty keeps it, as a credential's. */}}
+<label class="lt wifi-mdp"><span>{{t "sitedoc.field.password"}}</span><input class="in" type="password" name="mdp" autocomplete="new-password"{{if $w.AvecMotDePasse}} placeholder="●●●●"{{end}}>
+{{- if $w.AvecMotDePasse}}<span class="muted" style="font-size:12.5px" data-effacer><input type="checkbox" name="effacer_mdp" value="1"> {{t "credentials.clear"}}</span>{{end}}</label>
 <label class="lt"><span>{{t "sitedoc.field.note"}}</span><textarea class="in" name="note" rows="2">{{$w.Note}}</textarea></label>
 </div></div>
 <footer>{{if $w.ID}}<details class="conf"><summary class="btn danger">{{t "sitedoc.retire"}}</summary><button class="btn sm danger" type="submit" formaction="{{$action}}/retire" formnovalidate>{{t "sitedoc.retire.confirm" .Nom}}</button></details>{{end}}<div class="r"><a class="btn" href="{{$s.Chemin}}" data-fermer>{{t "sitedoc.cancel"}}</a><button class="btn pri" type="submit">{{if $w.ID}}{{t "sitedoc.save"}}{{else}}{{t "sitedoc.create"}}{{end}}</button></div></footer>
@@ -46,15 +48,17 @@
 <section class="pan"><header><h2>{{t "sitedoc.wifi"}}</h2><span class="badge">{{len .Wifis}}</span>{{if $ecrit}}<div class="r"><a class="btn sm pri" href="{{$s.CheminWifi}}/new" data-ouvre="wifi-0"><span class="plus-i">+</span>{{t "sitedoc.wifi"}}</a></div>{{end}}</header>
 {{- if .Wifis}}
 <div class="tw"><table class="t dense">
-<thead><tr><th>{{t "sitedoc.field.ssid"}}</th><th>{{t "sitedoc.field.network"}}</th><th>{{t "sitedoc.field.security"}}</th>{{if not $.Utilisateur.IsClient}}<th>{{t "sitedoc.field.credential"}}</th>{{end}}<th>{{t "sitedoc.field.note"}}</th></tr></thead>
+<thead><tr><th>{{t "sitedoc.field.ssid"}}</th><th>{{t "sitedoc.field.network"}}</th><th>{{t "sitedoc.field.security"}}</th>{{if not $.Utilisateur.IsClient}}<th>{{t "sitedoc.field.password"}}</th>{{end}}<th>{{t "sitedoc.field.note"}}</th></tr></thead>
 <tbody>
 {{- range .Wifis}}
 <tr><td>{{if $ecrit}}<a class="rl" href="{{$s.CheminWifi}}/{{.ID}}" data-ouvre="wifi-{{.ID}}">{{.SSID}}</a>{{else}}<span class="rl">{{.SSID}}</span>{{end}}</td>
 <td>{{or .Reseau "—"}}</td><td>{{if .Securite}}{{t (print "sitedoc.security." .Securite)}}{{else}}—{{end}}</td>
-{{if not $.Utilisateur.IsClient}}<td>{{if .Identifiant}}<a href="/sites/{{$s.ID}}/credentials">{{.Identifiant}}</a>{{else}}—{{end}}</td>{{end}}<td class="note">{{or .Note "—"}}</td></tr>
+{{if not $.Utilisateur.IsClient}}<td>{{if and .AvecMotDePasse (ne .Securite "ouvert")}}{{if $d.Reveler}}<div class="valeurs ligne" data-reveler="{{$s.CheminWifi}}/{{.ID}}/reveal" data-libelle-voir="{{t "credentials.reveal.show"}}" data-libelle-masquer="{{t "credentials.reveal.hide"}}" data-copier-libelle="{{t "credentials.reveal.copy"}}">
+<div><span class="mono" data-valeur="mdp">●●●●</span></div><div><button type="button" class="btn sm" data-voir>{{t "credentials.reveal.show"}}</button></div></div>{{else}}<span class="mono">●●●●</span>{{end}}{{else}}—{{end}}</td>{{end}}<td class="note">{{or .Note "—"}}</td></tr>
 {{- end}}
 </tbody></table></div>
 {{- else}}<div class="empty">{{t "sitedoc.wifi.none"}}</div>{{end}}
 </section>
 </div>{{end}}{{end}}
+{{define "scripts"}}{{if .Donnees.Reveler}}<script src="/static/js/reveler.js"></script>{{end}}{{end}}
 {{template "contenu" .}}
