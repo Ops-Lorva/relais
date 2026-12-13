@@ -368,6 +368,30 @@ func TestClientInvitationFromAccessTab(t *testing.T) {
 	if w := envoyer("GET", "/sites/10/networks", nil, 30); w.Code != http.StatusOK {
 		t.Errorf("kept site closed: %d", w.Code)
 	}
+	// A client removed from its last site is removed: closed, its address
+	// free again, the row kept; inviting the address again starts from a new
+	// account.
+	if w := envoyer("POST", "/sites/11/clients/"+strconv.FormatInt(id, 10)+"/revoke", url.Values{}, 1); w.Code != http.StatusOK {
+		t.Fatalf("remove from the last site: %d", w.Code)
+	}
+	if compter(`SELECT COUNT(*) FROM utilisateurs WHERE id = ? AND actif = 0 AND client = 1 AND email = 'nouveau@example.test#removed-' || id`, id) != 1 {
+		t.Error("client without a site not removed")
+	}
+	if compter(`SELECT COUNT(*) FROM sessions_web WHERE utilisateur_id = ? AND expire_le > unixepoch()`, id) != 0 {
+		t.Error("removed client keeps a session")
+	}
+	if compter(`SELECT COUNT(*) FROM journal WHERE action = 'journal.client_removed'`) != 1 {
+		t.Error("removal not in the journal")
+	}
+	if compter(`SELECT COUNT(*) FROM utilisateurs WHERE id = 30 AND actif = 1 AND email = 'client@example.test'`) != 1 {
+		t.Error("client with sites left touched")
+	}
+	if w := envoyer("POST", "/sites/11/clients", url.Values{"email": {"nouveau@example.test"}}, 1); w.Code != http.StatusOK {
+		t.Fatalf("removed client invited again: %d", w.Code)
+	}
+	if compter(`SELECT COUNT(*) FROM utilisateurs WHERE email = 'nouveau@example.test' AND client = 1 AND actif = 1 AND id <> ?`, id) != 1 {
+		t.Error("invited again: no new account")
+	}
 	// Site 12's tab no longer acts on it; the others still do.
 	if w := envoyer("POST", "/sites/12/clients/30/disable", url.Values{}, 1); w.Code != http.StatusNotFound {
 		t.Errorf("disable from a site not granted: %d", w.Code)

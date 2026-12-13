@@ -196,22 +196,66 @@ func clientDuSite(ctx context.Context, d *app.Deps, siteID, id int64) (email, si
 }
 
 // RevokeClientSite removes site siteID from client account id, on behalf
-// of u; its other sites stay. The row stays, dated.
+// of u; its other sites stay. The row stays, dated. A client left without
+// any site is removed: see removeClientWithoutSite.
 func RevokeClientSite(ctx context.Context, d *app.Deps, u *app.Utilisateur, siteID, id int64) error {
 	email, site, err := clientDuSite(ctx, d, siteID, id)
 	if err != nil {
 		return err
 	}
-	if _, err := d.DB.ExecContext(ctx, `UPDATE client_sites SET revoked_at = ? WHERE user_id = ? AND site_id = ? AND revoked_at IS NULL`,
-		time.Now().Unix(), id, siteID); err != nil {
+	var removed bool
+	err = func() error {
+		tx, err := d.DB.BeginTx(ctx, nil)
+		if err != nil {
+			return err
+		}
+		defer tx.Rollback()
+		maintenant := time.Now().Unix()
+		if _, err := tx.ExecContext(ctx, `UPDATE client_sites SET revoked_at = ? WHERE user_id = ? AND site_id = ? AND revoked_at IS NULL`,
+			maintenant, id, siteID); err != nil {
+			return err
+		}
+		if removed, err = removeClientWithoutSite(ctx, tx, id, maintenant); err != nil {
+			return err
+		}
+		return tx.Commit()
+	}()
+	if err != nil {
 		return err
 	}
 	if err := journal.Ecrire(ctx, d.DB, &u.ID, u.Nom, nil, "journal.client_site_revoked", email+" · "+site); err != nil {
 		return err
 	}
+	if removed {
+		if err := journal.Ecrire(ctx, d.DB, &u.ID, u.Nom, nil, "journal.client_removed", email); err != nil {
+			return err
+		}
+	}
 	d.Evenements.Publier(evenements.Evenement{Type: evenements.UtilisateurDroits, Quand: time.Now(), SujetID: &id, ActeurID: &u.ID,
 		Acteur: u.Nom, Detail: map[string]string{"nom": email}})
 	return nil
+}
+
+// removeClientWithoutSite removes client account id once it has no site
+// left: disabled, its sessions closed, its pending invitations cancelled
+// and its address suffixed, so the address is free again (a team account,
+// or a new client invitation that starts from scratch). The row stays for
+// the audit log, as everywhere in the hub. It reports whether the account
+// was removed.
+func removeClientWithoutSite(ctx context.Context, tx *sql.Tx, id, maintenant int64) (bool, error) {
+	res, err := tx.ExecContext(ctx, `UPDATE utilisateurs SET email = email || '#removed-' || id, actif = 0,
+		desactive_le = IFNULL(desactive_le, ?1) WHERE id = ?2 AND client = 1 AND email NOT LIKE '%#removed-%'
+		AND NOT EXISTS (SELECT 1 FROM client_sites_current c WHERE c.user_id = ?2)`, maintenant, id)
+	if err != nil {
+		return false, err
+	}
+	if n, err := res.RowsAffected(); err != nil || n == 0 {
+		return false, err
+	}
+	if _, err := tx.ExecContext(ctx, `UPDATE sessions_web SET expire_le = ? WHERE utilisateur_id = ? AND expire_le > ?`, maintenant, id, maintenant); err != nil {
+		return false, err
+	}
+	return true, annulerInvitations(ctx, tx, id, maintenant)
 }
 
 // SetClientActive disables or reactivates client account id, granted
