@@ -87,9 +87,9 @@ Il faut Docker avec Compose v2, un nom de domaine servi en HTTPS par un proxy in
 
 ```sh
 mkdir relais && cd relais
-curl -fLO https://raw.githubusercontent.com/Ops-Lorva/relais/hub-1.33.10/docker-compose.yml
-curl -fLO https://raw.githubusercontent.com/Ops-Lorva/relais/hub-1.33.10/.env.example
-curl -fL --create-dirs -o deploy/hub/screen-seccomp.json https://raw.githubusercontent.com/Ops-Lorva/relais/hub-1.33.10/deploy/hub/screen-seccomp.json
+curl -fLO https://raw.githubusercontent.com/Ops-Lorva/relais/hub-1.33.11/docker-compose.yml
+curl -fLO https://raw.githubusercontent.com/Ops-Lorva/relais/hub-1.33.11/.env.example
+curl -fL --create-dirs -o deploy/hub/screen-seccomp.json https://raw.githubusercontent.com/Ops-Lorva/relais/hub-1.33.11/deploy/hub/screen-seccomp.json
 cp .env.example .env && chmod 600 .env
 echo "RELAIS_MASTER_KEY=$(openssl rand -base64 32)" >> .env
 # éditer .env : RELAIS_PUBLIC_URL et RELAIS_TRUSTED_PROXIES
