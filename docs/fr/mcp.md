@@ -7,6 +7,7 @@ Le hub sert le protocole MCP (Model Context Protocol) sur `/mcp`. Une IA branch�
 Une clé porte les droits et les sites de son compte, rien de plus. Ce qui n'en sort jamais :
 
 - les valeurs des identifiants : une fiche d'équipement donne le **nom** de son identifiant, pas l'utilisateur ni le mot de passe, même pour un compte qui a le droit « Voir les mots de passe » ;
+- les mots de passe des Wi‑Fi : aucun outil ne les rend ;
 - le contenu des fichiers : leur nom, leur dossier, leur taille et leur date seulement ;
 - les relevés de réseau : un réseau rend ses adresses documentées et réservées.
 

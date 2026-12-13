@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"time"
@@ -15,24 +16,33 @@ import (
 // filled in).
 var Securites = []string{"", "ouvert", "wpa2", "wpa3", "entreprise"}
 
-// Wifi is a documented Wi-Fi of a site. Zero ReseauID and IdentifiantID:
-// not attached. Reseau and Identifiant: their names, read-only.
+// Wifi is a documented Wi-Fi of a site. Zero ReseauID: not attached.
+// Reseau: its name, read-only. AvecMotDePasse: a sealed password is
+// stored; its value is only read by the reveal (revelerWifi). MotDePasse
+// and EffacerMotDePasse are the input of the window, never read back:
+// empty MotDePasse keeps the stored password.
 type Wifi struct {
-	ID, SiteID              int64
-	SSID, Securite, Note    string
-	ReseauID, IdentifiantID int64
-	Reseau, Identifiant     string
+	ID, SiteID           int64
+	SSID, Securite, Note string
+	ReseauID             int64
+	Reseau               string
+	AvecMotDePasse       bool
+	MotDePasse           string
+	EffacerMotDePasse    bool
 }
 
-const selectionWifi = `SELECT w.id, w.site_id, w.ssid, w.securite, w.note, IFNULL(r.id, 0), IFNULL(r.nom, ''), IFNULL(i.id, 0), IFNULL(i.nom, '')
+// colonneMotDePasse is the sealed column of the password; its key in the
+// reveal response, as a credential's (credentials.field.mdp).
+const colonneMotDePasse = "mdp"
+
+const selectionWifi = `SELECT w.id, w.site_id, w.ssid, w.securite, w.note, IFNULL(r.id, 0), IFNULL(r.nom, ''), w.mdp IS NOT NULL
 	FROM site_wifi w
 	LEFT JOIN site_reseaux r ON r.id = w.reseau_id AND r.retire_le IS NULL
-	LEFT JOIN identifiants i ON i.id = w.identifiant_id AND i.retire_le IS NULL AND i.archive_le IS NULL
 	WHERE w.retire_le IS NULL AND w.site_id = ?`
 
 func scannerWifi(rows interface{ Scan(...any) error }) (Wifi, error) {
 	var w Wifi
-	err := rows.Scan(&w.ID, &w.SiteID, &w.SSID, &w.Securite, &w.Note, &w.ReseauID, &w.Reseau, &w.IdentifiantID, &w.Identifiant)
+	err := rows.Scan(&w.ID, &w.SiteID, &w.SSID, &w.Securite, &w.Note, &w.ReseauID, &w.Reseau, &w.AvecMotDePasse)
 	return w, err
 }
 
@@ -70,8 +80,8 @@ type Choix struct {
 	Nom string
 }
 
-// identifiantsDuSite returns the site credentials that a Wi-Fi or a
-// device can attach to: their names only.
+// identifiantsDuSite returns the site credentials that a device can
+// attach to: their names only.
 func identifiantsDuSite(ctx context.Context, d *app.Deps, siteID int64) ([]Choix, error) {
 	if forClient(ctx) {
 		return nil, nil
@@ -94,7 +104,9 @@ func identifiantsDuSite(ctx context.Context, d *app.Deps, siteID int64) ([]Choix
 }
 
 // ecrireWifi creates (zero ID) or modifies Wi-Fi w of the site; returns
-// its id. The attached network and credential must be the site's.
+// its id. The attached network must be the site's. A typed password is
+// sealed; empty, the stored one stays unless EffacerMotDePasse; an open
+// Wi-Fi has none.
 func ecrireWifi(ctx context.Context, d *app.Deps, u *app.Utilisateur, s site, w Wifi) (int64, error) {
 	w.SSID, w.Note = strings.TrimSpace(w.SSID), strings.TrimSpace(w.Note)
 	if w.SSID == "" {
@@ -103,35 +115,38 @@ func ecrireWifi(ctx context.Context, d *app.Deps, u *app.Utilisateur, s site, w 
 	if !slices.Contains(Securites, w.Securite) {
 		return 0, ErrSaisie{"sitedoc.error.security"}
 	}
-	var reseau, identifiant any
+	var reseau any
 	if w.ReseauID != 0 {
 		if _, err := lireReseau(ctx, d, s.ID, w.ReseauID); err != nil {
 			return 0, ErrSaisie{"sitedoc.error.network"}
 		}
 		reseau = w.ReseauID
 	}
-	if w.IdentifiantID != 0 {
-		l, err := identifiantsDuSite(ctx, d, s.ID)
-		if err != nil {
+	// mdp: the sealed value to write; garder: keep the stored one.
+	var mdp []byte
+	garder := false
+	switch {
+	case w.Securite == "ouvert":
+	case w.MotDePasse != "":
+		var err error
+		if mdp, err = d.Cles.Sceller([]byte(w.MotDePasse)); err != nil {
 			return 0, err
 		}
-		if !slices.ContainsFunc(l, func(c Choix) bool { return c.ID == w.IdentifiantID }) {
-			return 0, ErrSaisie{"sitedoc.error.credential"}
-		}
-		identifiant = w.IdentifiantID
+	case !w.EffacerMotDePasse:
+		garder = true
 	}
 	maintenant := time.Now().Unix()
 	if w.ID == 0 {
-		res, err := d.DB.ExecContext(ctx, `INSERT INTO site_wifi (site_id, ssid, reseau_id, securite, identifiant_id, note, cree_le, modifie_le)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?)`, s.ID, w.SSID, reseau, w.Securite, identifiant, w.Note, maintenant, maintenant)
+		res, err := d.DB.ExecContext(ctx, `INSERT INTO site_wifi (site_id, ssid, reseau_id, securite, mdp, note, cree_le, modifie_le)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?)`, s.ID, w.SSID, reseau, w.Securite, mdp, w.Note, maintenant, maintenant)
 		if err != nil {
 			return 0, err
 		}
 		noter(ctx, d, u, "journal.site_wifi_created", w.SSID, s)
 		return res.LastInsertId()
 	}
-	res, err := d.DB.ExecContext(ctx, `UPDATE site_wifi SET ssid = ?, reseau_id = ?, securite = ?, identifiant_id = ?, note = ?, modifie_le = ?
-		WHERE id = ? AND site_id = ? AND retire_le IS NULL`, w.SSID, reseau, w.Securite, identifiant, w.Note, maintenant, w.ID, s.ID)
+	res, err := d.DB.ExecContext(ctx, `UPDATE site_wifi SET ssid = ?, reseau_id = ?, securite = ?, mdp = CASE WHEN ? THEN mdp ELSE ? END, note = ?, modifie_le = ?
+		WHERE id = ? AND site_id = ? AND retire_le IS NULL`, w.SSID, reseau, w.Securite, garder, mdp, w.Note, maintenant, w.ID, s.ID)
 	if err != nil {
 		return 0, err
 	}
@@ -140,6 +155,24 @@ func ecrireWifi(ctx context.Context, d *app.Deps, u *app.Utilisateur, s site, w 
 	}
 	noter(ctx, d, u, "journal.site_wifi_updated", w.SSID, s)
 	return w.ID, nil
+}
+
+// motDePasseWifi returns the unsealed password of Wi-Fi id of the site,
+// "" if none, without check or log (revelerWifi, the export).
+func motDePasseWifi(ctx context.Context, d *app.Deps, siteID, id int64) (string, error) {
+	var b []byte
+	err := d.DB.QueryRowContext(ctx, `SELECT mdp FROM site_wifi WHERE id = ? AND site_id = ? AND retire_le IS NULL`, id, siteID).Scan(&b)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", ErrIntrouvable
+	}
+	if err != nil || len(b) == 0 {
+		return "", err
+	}
+	clair, err := d.Cles.Ouvrir(b)
+	if err != nil {
+		return "", fmt.Errorf("docsite: Wi-Fi %d, password unreadable", id) // never the value
+	}
+	return string(clair), nil
 }
 
 func retirerWifi(ctx context.Context, d *app.Deps, u *app.Utilisateur, s site, id int64) error {

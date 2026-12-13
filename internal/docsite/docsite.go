@@ -108,4 +108,6 @@ func Register(mux *http.ServeMux, d *app.Deps) {
 	mux.HandleFunc("GET /sites/{id}/wifi/{oid}", ecrire(wifiPage))
 	mux.HandleFunc("POST /sites/{id}/wifi/{oid}", ecrire(wifiEnregistrer))
 	mux.HandleFunc("POST /sites/{id}/wifi/{oid}/retire", ecrire(wifiRetirer))
+	// Reveal of a Wi-Fi password: the right and elevation of a credential's reveal.
+	mux.HandleFunc("POST /sites/{id}/wifi/{oid}/reveal", auth.Droit(siteVu(auth.ExigerElevation(d, avec(revelerWifi))), droits.IdentifiantsVoir))
 }

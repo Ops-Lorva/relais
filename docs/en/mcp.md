@@ -7,6 +7,7 @@ The hub serves the MCP protocol (Model Context Protocol) on `/mcp`. An AI connec
 A key carries the rights and sites of its account, nothing more. What never comes out:
 
 - credential values: an equipment record gives the **name** of its credential, not the user name or password, even for an account with the "View passwords" right;
+- Wi‑Fi passwords: no tool returns them;
 - file contents: their name, folder, size and date only;
 - network surveys: a network returns its documented and reserved addresses.
 

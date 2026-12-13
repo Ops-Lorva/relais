@@ -34,6 +34,7 @@ func TestExport(t *testing.T) {
 		{"/sites/1/racks/1/place", url.Values{"equipement": {"1"}, "u": {"5"}, "a": {"6"}}},
 		{"/sites/1/racks/1/reserve", url.Values{"libelle": {"Switch 2027"}, "u": {"2"}}},
 		{"/sites/1/equipment/1/ports", url.Values{"l_1": {"Cam hall"}, "c_1": {"rj45"}, "m_1": {"acces"}, "r_1": {"2"}, "va_1": {"2:avant"}, "pa_1": {"1"}, "ta_2": {"Borne accueil"}}},
+		{"/sites/1/wifi/new", url.Values{"ssid": {"Clinique-Invités"}, "securite": {"wpa2"}, "mdp": {"wifi-s3cret"}}},
 	} {
 		if w := envoyer("POST", f.chemin, f.v, "marc"); w.Code != http.StatusSeeOther {
 			t.Fatalf("%s : %d", f.chemin, w.Code)
@@ -61,8 +62,11 @@ func TestExport(t *testing.T) {
 			t.Errorf("classeur sans %q", m)
 		}
 	}
-	if strings.Contains(c, "Clé Wi-Fi invités") {
+	if strings.Contains(c, "Clé Wi-Fi invités") || strings.Contains(c, "wifi-s3cret") {
 		t.Error("identifiant dans l'export")
+	}
+	if !strings.Contains(c, ">Clinique-Invités<") {
+		t.Error("Wi-Fi absent de l'export")
 	}
 	var n int
 	d.DB.QueryRow(`SELECT COUNT(*) FROM journal WHERE action = 'journal.site_exported'`).Scan(&n)
@@ -127,6 +131,14 @@ func TestExportIdentifiants(t *testing.T) {
 	if _, err := d.DB.Exec(`UPDATE identifiants SET mdp = ? WHERE id = 7`, scelle); err != nil {
 		t.Fatal(err)
 	}
+	// The Wi-Fi password goes with the credentials' values, nowhere else.
+	wifi, err := d.Cles.Sceller([]byte("wifi-s3cret"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := d.DB.Exec(`INSERT INTO site_wifi (site_id, ssid, securite, mdp, cree_le, modifie_le) VALUES (1, 'Clinique-Invités', 'wpa2', ?, 1, 1), (2, 'Est-Invités', 'wpa2', ?, 1, 1)`, wifi, wifi); err != nil {
+		t.Fatal(err)
+	}
 	admin := &app.Utilisateur{ID: 1, Nom: "Bruno", Role: "admin"}
 	demande := func(ctx context.Context) *httptest.ResponseRecorder {
 		w := httptest.NewRecorder()
@@ -142,12 +154,12 @@ func TestExportIdentifiants(t *testing.T) {
 		t.Fatalf("export : %d", w.Code)
 	}
 	c := lireClasseur(t, w.Body.Bytes())
-	for _, m := range []string{`<sheet name="Credentials"`, `>Clé Wi-Fi invités<`, `>s3cret-invités<`, `>Password<`, `<tabColor rgb="FFD64545"/>`} {
+	for _, m := range []string{`<sheet name="Credentials"`, `>Clé Wi-Fi invités<`, `>s3cret-invités<`, `>Password<`, `<tabColor rgb="FFD64545"/>`, `>Clinique-Invités<`, `>wifi-s3cret<`} {
 		if !strings.Contains(c, m) {
 			t.Errorf("classeur sans %q", m)
 		}
 	}
-	if strings.Contains(c, "Clé Est") {
+	if strings.Contains(c, "Clé Est") || strings.Contains(c, "Est-Invités") {
 		t.Error("identifiant d'un autre site")
 	}
 	if n := compter(t, d, `SELECT COUNT(*) FROM journal WHERE action = 'journal.credentials_exported'`); n != 1 {

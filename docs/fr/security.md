@@ -48,7 +48,7 @@ Créez les vôtres en cochant les droits voulus.
 | Outils réseau et captures | onglet Outils |
 | Profil réseau du boîtier | créer, activer, retirer un profil du boîtier |
 | Fichiers du site | déposer et envoyer les fichiers du site |
-| Voir les mots de passe | bouton « Voir » d'un identifiant, l'export des identifiants pour un navigateur |
+| Voir les mots de passe | bouton « Voir » d'un identifiant ou du mot de passe d'un Wi‑Fi de site, l'export des identifiants pour un navigateur |
 | Relire ses sessions | Activité › Sessions, les siennes |
 | Documenter le site | réseaux, Wi-Fi, équipements et baies d'un site : créer, modifier, retirer ; réserver une adresse ; photos des baies |
 | Clés d'API (IA, MCP) | clés d'API du profil et serveur MCP ; avec « Déclarer une adresse SSH », commandes sur les équipements : voir [Clés d'API et serveur MCP](mcp.md). Le groupe Technicien livré ne l'a pas |

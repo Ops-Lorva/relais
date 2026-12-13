@@ -10,7 +10,7 @@ Rien ne se remplit seul. Le relevé d'un réseau se lance à la demande, ou chaq
 
 ## Réseaux
 
-Un réseau : nom, VLAN, sous-réseau, passerelle, plage DHCP, note. Un Wi‑Fi : SSID, réseau, sécurité, identifiant du coffre.
+Un réseau : nom, VLAN, sous-réseau, passerelle, plage DHCP, note. Un Wi‑Fi : SSID, réseau, sécurité, mot de passe, note. Le mot de passe se saisit dans la fenêtre du Wi‑Fi et se garde chiffré ; la fenêtre ne le réaffiche jamais : laissé vide, l'actuel reste, **Effacer** le retire. Un Wi‑Fi ouvert n'en a pas. Dans la liste, **Voir** le révèle avec un bouton **Copier**, comme les valeurs d'un identifiant : droit « Voir les mots de passe », second facteur redemandé, note au journal (« Révèle le mot de passe du Wi-Fi », avec le SSID et le site). L'export avec les identifiants l'ajoute à la feuille Identifiants.
 
 La liste donne la **charge** de chaque réseau : adresses prises sur adresses utilisables.
 
