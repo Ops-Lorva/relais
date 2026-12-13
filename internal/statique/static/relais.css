@@ -398,6 +398,9 @@ a.cn.on:hover{background:var(--cable);color:var(--cable-ink)}
 .sub a:hover{background:var(--hover)}
 .sub a.on{background:var(--paper);box-shadow:inset 3px 0 0 var(--cable);font-weight:600}
 .stack{display:flex;flex-direction:column;gap:14px}
+.cols2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;align-items:start}
+.cols2>.col{display:flex;flex-direction:column;gap:14px;min-width:0}
+@media (max-width:1200px){.cols2{grid-template-columns:minmax(0,1fr)}.cols2>.col{max-width:760px}}
 .colw{display:flex;flex-direction:column;gap:14px;max-width:760px}
 .savebar{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}
 /* settings forms: label on the left in a fixed column, field right next to it */

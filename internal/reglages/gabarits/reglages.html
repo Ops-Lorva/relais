@@ -3,6 +3,8 @@
 <div class="split">{{template "sousnav-reglages" (sousnav $.Utilisateur "devices")}}<div class="stack">
 {{with $.Message}}<p><span class="badge ko">{{.}}</span></p>{{end}}
 {{with .NouveauMdp}}<div class="card"><h2>{{t "settings.wifi.new_password"}}</h2><div class="rows"><div><span><code data-wifi-mdp>{{.}}</code></span><span>{{t "settings.wifi.new_password.once"}}</span></div></div></div>{{end}}
+{{- /* Two columns on a wide screen: the Wi-Fi and the hub, then the system. */}}
+<div class="cols2"><div class="col">
 <div class="card"><h2>{{t "settings.wifi.management"}}<span class="r"><form method="post" action="/settings/wifi/management" data-elevation><button class="sw" type="submit" name="wifi_gestion" value="{{if .WifiGestion}}0{{else}}1{{end}}" role="switch" aria-checked="{{.WifiGestion}}" aria-label="{{t "settings.wifi.management"}}"></button></form></span></h2>
 <form method="post" action="/settings"><input type="hidden" name="carte" value="wifi"><div class="form">
 <label for="f-wifi_nom">{{t "settings.wifi.name"}}</label><input class="in" id="f-wifi_nom" name="wifi_nom" value="{{.WifiNom}}" maxlength="32" required>
@@ -11,6 +13,11 @@
 </div><div class="savebar formbar"><button class="btn sm pri" type="submit">{{t "settings.save_push"}}</button><button class="btn sm warn" type="submit" form="f-wifi-rotation">{{t "settings.wifi.change_everywhere"}}</button></div></form>
 <form id="f-wifi-rotation" method="post" action="/settings/wifi/rotate" data-elevation><input type="hidden" name="confirm" value="1"></form>
 </div>
+<div class="card"><h2>{{t "ui.settings.group.hub"}}</h2><div class="rows"><div><span>{{t "majagent.devices.version"}}</span><span><code>{{$.Version}}</code></span></div></div>
+<form method="post" action="/settings/elevation" data-elevation><div class="form">
+<label for="f-elevation_duree">{{t "settings.hub.elevation"}}</label><select class="sel" id="f-elevation_duree" name="elevation_duree">{{$e := .ElevationDuree}}{{range .Elevations}}<option value="{{.Valeur}}"{{if eq .Valeur $e}} selected{{end}}>{{.Libelle}}</option>{{end}}</select>
+</div><div class="savebar formbar"><button class="btn sm pri" type="submit">{{t "settings.save"}}</button></div></form></div>
+</div><div class="col">
 <div class="card"><h2>{{t "settings.system.title"}}</h2>
 <form method="post" action="/settings"><input type="hidden" name="carte" value="systeme"><div class="form">
 <label for="f-ssh_mdp">{{t "settings.common.ssh_password"}}</label><input class="sw" type="checkbox" role="switch" id="f-ssh_mdp" name="ssh_mdp" value="1"{{if .SSHMdp}} checked{{end}}>
@@ -25,10 +32,7 @@
 <label for="f-dns_secours">{{t "settings.common.dns"}}</label><input class="in" id="f-dns_secours" name="dns_secours" value="{{.DNSSecours}}">
 </div><div class="savebar formbar"><button class="btn sm pri" type="submit">{{t "settings.save"}}</button></div></form>
 </div>
-<div class="card"><h2>{{t "ui.settings.group.hub"}}</h2><div class="rows"><div><span>{{t "majagent.devices.version"}}</span><span><code>{{$.Version}}</code></span></div></div>
-<form method="post" action="/settings/elevation" data-elevation><div class="form">
-<label for="f-elevation_duree">{{t "settings.hub.elevation"}}</label><select class="sel" id="f-elevation_duree" name="elevation_duree">{{$e := .ElevationDuree}}{{range .Elevations}}<option value="{{.Valeur}}"{{if eq .Valeur $e}} selected{{end}}>{{.Libelle}}</option>{{end}}</select>
-</div><div class="savebar formbar"><button class="btn sm pri" type="submit">{{t "settings.save"}}</button></div></form></div>
+</div></div>
 {{.Agent}}
 </div></div>{{end}}{{end}}
 {{define "scripts"}}<script src="/static/js/afficher.js"></script>{{end}}
