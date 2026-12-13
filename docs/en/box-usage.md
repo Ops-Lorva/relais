@@ -22,7 +22,7 @@ Devices › a device. Tabs:
 - **Network**: the box's network profiles, activation.
 - **History**: sessions, runs, box log.
 
-A technician only sees the boxes of their sites. Opening a terminal and sensitive actions require a recent second factor (less than 15 minutes).
+A technician only sees the boxes of their sites. Opening a terminal and sensitive actions require a recent second factor (within the hub's "Identity confirmation" setting).
 
 ## Terminal
 

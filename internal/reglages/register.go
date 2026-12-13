@@ -32,6 +32,7 @@ var pages = ui.Analyser(gabarits, "gabarits/*.html")
 // settings at the boxes' connection.
 func Register(mux *http.ServeMux, d *app.Deps) {
 	ui.FixerFuseau(Fuseau(context.Background(), d))
+	appliquerElevation(context.Background(), d)
 	if d.Agents != nil {
 		brancher(d)
 		abonnerEtat(d)
@@ -45,6 +46,7 @@ func Register(mux *http.ServeMux, d *app.Deps) {
 	mux.HandleFunc("POST /settings", gerer(func(w http.ResponseWriter, r *http.Request) { modifier(w, r, d) }))
 	mux.HandleFunc("POST /settings/wifi/rotate", gerer(auth.ExigerElevation(d, func(w http.ResponseWriter, r *http.Request) { tournerWifi(w, r, d) })))
 	mux.HandleFunc("POST /settings/wifi/management", gerer(auth.ExigerElevation(d, func(w http.ResponseWriter, r *http.Request) { changerWifiGestion(w, r, d) })))
+	mux.HandleFunc("POST /settings/elevation", gerer(auth.ExigerElevationStricte(d, func(w http.ResponseWriter, r *http.Request) { changerElevation(w, r, d) })))
 	mux.HandleFunc("POST /devices/{id}/wifi", gerer(auth.ExigerElevation(d, func(w http.ResponseWriter, r *http.Request) { changerWifiBoitier(w, r, d) })))
 }
 
@@ -61,6 +63,7 @@ type vuePage struct {
 	Retard      string
 	Fuseaux     []string
 	DelaisCle   []int
+	Elevations  []choixElevation
 	Application []ligneApplication
 	NouveauMdp  string // drawn Wi‑Fi password, displayed once
 	Agent       template.HTML
@@ -83,7 +86,7 @@ func afficher(w http.ResponseWriter, r *http.Request, d *app.Deps, e etat, code 
 
 func afficherAvec(w http.ResponseWriter, r *http.Request, d *app.Deps, e etat, code int, message, nouveauMdp string) {
 	ctx := r.Context()
-	v := vuePage{etat: e, Fuseaux: Fuseaux, DelaisCle: DelaisCle, NouveauMdp: nouveauMdp}
+	v := vuePage{etat: e, Fuseaux: Fuseaux, DelaisCle: DelaisCle, Elevations: choixElevations(ctx), NouveauMdp: nouveauMdp}
 	// The counter follows the version in the database, not that of a refused
 	// form.
 	courante, err := lire(ctx, d)

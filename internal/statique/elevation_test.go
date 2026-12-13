@@ -198,3 +198,67 @@ func TestBoiteElevationLisible(t *testing.T) {
 		t.Fatal("boîte sans fond du thème")
 	}
 }
+
+// bancStricte: confirmation switched off (state libre, token without a
+// code), an account security action refuses that token with
+// {"elevation":"requise","stricte":true}: RelaisElevation.fetch opens the
+// revalidation dialog (GET /auth/elevate) instead of drawing another
+// code-less token.
+const bancStricte = `
+const vm = require('vm'), fs = require('fs');
+const src = fs.readFileSync(process.argv[1], 'utf8');
+const requetes = [], stockage = {};
+function reponse(code, corps) {
+  return { ok: code < 400, status: code, json: () => Promise.resolve(corps), text: () => Promise.resolve(''), clone() { return this; } };
+}
+const ctx = vm.createContext({
+  window: { fetch(u, o) {
+    const m = (o && o.method) || 'GET';
+    requetes.push(m + ' ' + u);
+    if (u === '/auth/elevate/state') return Promise.resolve(reponse(200, { libre: true }));
+    if (u === '/auth/elevate' && m === 'POST') return Promise.resolve(reponse(200, { jeton: 'libre', expire: Date.now() / 1000 + 900 }));
+    if (u === '/securite') return Promise.resolve(reponse(403, { elevation: 'requise', stricte: true }));
+    return Promise.resolve(reponse(200, {}));
+  } },
+  document: { addEventListener() {} },
+  sessionStorage: { getItem: k => stockage[k] || null, setItem(k, v) { stockage[k] = v; }, removeItem(k) { delete stockage[k]; } },
+  DOMParser: class { parseFromString() { return { querySelector: () => null }; } },
+  Promise, JSON, Date, Object, Headers: class { set() {} }, URLSearchParams
+});
+vm.runInContext(src, ctx);
+const E = ctx.window.RelaisElevation;
+(async () => {
+  await E.obtenir();
+  let boite = false;
+  try { await E.fetch('/securite', { method: 'POST' }); } catch (e) { boite = true; }
+  console.log(JSON.stringify({ requetes, boite }));
+})();
+`
+
+func TestElevationStricteOuvreLaBoite(t *testing.T) {
+	node, err := exec.LookPath("node")
+	if err != nil {
+		t.Skip("node absent")
+	}
+	js, _ := FS.ReadFile("static/js/elevation.js")
+	f := filepath.Join(t.TempDir(), "elevation.js")
+	if err := os.WriteFile(f, js, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	sortie, err := exec.Command(node, "-e", bancStricte, "--", f).CombinedOutput()
+	if err != nil {
+		t.Fatalf("node : %v\n%s", err, sortie)
+	}
+	var r struct {
+		Requetes []string `json:"requetes"`
+		Boite    bool     `json:"boite"`
+	}
+	if err := json.Unmarshal(sortie, &r); err != nil {
+		t.Fatalf("%v : %s", err, sortie)
+	}
+	apres := strings.Join(r.Requetes, " | ")
+	apres = apres[strings.Index(apres, "POST /securite"):]
+	if !r.Boite || !strings.Contains(apres, "GET /auth/elevate") || strings.Contains(apres, "POST /auth/elevate") {
+		t.Fatalf("boîte %v : %v", r.Boite, r.Requetes)
+	}
+}

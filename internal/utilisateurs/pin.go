@@ -14,7 +14,7 @@ import (
 // tirerPIN draws a new technician PIN for the logged-in user and displays
 // it, only once, in a response that is not cached.
 func tirerPIN(w http.ResponseWriter, r *http.Request, d *app.Deps) {
-	auth.ExigerElevation(d, func(w http.ResponseWriter, r *http.Request) {
+	auth.ExigerElevationStricte(d, func(w http.ResponseWriter, r *http.Request) {
 		p, err := techniciens.TirerPIN(r.Context(), d, app.UtilisateurDe(r.Context()))
 		if err != nil {
 			erreurInterne(w, r, err)
@@ -28,7 +28,7 @@ func tirerPIN(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 // choisirPIN records the PIN chosen by the logged-in user, without ever
 // redisplaying it or saying whether it is already someone else's.
 func choisirPIN(w http.ResponseWriter, r *http.Request, d *app.Deps) {
-	auth.ExigerElevation(d, func(w http.ResponseWriter, r *http.Request) {
+	auth.ExigerElevationStricte(d, func(w http.ResponseWriter, r *http.Request) {
 		ctx := r.Context()
 		w.Header().Set("Cache-Control", "no-store")
 		p := r.PostFormValue("pin")

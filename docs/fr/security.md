@@ -76,7 +76,8 @@ Créez les vôtres en cochant les droits voulus.
 - Seul un administrateur donne le groupe « Administrateur », à un autre compte comme à lui-même. Fixer ou changer le rôle ou le groupe de droits d'un compte redemande le second facteur, et les administrateurs reçoivent la notification « Droits modifiés » (cochée par défaut).
 - Un droit retiré vaut dès la requête suivante. Un terminal déjà ouvert reste ouvert jusqu'à sa fermeture.
 - Les droits règlent ce que le hub accepte. Un compte reste connu des boîtiers de ses sites par son PIN de la page locale, quel que soit son groupe ; ses clés SSH ne leur parviennent qu'avec le droit « Console série et shell du boîtier », que le rebond SSH exige aussi.
-- Le second facteur redemandé avant une action sensible ne dépend pas des droits. Une session ouverte par passkey ne vaut revalidation que pendant ses 15 premières minutes ; ensuite, la passkey est redemandée comme tout second facteur.
+- Le second facteur redemandé avant une action sensible ne dépend pas des droits. Il vaut pendant la durée « Confirmation d'identité » (Réglages › Boîtiers, carte Hub : 15 min par défaut, 30 min, 1 h, 4 h ou Désactivée) ; une session ouverte par passkey ne vaut revalidation que pendant cette durée, ensuite la passkey est redemandée comme tout second facteur.
+- « Désactivée » retire le second facteur avant d'afficher un mot de passe, d'ouvrir un terminal et les autres actions sensibles, toujours journalisées ; la sécurité du compte (seconds facteurs, clés SSH et d'API, PIN, comptes et groupes de droits, ce réglage) le demande encore, valable 15 min au moins.
 - Chaque création ou modification d'un groupe est écrite au journal, avec ses droits.
 
 ## Ce que garde le boîtier

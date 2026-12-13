@@ -50,10 +50,10 @@ func (c *controle) monterSecurite(mux *http.ServeMux) {
 	}
 	mux.HandleFunc("POST /profile/security/totp", c.siFacteur(c.commencerTOTP))
 	mux.HandleFunc("POST /profile/security/totp/{id}/confirm", c.lim.limiter(c.confirmerTOTP))
-	mux.HandleFunc("POST /profile/security/totp/{id}/remove", ExigerElevation(c.d, c.retirer(deuxfa.RetirerTOTP, "journal.2fa_totp_removed")))
+	mux.HandleFunc("POST /profile/security/totp/{id}/remove", ExigerElevationStricte(c.d, c.retirer(deuxfa.RetirerTOTP, "journal.2fa_totp_removed")))
 	mux.HandleFunc("POST /profile/security/passkeys/options", c.siFacteur(c.optionsInscriptionPasskey))
 	mux.HandleFunc("POST /profile/security/passkeys", c.inscrirePasskey)
-	mux.HandleFunc("POST /profile/security/passkeys/{id}/remove", ExigerElevation(c.d, c.retirer(deuxfa.RetirerPasskey, "journal.2fa_passkey_removed")))
+	mux.HandleFunc("POST /profile/security/passkeys/{id}/remove", ExigerElevationStricte(c.d, c.retirer(deuxfa.RetirerPasskey, "journal.2fa_passkey_removed")))
 	mux.HandleFunc("POST /profile/security/recovery-codes", c.siFacteur(c.regenererCodes))
 	mux.HandleFunc("POST /profile/security/sessions/{id}/close", siComplete(c.fermerUneSession))
 	mux.HandleFunc("POST /profile/security/sessions/close-others", siComplete(c.fermerAutresSessions))
@@ -71,10 +71,11 @@ func siComplete(h http.HandlerFunc) http.HandlerFunc {
 	}
 }
 
-// siFacteur requires elevation for a complete session; a session in
-// forced registration (no factor yet) passes.
+// siFacteur requires elevation (strict: the account's security) for a
+// complete session; a session in forced registration (no factor yet)
+// passes.
 func (c *controle) siFacteur(h http.HandlerFunc) http.HandlerFunc {
-	eleve := ExigerElevation(c.d, h)
+	eleve := ExigerElevationStricte(c.d, h)
 	return func(w http.ResponseWriter, r *http.Request) {
 		if sessionDe(r.Context()).etat == etatInscription {
 			h(w, r)

@@ -6,7 +6,9 @@
 //               revalidation dialog (code or passkey). Never a POST without a code
 //               that would be refused: it would use up the input quota;
 //   fetch(url, options) : fetch that carries the token in X-Relais-Elevation
-//               and, on 403 {"elevation":"requise"}, revalidates and retries.
+//               and, on 403 {"elevation":"requise"}, revalidates and retries;
+//               with "stricte" (the account's security), always through the
+//               dialog: a code-less token does not count there.
 // The token is kept in sessionStorage, hence specific to the tab. The
 // [data-elevation] forms receive the token in an "elevation" field
 // before being submitted. A [data-elevation-requise] page
@@ -133,11 +135,12 @@
   }
 
   var enCours = null;
-  function obtenir() {
+  // obtenir(stricte): stricte skips the code-less token.
+  function obtenir(stricte) {
     var j = jeton();
-    if (j) return Promise.resolve(j);
+    if (j && !stricte) return Promise.resolve(j);
     if (!enCours) {
-      enCours = libre().then(function (oui) { return oui ? demander('').catch(boite) : boite(); });
+      enCours = stricte ? boite() : libre().then(function (oui) { return oui ? demander('').catch(boite) : boite(); });
       enCours.then(function () { enCours = null; }, function () { enCours = null; });
     }
     return enCours;
@@ -151,17 +154,19 @@
     return o;
   }
 
+  // requise returns (promise) null if r does not ask for elevation,
+  // otherwise {stricte: bool}.
   function requise(r) {
-    if (r.status !== 403) return Promise.resolve(false);
-    return r.clone().json().then(function (j) { return j.elevation === 'requise'; }, function () { return false; });
+    if (r.status !== 403) return Promise.resolve(null);
+    return r.clone().json().then(function (j) { return j.elevation === 'requise' ? { stricte: !!j.stricte } : null; }, function () { return null; });
   }
 
   function fetchEleve(url, options) {
     return window.fetch(url, avecJeton(options, jeton())).then(function (r) {
-      return requise(r).then(function (oui) {
-        if (!oui) return r;
+      return requise(r).then(function (e) {
+        if (!e) return r;
         try { sessionStorage.removeItem(CLE); } catch (err) {}
-        return obtenir().then(function (j) { return window.fetch(url, avecJeton(options, j)); });
+        return obtenir(e.stricte).then(function (j) { return window.fetch(url, avecJeton(options, j)); });
       });
     });
   }
@@ -225,7 +230,7 @@
     return true;
   }
 
-  window.RelaisElevation = { jeton: jeton, obtenir: obtenir, fetch: fetchEleve };
+  window.RelaisElevation = { jeton: jeton, obtenir: function () { return obtenir(false); }, fetch: fetchEleve };
 
   document.addEventListener('submit', function (ev) {
     var form = ev.target;

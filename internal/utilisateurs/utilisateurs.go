@@ -546,7 +546,7 @@ func creer(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 		return
 	}
 	if err == nil && !auth.Eleve(ctx) {
-		auth.ExigerElevation(d, func(w http.ResponseWriter, r *http.Request) { creer(w, r, d) })(w, r)
+		auth.ExigerElevationStricte(d, func(w http.ResponseWriter, r *http.Request) { creer(w, r, d) })(w, r)
 		return
 	}
 	if err == nil {
@@ -647,11 +647,11 @@ func modifier(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 				return
 			}
 			if !auth.Eleve(ctx) {
-				auth.ExigerElevation(d, func(w http.ResponseWriter, r *http.Request) { modifier(w, r, d) })(w, r)
+				auth.ExigerElevationStricte(d, func(w http.ResponseWriter, r *http.Request) { modifier(w, r, d) })(w, r)
 				return
 			}
 		case (x.Role != ancienRole || (x.Groupe != 0 && x.Groupe != ancienGroupe)) && !auth.Eleve(ctx):
-			auth.ExigerElevation(d, func(w http.ResponseWriter, r *http.Request) { modifier(w, r, d) })(w, r)
+			auth.ExigerElevationStricte(d, func(w http.ResponseWriter, r *http.Request) { modifier(w, r, d) })(w, r)
 			return
 		}
 	}

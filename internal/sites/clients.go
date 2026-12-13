@@ -27,7 +27,7 @@ func routesClients(mux *http.ServeMux, d *app.Deps) {
 	mux.HandleFunc("POST /sites/{id}/clients/{uid}/disable", gererComptes(func(w http.ResponseWriter, r *http.Request, d *app.Deps) { etatClient(w, r, d, false) }))
 	mux.HandleFunc("POST /sites/{id}/clients/{uid}/enable", gererComptes(func(w http.ResponseWriter, r *http.Request, d *app.Deps) { etatClient(w, r, d, true) }))
 	mux.HandleFunc("POST /sites/{id}/clients/{uid}/invite", gererComptes(reinviterClient))
-	mux.HandleFunc("POST /sites/{id}/clients/{uid}/reset-2fa", auth.Droit(auth.ExigerElevation(d, func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("POST /sites/{id}/clients/{uid}/reset-2fa", auth.Droit(auth.ExigerElevationStricte(d, func(w http.ResponseWriter, r *http.Request) {
 		reinitialiserClient(w, r, d)
 	}), droits.UtilisateursGerer))
 }
