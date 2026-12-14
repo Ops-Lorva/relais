@@ -323,7 +323,7 @@ func ecrireClasseur(w http.ResponseWriter, r *http.Request, d *app.Deps, s site,
 					classeur.T(state), classeur.T(x.Note)})
 			}
 			f.Table([]string{t("sitedoc.field.equipment"), t("sitedoc.field.name"), t("sitedoc.field.type"), t("sitedoc.nat.protocol"), t("sitedoc.nat.outside"),
-				t("sitedoc.nat.external_port"), t("sitedoc.nat.internal_address"), t("sitedoc.field.equipment"), t("sitedoc.nat.internal_port"),
+				t("sitedoc.nat.external_port"), t("sitedoc.nat.internal_address"), t("sitedoc.nat.target"), t("sitedoc.nat.internal_port"),
 				t("sitedoc.nat.allowed_source"), t("sitedoc.nat.source_network"), t("sitedoc.nat.translated_address"), t("sitedoc.nat.state"), t("sitedoc.field.note")}, lignes)
 			autres = append(autres, []classeur.Cellule{vers(f, f.Nom), classeur.N(len(rules))})
 		}

@@ -1,7 +1,7 @@
 {{define "contenu"}}{{with .Donnees}}{{$x := .E}}{{$d := .}}{{$base := .Site.CheminEquipements}}{{$action := print $base "/new"}}{{if $x.ID}}{{$action = print $base "/" $x.ID}}{{end}}{{template "tete-site" .Tete}}
 <div class="barre"><span class="titre"><a href="{{$base}}">{{t "ui.site.tab.equipment"}}</a> /</span>{{if $x.ID}}<span class="tape">{{$.Titre}}</span><span class="badge">{{t (print "sitedoc.type." $x.Genre)}}</span>{{else}}<span class="tape">{{t "sitedoc.equipment.new"}}</span>{{end}}
 {{- if .Ecrit}}<div class="r">{{if $x.ID}}<details class="conf"><summary class="btn fantome">{{t "sitedoc.retire"}}</summary><form method="post" action="{{$action}}/retire"><button class="btn sm danger" type="submit">{{t "sitedoc.retire.confirm" $.Titre}}</button></form></details>{{end}}<a class="btn" href="{{$base}}">{{t "sitedoc.cancel"}}</a><button class="btn pri" type="submit" form="f-equipement">{{if $x.ID}}{{t "sitedoc.save"}}{{else}}{{t "sitedoc.create"}}{{end}}</button></div>{{end}}</div>
-{{with $.Message}}<p><span class="badge ko">{{.}}</span></p>{{end}}
+{{if not .MessageInWindow}}{{with $.Message}}<p><span class="badge ko">{{.}}</span></p>{{end}}{{end}}
 <div class="ecran{{if $x.ID}} deux-cinq{{end}}">
 <section class="pan{{if not $x.ID}} plein{{end}}"><div class="corps">{{if $.Utilisateur.IsClient}}<div id="f-equipement">{{else}}<form id="f-equipement" method="post" action="{{$action}}" autocomplete="off">{{end}}<fieldset class="champs c4 fs0"{{if not .Ecrit}} disabled{{end}}>
 <label><span>{{t "sitedoc.field.name"}}</span><input class="in" type="text" name="nom" value="{{$x.Nom}}" required{{if not $x.ID}} autofocus{{end}}></label>
@@ -14,6 +14,8 @@
 {{- if not $x.ID}}
 <label class="l2"><span>{{t "sitedoc.field.address"}}</span><input class="in mono" type="text" name="adresse" value="{{$x.Adresse}}" spellcheck="false"></label>{{end}}
 <label class="lt"><span>{{t "sitedoc.field.note"}}</span><textarea class="in" name="note" rows="2">{{$x.Note}}</textarea></label>
+{{- /* Saved from the rules tab, the sheet comes back to it. */}}
+{{- if eq .Tab "rules"}}<input type="hidden" name="vue" value="rules">{{end}}
 </fieldset>
 {{- if .Identifiants}}<datalist id="eq-identifiants">{{range .Identifiants}}<option value="{{.Nom}}">{{end}}</datalist>{{end}}
 {{- if .MarquesCatalogue}}<datalist id="marques-catalogue">{{range .MarquesCatalogue}}<option value="{{.}}">{{end}}</datalist>{{end}}
@@ -163,7 +165,7 @@
 <label data-k="port-forward outbound"><span>{{t "sitedoc.nat.protocol"}}</span><select class="sel" name="protocol">{{range $d.Protocols}}<option value="{{.}}"{{if eq . $r.Protocol}} selected{{end}}>{{t (print "sitedoc.nat.protocol." .)}}</option>{{end}}</select></label>
 <label class="lt"><span>{{t "sitedoc.nat.outside"}}</span><input class="in mono" type="text" name="outside" value="{{$r.Outside}}" placeholder="WAN" spellcheck="false"></label>
 <label data-k="port-forward"><span>{{t "sitedoc.nat.external_port"}}</span><input class="in mono" type="text" name="external_port" value="{{$r.ExternalPort}}" placeholder="443" spellcheck="false"></label>
-<label data-k="port-forward"><span>{{t "sitedoc.nat.internal_port"}}</span><input class="in mono" type="text" name="internal_port" value="{{$r.InternalPort}}" placeholder="{{or $r.ExternalPort "443"}}" spellcheck="false"></label>
+<label data-k="port-forward"><span>{{t "sitedoc.nat.internal_port"}}</span><input class="in mono" type="text" name="internal_port" value="{{$r.InternalPort}}" placeholder="{{$r.PortHint}}" spellcheck="false"></label>
 <label class="lt" data-k="port-forward one-to-one"><span>{{t "sitedoc.nat.internal_address"}}</span><input class="in mono" type="text" name="internal_address" value="{{$r.InternalAddress}}"{{if $d.Addresses}} list="nat-adresses"{{end}} spellcheck="false"></label>
 <label class="lt" data-k="port-forward one-to-one"><span>{{t "sitedoc.nat.allowed_source"}}</span><input class="in mono" type="text" name="allowed_source" value="{{$r.AllowedSource}}" placeholder="{{t "sitedoc.nat.any_source"}}" spellcheck="false"></label>
 <label data-k="outbound"><span>{{t "sitedoc.nat.source_network"}}</span><input class="in mono" type="text" name="source_network" value="{{$r.SourceNetwork}}" placeholder="192.0.2.0/24" spellcheck="false"></label>

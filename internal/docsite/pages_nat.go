@@ -3,6 +3,7 @@ package docsite
 import (
 	"errors"
 	"net/http"
+	"slices"
 	"strconv"
 
 	"github.com/Ops-Lorva/relais/internal/app"
@@ -28,6 +29,12 @@ func (f natWindow) Key() string { return "nat-" + strconv.FormatInt(f.Rule.ID, 1
 // CheminRegles returns the address of the device's rules tab.
 func (e Equipement) CheminRegles() string {
 	return "/sites/" + strconv.FormatInt(e.SiteID, 10) + "/equipment/" + strconv.FormatInt(e.ID, 10) + "?vue=" + tabRules + "#" + tabRules
+}
+
+// MessageInWindow says whether the page's message is shown in an open
+// rule window, and so not above the sheet.
+func (x equipementDonnees) MessageInWindow() bool {
+	return x.Tab == tabRules && slices.ContainsFunc(x.NATWindows, func(f natWindow) bool { return f.Open })
 }
 
 // natWindows returns the creation window then that of each rule; the one

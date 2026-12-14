@@ -1,10 +1,15 @@
 package docsite
 
 import (
+	"context"
+	"errors"
 	"net/http"
 	"net/url"
 	"strings"
+	"sync"
 	"testing"
+
+	"github.com/Ops-Lorva/relais/internal/app"
 )
 
 // natBench documents site 1 with a firewall (1), a camera (2), a server
@@ -192,5 +197,149 @@ func TestPortRange(t *testing.T) {
 		if _, ok := portRange(in); ok {
 			t.Errorf("%q accepté", in)
 		}
+	}
+}
+
+// TestNATTabKeptOnSave: saving the sheet's main form from the rules tab
+// returns to it, refused or not; from the ports tab, or on a device without
+// tabs, to the sheet as before.
+func TestNATTabKeptOnSave(t *testing.T) {
+	lire, _, poster := natBench(t)
+	// The address of a redirection, without the body that follows it.
+	chemin := func(loc string) string { return loc[:strings.IndexByte(loc+"<", '<')] }
+	contient(t, "onglet règles", lire("GET", "/sites/1/equipment/1?vue=rules", nil, "marc"), `<input type="hidden" name="vue" value="rules">`)
+	exclut(t, "onglet ports", lire("GET", "/sites/1/equipment/1", nil, "marc"), `name="vue"`)
+	exclut(t, "switch", lire("GET", "/sites/1/equipment/4?vue=rules", nil, "marc"), `name="vue"`)
+	if loc := chemin(poster("/sites/1/equipment/1", url.Values{"nom": {"FW-01"}, "type": {"pare-feu"}, "vue": {"rules"}}, "marc", http.StatusSeeOther)); loc != "/sites/1/equipment/1?vue=rules#rules" {
+		t.Errorf("retour depuis les règles : %q", loc)
+	}
+	if loc := chemin(poster("/sites/1/equipment/1", url.Values{"nom": {"FW-01"}, "type": {"pare-feu"}}, "marc", http.StatusSeeOther)); loc != "/sites/1/equipment/1" {
+		t.Errorf("retour depuis les ports : %q", loc)
+	}
+	corps := poster("/sites/1/equipment/1", url.Values{"nom": {" "}, "type": {"pare-feu"}, "vue": {"rules"}}, "marc", http.StatusBadRequest)
+	contient(t, "refus depuis les règles", corps, `id="rules"`, `<input type="hidden" name="vue" value="rules">`)
+	exclut(t, "refus depuis les règles", corps, `id="ports"`)
+	// A device that loses the tabs returns to its sheet.
+	if loc := chemin(poster("/sites/1/equipment/1", url.Values{"nom": {"FW-01"}, "type": {"switch"}, "vue": {"rules"}}, "marc", http.StatusSeeOther)); loc != "/sites/1/equipment/1" {
+		t.Errorf("retour d'un switch : %q", loc)
+	}
+}
+
+// TestNATRefusedOnce: a refused rule says why once, in its window; the
+// internal port's hint is the external port only when that one is valid.
+func TestNATRefusedOnce(t *testing.T) {
+	_, _, poster := natBench(t)
+	f := url.Values{"name": {"x"}, "kind": {"port-forward"}, "protocol": {"tcp"}, "outside": {"WAN"}, "external_port": {"70000"}, "internal_address": {"10.20.0.21"}}
+	corps := poster("/sites/1/equipment/1/nat/new", f, "marc", http.StatusBadRequest)
+	if n := strings.Count(corps, `class="badge ko"`); n != 1 {
+		t.Errorf("%d messages d'erreur", n)
+	}
+	if i, j := strings.Index(corps, `class="badge ko"`), strings.Index(corps, `<dialog class="dlg" id="nat-0"`); i < j {
+		t.Error("message hors de la fenêtre")
+	}
+	contient(t, "port invalide", corps, `name="internal_port" value="" placeholder="443"`)
+	exclut(t, "port invalide", corps, `placeholder="70000"`)
+	f.Set("external_port", " 8443 ")
+	f.Set("internal_address", "cam")
+	contient(t, "port valide", poster("/sites/1/equipment/1/nat/new", f, "marc", http.StatusBadRequest), `name="internal_port" value="" placeholder="8443"`)
+}
+
+// TestNATValidateLengths: lengths count characters, and every field is
+// bounded with its own error.
+func TestNATValidateLengths(t *testing.T) {
+	pf := func(mod func(*NATRule)) NATRule {
+		r := NATRule{Name: "R", Kind: NATPortForward, Protocol: "tcp", Outside: "WAN", ExternalPort: "443", InternalAddress: "10.20.0.21"}
+		mod(&r)
+		return r
+	}
+	ob := func(mod func(*NATRule)) NATRule {
+		r := NATRule{Name: "R", Kind: NATOutbound, SourceNetwork: "10.0.0.0/8"}
+		mod(&r)
+		return r
+	}
+	sources := strings.Repeat("10.0.0.1 ", 57)[:512]
+	for nom, x := range map[string]struct {
+		r   NATRule
+		cle string
+	}{
+		"nom 80 accentué":     {pf(func(r *NATRule) { r.Name = strings.Repeat("é", 80) }), ""},
+		"nom 81":              {pf(func(r *NATRule) { r.Name = strings.Repeat("é", 81) }), "sitedoc.error.nat_name"},
+		"nom vide":            {pf(func(r *NATRule) { r.Name = " " }), "sitedoc.error.name"},
+		"extérieur 60":        {pf(func(r *NATRule) { r.Outside = strings.Repeat("é", 60) }), ""},
+		"extérieur 61":        {pf(func(r *NATRule) { r.Outside = strings.Repeat("é", 61) }), "sitedoc.error.nat_outside"},
+		"port long":           {pf(func(r *NATRule) { r.ExternalPort = strings.Repeat("0", 100) + "80" }), "sitedoc.error.nat_port"},
+		"port interne long":   {pf(func(r *NATRule) { r.InternalPort = strings.Repeat("0", 100) + "80" }), "sitedoc.error.nat_port"},
+		"adresse zone longue": {pf(func(r *NATRule) { r.InternalAddress = "fe80::1%" + strings.Repeat("e", 100) }), "sitedoc.error.nat_inside"},
+		"source 512":          {pf(func(r *NATRule) { r.AllowedSource = sources }), ""},
+		"source 513":          {pf(func(r *NATRule) { r.AllowedSource = sources + "1" }), "sitedoc.error.nat_source"},
+		"note 2000":           {pf(func(r *NATRule) { r.Note = strings.Repeat("é", 2000) }), ""},
+		"note 2001":           {pf(func(r *NATRule) { r.Note = strings.Repeat("é", 2001) }), "sitedoc.error.nat_note"},
+		"réseau long":         {ob(func(r *NATRule) { r.SourceNetwork = strings.Repeat("0", 100) + "10.0.0.0/8" }), "sitedoc.error.nat_network"},
+		"traduite longue":     {ob(func(r *NATRule) { r.TranslatedAddress = "fe80::1%" + strings.Repeat("e", 100) }), "sitedoc.error.address"},
+	} {
+		err := x.r.validate()
+		var refus ErrSaisie
+		switch {
+		case x.cle == "" && err != nil:
+			t.Errorf("%s : refusé (%v)", nom, err)
+		case x.cle != "" && (!errors.As(err, &refus) || refus.Cle != x.cle):
+			t.Errorf("%s : %v, attendu %s", nom, err, x.cle)
+		}
+	}
+}
+
+// TestNATExportTarget: the target device's column has its own title.
+func TestNATExportTarget(t *testing.T) {
+	lire, _, poster := natBench(t)
+	poster("/sites/1/equipment/1/nat/new", url.Values{"name": {"Caméra hall"}, "kind": {"port-forward"}, "protocol": {"tcp"}, "outside": {"WAN"},
+		"external_port": {"8443"}, "internal_address": {"10.20.0.21"}, "enabled": {"1"}}, "marc", http.StatusSeeOther)
+	c := lireClasseur(t, []byte(lire("GET", "/sites/1/export.xlsx", nil, "zoe")))
+	contient(t, "classeur", c, `>Équipement cible<`)
+}
+
+// TestNATStaleDevice: a device that stopped being a router or firewall
+// since it was read takes no rule.
+func TestNATStaleDevice(t *testing.T) {
+	d, envoyer := hub(t)
+	if w := envoyer("POST", "/sites/1/equipment/new", url.Values{"fenetre": {"1"}, "nom": {"FW-01"}, "type": {"pare-feu"}}, "marc"); w.Code != http.StatusSeeOther {
+		t.Fatal(w.Code)
+	}
+	ctx := context.Background()
+	e, err := lireEquipement(ctx, d, 1, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := d.DB.Exec(`UPDATE site_equipements SET type = 'switch' WHERE id = 1`); err != nil {
+		t.Fatal(err)
+	}
+	r := NATRule{Name: "R", Kind: NATOutbound, SourceNetwork: "10.0.0.0/8"}
+	if _, err := saveNATRule(ctx, d, &app.Utilisateur{ID: 2, Nom: "Marc"}, site{1, "Clinique Nord"}, e, &r); !errors.Is(err, ErrIntrouvable) {
+		t.Errorf("règle sur un switch : %v", err)
+	}
+	if n := compter(t, d, `SELECT COUNT(*) FROM site_nat_rules`); n != 0 {
+		t.Errorf("%d règles", n)
+	}
+}
+
+// TestNATCountConcurrent: simultaneous creations never pass the limit.
+func TestNATCountConcurrent(t *testing.T) {
+	d, envoyer := hub(t)
+	if w := envoyer("POST", "/sites/1/equipment/new", url.Values{"fenetre": {"1"}, "nom": {"FW-01"}, "type": {"pare-feu"}}, "marc"); w.Code != http.StatusSeeOther {
+		t.Fatal(w.Code)
+	}
+	for range natRulesMax - 2 {
+		if _, err := d.DB.Exec(`INSERT INTO site_nat_rules (equipment_id, name, kind, source_network, created_at, updated_at) VALUES (1, 'x', 'outbound', '10.0.0.0/8', 1, 1)`); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var wg sync.WaitGroup
+	for range 32 {
+		wg.Go(func() {
+			envoyer("POST", "/sites/1/equipment/1/nat/new", url.Values{"name": {"y"}, "kind": {"outbound"}, "source_network": {"10.0.0.0/8"}}, "marc")
+		})
+	}
+	wg.Wait()
+	if n := compter(t, d, `SELECT COUNT(*) FROM site_nat_rules WHERE retired_at IS NULL`); n != natRulesMax {
+		t.Errorf("%d règles, attendu %d", n, natRulesMax)
 	}
 }

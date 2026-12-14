@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/Ops-Lorva/relais/internal/app"
 )
@@ -29,6 +30,17 @@ var NATProtocols = []string{"tcp", "udp", "tcp-udp", "any"}
 
 // natRulesMax bounds the rules of a device.
 const natRulesMax = 256
+
+// Lengths of a rule's fields, in characters. An address or a port longer
+// than its bound is refused as invalid.
+const (
+	natNameMax    = 80
+	natOutsideMax = 60
+	natPortMax    = 16
+	natAddressMax = 64
+	natSourcesMax = 512
+	natNoteMax    = 2000
+)
 
 // CarriesNAT says whether the device documents NAT rules: a router or a
 // firewall.
@@ -90,6 +102,15 @@ func (r NATRule) Exposed() string {
 		return r.Outside
 	}
 	return ProtocolLabel(r.Protocol) + "/" + r.ExternalPort
+}
+
+// PortHint returns the internal port shown when none is given: the
+// external port if valid (an input may not be), else an example.
+func (r NATRule) PortHint() string {
+	if p, ok := portRange(r.ExternalPort); ok && utf8.RuneCountInString(r.ExternalPort) <= natPortMax {
+		return p.String()
+	}
+	return "443"
 }
 
 // ProtocolLabel returns the protocol as written in a rule: TCP, UDP,
@@ -161,8 +182,15 @@ func (r *NATRule) validate() error {
 		&r.AllowedSource, &r.SourceNetwork, &r.TranslatedAddress, &r.Note} {
 		*c = strings.TrimSpace(*c)
 	}
-	if r.Name == "" || len(r.Name) > 80 {
+	long := func(s string, n int) bool { return utf8.RuneCountInString(s) > n }
+	if r.Name == "" {
 		return ErrSaisie{"sitedoc.error.name"}
+	}
+	if long(r.Name, natNameMax) {
+		return ErrSaisie{"sitedoc.error.nat_name"}
+	}
+	if long(r.Note, natNoteMax) {
+		return ErrSaisie{"sitedoc.error.nat_note"}
 	}
 	if !slices.Contains(NATKinds, r.Kind) {
 		return ErrSaisie{"sitedoc.error.nat_kind"}
@@ -173,7 +201,7 @@ func (r *NATRule) validate() error {
 	if !slices.Contains(NATProtocols, r.Protocol) {
 		return ErrSaisie{"sitedoc.error.nat_protocol"}
 	}
-	if len(r.Outside) > 60 {
+	if long(r.Outside, natOutsideMax) {
 		return ErrSaisie{"sitedoc.error.nat_outside"}
 	}
 	if a, err := netip.ParseAddr(r.Outside); err == nil {
@@ -189,14 +217,14 @@ func (r *NATRule) validate() error {
 			return ErrSaisie{"sitedoc.error.nat_outside"}
 		}
 		ext, ok := portRange(r.ExternalPort)
-		if !ok {
+		if !ok || long(r.ExternalPort, natPortMax) {
 			return ErrSaisie{"sitedoc.error.nat_port"}
 		}
 		r.ExternalPort = ext.String()
 		if r.InternalPort != "" {
 			in, ok := portRange(r.InternalPort)
 			// A range is translated to a range of the same size.
-			if !ok || (in.first != in.last && in.last-in.first != ext.last-ext.first) {
+			if !ok || long(r.InternalPort, natPortMax) || (in.first != in.last && in.last-in.first != ext.last-ext.first) {
 				return ErrSaisie{"sitedoc.error.nat_port"}
 			}
 			r.InternalPort = in.String()
@@ -209,13 +237,13 @@ func (r *NATRule) validate() error {
 	case NATOutbound:
 		r.ExternalPort, r.InternalAddress, r.InternalPort, r.AllowedSource = "", "", "", ""
 		v, ok := addressOrPrefix(r.SourceNetwork)
-		if !ok {
+		if !ok || long(r.SourceNetwork, natAddressMax) {
 			return ErrSaisie{"sitedoc.error.nat_network"}
 		}
 		r.SourceNetwork = v
 		if r.TranslatedAddress != "" {
 			a, err := netip.ParseAddr(r.TranslatedAddress)
-			if err != nil {
+			if err != nil || long(r.TranslatedAddress, natAddressMax) {
 				return ErrSaisie{"sitedoc.error.address"}
 			}
 			r.TranslatedAddress = a.String()
@@ -223,12 +251,12 @@ func (r *NATRule) validate() error {
 		return nil
 	}
 	a, err := netip.ParseAddr(r.InternalAddress)
-	if err != nil {
+	if err != nil || long(r.InternalAddress, natAddressMax) {
 		return ErrSaisie{"sitedoc.error.nat_inside"}
 	}
 	r.InternalAddress = a.String()
 	v, ok := addressList(r.AllowedSource)
-	if !ok {
+	if !ok || long(r.AllowedSource, natSourcesMax) {
 		return ErrSaisie{"sitedoc.error.nat_source"}
 	}
 	r.AllowedSource = v
@@ -307,7 +335,9 @@ func Exposures(ctx context.Context, d *app.Deps, e Equipement, l []Equipement) (
 
 // saveNATRule creates (zero ID) or modifies rule r of device e, a router
 // or firewall of site s; returns its id. ErrIntrouvable for another
-// device, a removed rule or another device's.
+// device, a removed rule or another device's. The device's type and its
+// rule count are checked in the transaction that writes, against
+// concurrent requests.
 func saveNATRule(ctx context.Context, d *app.Deps, u *app.Utilisateur, s site, e Equipement, r *NATRule) (int64, error) {
 	if !e.CarriesNAT() {
 		return 0, ErrIntrouvable
@@ -316,8 +346,22 @@ func saveNATRule(ctx context.Context, d *app.Deps, u *app.Utilisateur, s site, e
 		return 0, err
 	}
 	now := time.Now().Unix()
+	tx, err := d.DB.BeginTx(ctx, nil)
+	if err != nil {
+		return 0, err
+	}
+	defer tx.Rollback()
+	var typ string
+	err = tx.QueryRowContext(ctx, `SELECT type FROM site_equipements WHERE id = ? AND site_id = ? AND retire_le IS NULL`, e.ID, s.ID).Scan(&typ)
+	if errors.Is(err, sql.ErrNoRows) || (err == nil && !(Equipement{Type: typ}).CarriesNAT()) {
+		return 0, ErrIntrouvable
+	}
+	if err != nil {
+		return 0, err
+	}
+	id, action := r.ID, "journal.site_nat_rule_updated"
 	if r.ID != 0 {
-		res, err := d.DB.ExecContext(ctx, `UPDATE site_nat_rules SET name = ?, kind = ?, protocol = ?, outside = ?, external_port = ?, internal_address = ?, internal_port = ?,
+		res, err := tx.ExecContext(ctx, `UPDATE site_nat_rules SET name = ?, kind = ?, protocol = ?, outside = ?, external_port = ?, internal_address = ?, internal_port = ?,
 			allowed_source = ?, source_network = ?, translated_address = ?, enabled = ?, note = ?, updated_at = ?
 			WHERE id = ? AND equipment_id = ? AND retired_at IS NULL`, r.Name, r.Kind, r.Protocol, r.Outside, r.ExternalPort, r.InternalAddress, r.InternalPort,
 			r.AllowedSource, r.SourceNetwork, r.TranslatedAddress, r.Enabled, r.Note, now, r.ID, e.ID)
@@ -327,25 +371,31 @@ func saveNATRule(ctx context.Context, d *app.Deps, u *app.Utilisateur, s site, e
 		if n, _ := res.RowsAffected(); n == 0 {
 			return 0, ErrIntrouvable
 		}
-		noter(ctx, d, u, "journal.site_nat_rule_updated", e.Nom+" · "+r.Name, s)
-		return r.ID, nil
+	} else {
+		var n int
+		if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM site_nat_rules WHERE equipment_id = ? AND retired_at IS NULL`, e.ID).Scan(&n); err != nil {
+			return 0, err
+		}
+		if n >= natRulesMax {
+			return 0, ErrSaisie{"sitedoc.error.nat_count"}
+		}
+		res, err := tx.ExecContext(ctx, `INSERT INTO site_nat_rules (equipment_id, name, kind, protocol, outside, external_port, internal_address, internal_port,
+			allowed_source, source_network, translated_address, enabled, note, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			e.ID, r.Name, r.Kind, r.Protocol, r.Outside, r.ExternalPort, r.InternalAddress, r.InternalPort,
+			r.AllowedSource, r.SourceNetwork, r.TranslatedAddress, r.Enabled, r.Note, now, now)
+		if err != nil {
+			return 0, err
+		}
+		if id, err = res.LastInsertId(); err != nil {
+			return 0, err
+		}
+		action = "journal.site_nat_rule_created"
 	}
-	var n int
-	if err := d.DB.QueryRowContext(ctx, `SELECT COUNT(*) FROM site_nat_rules WHERE equipment_id = ? AND retired_at IS NULL`, e.ID).Scan(&n); err != nil {
+	if err := tx.Commit(); err != nil {
 		return 0, err
 	}
-	if n >= natRulesMax {
-		return 0, ErrSaisie{"sitedoc.error.nat_count"}
-	}
-	res, err := d.DB.ExecContext(ctx, `INSERT INTO site_nat_rules (equipment_id, name, kind, protocol, outside, external_port, internal_address, internal_port,
-		allowed_source, source_network, translated_address, enabled, note, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		e.ID, r.Name, r.Kind, r.Protocol, r.Outside, r.ExternalPort, r.InternalAddress, r.InternalPort,
-		r.AllowedSource, r.SourceNetwork, r.TranslatedAddress, r.Enabled, r.Note, now, now)
-	if err != nil {
-		return 0, err
-	}
-	noter(ctx, d, u, "journal.site_nat_rule_created", e.Nom+" · "+r.Name, s)
-	return res.LastInsertId()
+	noter(ctx, d, u, action, e.Nom+" · "+r.Name, s)
+	return id, nil
 }
 
 // retireNATRule removes rule id of device e (retired_at).

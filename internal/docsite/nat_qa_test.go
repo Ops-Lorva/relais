@@ -235,7 +235,7 @@ func TestQAValidation(t *testing.T) {
 		{"protocol TCP majuscule", func(f url.Values) { f.Set("protocol", "TCP") }, false},
 		{"nom vide", func(f url.Values) { f.Set("name", "  ") }, false},
 		{"nom 80", func(f url.Values) { f.Set("name", strings.Repeat("a", 80)) }, true},
-		{"nom 41 caractères accentués (82 octets : la limite compte des octets, comme baies.go)", func(f url.Values) { f.Set("name", strings.Repeat("é", 41)) }, false},
+		{"nom 80 caractères accentués (160 octets : la limite compte des caractères)", func(f url.Values) { f.Set("name", strings.Repeat("é", 80)) }, true},
 		{"nom 81 octets+", func(f url.Values) { f.Set("name", strings.Repeat("a", 81)) }, false},
 		{"extérieur 61", func(f url.Values) { f.Set("outside", strings.Repeat("a", 61)) }, false},
 		{"1:1 sans IP publique", func(f url.Values) { f.Set("kind", "one-to-one"); f.Set("outside", "WAN") }, false},
@@ -255,7 +255,8 @@ func TestQAValidation(t *testing.T) {
 			f.Set("source_network", "10.0.0.0/8")
 			f.Set("translated_address", "1.2.3.0/24")
 		}, false},
-		{"note très longue 1 Mo", func(f url.Values) { f.Set("note", strings.Repeat("n", 1<<20)) }, true}, // informational: unbounded
+		{"note 2000", func(f url.Values) { f.Set("note", strings.Repeat("n", natNoteMax)) }, true},
+		{"note très longue 1 Mo", func(f url.Values) { f.Set("note", strings.Repeat("n", 1<<20)) }, false},
 	} {
 		before := n(`SELECT COUNT(*) FROM site_nat_rules`)
 		c := post(x.mod)

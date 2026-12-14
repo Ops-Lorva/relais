@@ -464,7 +464,8 @@ func showEquipment(w http.ResponseWriter, r *http.Request, d *app.Deps, s site, 
 		}
 		if e.CarriesNAT() {
 			x.NAT, x.Tab = true, tabPorts
-			if rule != nil || r.URL.Query().Get("vue") == tabRules {
+			// vue: in the URL, or posted by the main form from the rules tab.
+			if rule != nil || r.FormValue("vue") == tabRules {
 				x.Tab = tabRules
 			}
 			if x.Rules, err = NATRules(ctx, d, e, autres); err != nil {
@@ -593,6 +594,10 @@ func equipementEnregistrer(w http.ResponseWriter, r *http.Request, d *app.Deps) 
 		refuser(err)
 	case err != nil:
 		echec(w, r, err)
+	case r.PostFormValue("vue") == tabRules && e.CarriesNAT():
+		// Saved from the rules tab: back to it.
+		e.ID = id
+		http.Redirect(w, r, e.CheminRegles(), http.StatusSeeOther)
 	default:
 		// The sheet: that is where ports are documented.
 		http.Redirect(w, r, s.CheminEquipements()+"/"+strconv.FormatInt(id, 10), http.StatusSeeOther)
