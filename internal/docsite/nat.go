@@ -38,7 +38,7 @@ const (
 	natOutsideMax = 60
 	natPortMax    = 16
 	natAddressMax = 64
-	natSourcesMax = 512
+	natSourcesMax = 1024
 	natNoteMax    = 2000
 )
 
@@ -255,8 +255,14 @@ func (r *NATRule) validate() error {
 		return ErrSaisie{"sitedoc.error.nat_inside"}
 	}
 	r.InternalAddress = a.String()
+	// The cap applies to the normalized list, the one that is stored and
+	// shown again in the form: a stored rule must always save back unchanged.
+	// The raw input gets a looser bound so parsing stays cheap.
+	if long(r.AllowedSource, 4*natSourcesMax) {
+		return ErrSaisie{"sitedoc.error.nat_source"}
+	}
 	v, ok := addressList(r.AllowedSource)
-	if !ok || long(r.AllowedSource, natSourcesMax) {
+	if !ok || long(v, natSourcesMax) {
 		return ErrSaisie{"sitedoc.error.nat_source"}
 	}
 	r.AllowedSource = v

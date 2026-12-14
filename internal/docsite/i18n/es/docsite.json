@@ -307,7 +307,7 @@
   "sitedoc.error.nat_public": "NAT 1:1: una dirección pública",
   "sitedoc.error.nat_port": "Puerto: de 1 a 65535, o un rango como 8000-8010 del mismo tamaño en ambos lados",
   "sitedoc.error.nat_inside": "Dirección interna: una dirección IP",
-  "sitedoc.error.nat_source": "Origen permitido: direcciones o subredes, como 198.51.100.0/24, 512 caracteres como máximo",
+  "sitedoc.error.nat_source": "Origen permitido: direcciones o subredes, como 198.51.100.0/24, 1024 caracteres como máximo",
   "sitedoc.error.nat_network": "Red de origen: una dirección o una subred",
   "sitedoc.error.nat_count": "256 reglas como máximo por equipo",
   "sitedoc.error.nat_type": "Este equipo tiene reglas NAT: solo router o cortafuegos",

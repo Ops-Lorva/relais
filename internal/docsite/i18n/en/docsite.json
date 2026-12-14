@@ -307,7 +307,7 @@
   "sitedoc.error.nat_public": "1:1 NAT: a public address",
   "sitedoc.error.nat_port": "Port: 1 to 65535, or a range such as 8000-8010 of the same size on both sides",
   "sitedoc.error.nat_inside": "Internal address: an IP address",
-  "sitedoc.error.nat_source": "Allowed source: addresses or subnets, such as 198.51.100.0/24, 512 characters at most",
+  "sitedoc.error.nat_source": "Allowed source: addresses or subnets, such as 198.51.100.0/24, 1024 characters at most",
   "sitedoc.error.nat_network": "Source network: an address or a subnet",
   "sitedoc.error.nat_count": "256 rules at most per device",
   "sitedoc.error.nat_type": "This device has NAT rules: router or firewall only",

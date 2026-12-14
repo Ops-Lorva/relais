@@ -3,6 +3,7 @@ package docsite
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/url"
 	"strings"
@@ -257,7 +258,16 @@ func TestNATValidateLengths(t *testing.T) {
 		mod(&r)
 		return r
 	}
-	sources := strings.Repeat("10.0.0.1 ", 57)[:512]
+	// Distinct addresses, comma-separated: the stored form (", ") is longer
+	// than the input, and the cap is on the stored form.
+	list := func(n int) string {
+		l := make([]string, n)
+		for i := range l {
+			l[i] = fmt.Sprintf("10.0.%d.%d", i/250, 1+i%250)
+		}
+		return strings.Join(l, ",")
+	}
+	sources, tooMany := list(90), list(120)
 	for nom, x := range map[string]struct {
 		r   NATRule
 		cle string
@@ -270,8 +280,9 @@ func TestNATValidateLengths(t *testing.T) {
 		"port long":           {pf(func(r *NATRule) { r.ExternalPort = strings.Repeat("0", 100) + "80" }), "sitedoc.error.nat_port"},
 		"port interne long":   {pf(func(r *NATRule) { r.InternalPort = strings.Repeat("0", 100) + "80" }), "sitedoc.error.nat_port"},
 		"adresse zone longue": {pf(func(r *NATRule) { r.InternalAddress = "fe80::1%" + strings.Repeat("e", 100) }), "sitedoc.error.nat_inside"},
-		"source 512":          {pf(func(r *NATRule) { r.AllowedSource = sources }), ""},
-		"source 513":          {pf(func(r *NATRule) { r.AllowedSource = sources + "1" }), "sitedoc.error.nat_source"},
+		"sources under cap":   {pf(func(r *NATRule) { r.AllowedSource = sources }), ""},
+		"sources over cap":    {pf(func(r *NATRule) { r.AllowedSource = tooMany }), "sitedoc.error.nat_source"},
+		"sources raw flood":   {pf(func(r *NATRule) { r.AllowedSource = strings.Repeat("10.0.0.1 ", 1000) }), "sitedoc.error.nat_source"},
 		"note 2000":           {pf(func(r *NATRule) { r.Note = strings.Repeat("é", 2000) }), ""},
 		"note 2001":           {pf(func(r *NATRule) { r.Note = strings.Repeat("é", 2001) }), "sitedoc.error.nat_note"},
 		"réseau long":         {ob(func(r *NATRule) { r.SourceNetwork = strings.Repeat("0", 100) + "10.0.0.0/8" }), "sitedoc.error.nat_network"},
@@ -285,6 +296,27 @@ func TestNATValidateLengths(t *testing.T) {
 		case x.cle != "" && (!errors.As(err, &refus) || refus.Cle != x.cle):
 			t.Errorf("%s : %v, attendu %s", nom, err, x.cle)
 		}
+	}
+}
+
+// TestNATSourcesSaveBack: a stored rule validates again unchanged, whatever
+// separators the list was typed with.
+func TestNATSourcesSaveBack(t *testing.T) {
+	l := make([]string, 0, 90)
+	for i := 0; i < 90; i++ {
+		l = append(l, fmt.Sprintf("10.0.%d.%d", i/250, 1+i%250))
+	}
+	r := NATRule{Name: "R", Kind: NATPortForward, Protocol: "tcp", Outside: "WAN", ExternalPort: "443",
+		InternalAddress: "10.0.0.2", AllowedSource: strings.Join(l, ",")}
+	if err := r.validate(); err != nil {
+		t.Fatalf("first save refused: %v", err)
+	}
+	stored := r.AllowedSource
+	if err := r.validate(); err != nil {
+		t.Fatalf("stored rule (%d characters) cannot be saved back: %v", len(stored), err)
+	}
+	if r.AllowedSource != stored {
+		t.Fatalf("normalization is not stable: %q then %q", stored, r.AllowedSource)
 	}
 }
 

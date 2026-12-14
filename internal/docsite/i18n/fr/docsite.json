@@ -307,7 +307,7 @@
   "sitedoc.error.nat_public": "NAT 1:1 : une adresse publique",
   "sitedoc.error.nat_port": "Port : de 1 à 65535, ou une plage comme 8000-8010 de même taille des deux côtés",
   "sitedoc.error.nat_inside": "Adresse interne : une adresse IP",
-  "sitedoc.error.nat_source": "Source autorisée : des adresses ou sous-réseaux, comme 198.51.100.0/24, 512 caractères au plus",
+  "sitedoc.error.nat_source": "Source autorisée : des adresses ou sous-réseaux, comme 198.51.100.0/24, 1024 caractères au plus",
   "sitedoc.error.nat_network": "Réseau source : une adresse ou un sous-réseau",
   "sitedoc.error.nat_count": "256 règles au plus par équipement",
   "sitedoc.error.nat_type": "Cet équipement a des règles NAT : routeur ou pare-feu seulement",
