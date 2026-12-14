@@ -89,6 +89,8 @@
   "notifications.event.boitier.deplace.text": "{1} moved the device, now at {0}.",
   "notifications.event.boitier.technicien.subject": "Technician mode on {0}",
   "notifications.event.boitier.technicien.text": "{1} switched to technician mode on {0}.",
+  "notifications.event.boitier.technicien.sortie.subject": "Technician mode ended on {0}",
+  "notifications.event.boitier.technicien.sortie.text": "{1} left technician mode on {0}.",
   "notifications.event.boitier.pin_refuse.subject": "PINs refused on {0}",
   "notifications.event.boitier.pin_refuse.text": "Several PINs refused in a row on {0}.",
   "notifications.event.boitier.profil_retour.subject": "Network profile abandoned on {0}",

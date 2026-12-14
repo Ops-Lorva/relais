@@ -89,6 +89,8 @@
   "notifications.event.boitier.deplace.text": "{1} a déplacé le boîtier, désormais sur {0}.",
   "notifications.event.boitier.technicien.subject": "Mode technicien sur {0}",
   "notifications.event.boitier.technicien.text": "{1} est passé en mode technicien sur {0}.",
+  "notifications.event.boitier.technicien.sortie.subject": "Fin du mode technicien sur {0}",
+  "notifications.event.boitier.technicien.sortie.text": "{1} a quitté le mode technicien sur {0}.",
   "notifications.event.boitier.pin_refuse.subject": "PIN refusés sur {0}",
   "notifications.event.boitier.pin_refuse.text": "Plusieurs PIN refusés de suite sur {0}.",
   "notifications.event.boitier.profil_retour.subject": "Profil réseau abandonné sur {0}",

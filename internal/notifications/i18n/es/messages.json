@@ -89,6 +89,8 @@
   "notifications.event.boitier.deplace.text": "{1} movió el equipo, ahora en {0}.",
   "notifications.event.boitier.technicien.subject": "Modo técnico en {0}",
   "notifications.event.boitier.technicien.text": "{1} pasó a modo técnico en {0}.",
+  "notifications.event.boitier.technicien.sortie.subject": "Fin del modo técnico en {0}",
+  "notifications.event.boitier.technicien.sortie.text": "{1} salió del modo técnico en {0}.",
   "notifications.event.boitier.pin_refuse.subject": "PIN rechazados en {0}",
   "notifications.event.boitier.pin_refuse.text": "Varios PIN rechazados seguidos en {0}.",
   "notifications.event.boitier.profil_retour.subject": "Perfil de red abandonado en {0}",

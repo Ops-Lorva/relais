@@ -130,11 +130,14 @@ func TestArchiveRelueApresEcriture(t *testing.T) {
 		}
 		defer f.Close()
 		info, _ := f.Stat()
-		// A byte flipped in the middle: an entry's content, not the
-		// directory.
-		b := make([]byte, 1)
+		// A block flipped in the middle: an entry's content, not the
+		// directory. A single byte could land in a header field that no
+		// check reads (a timestamp), and the archive would still verify.
+		b := make([]byte, min(512, info.Size()/4))
 		f.ReadAt(b, info.Size()/2)
-		b[0] ^= 0xff
+		for i := range b {
+			b[i] ^= 0xff
+		}
 		f.WriteAt(b, info.Size()/2)
 	}
 	if _, err := Creer(ctx, d, Systeme); err == nil {

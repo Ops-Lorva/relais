@@ -259,6 +259,12 @@ func TestMessagesReadable(t *testing.T) {
 		{"technicien : retenus", evenements.Evenement{Type: evenements.BoitierTechnicien, Acteur: "Léa",
 			Detail: map[string]string{"action": "entree", "origine": "web", "held_back": "4"}},
 			"fr", "", []string{"Action=Entrée", "Non notifiés=4", "Origine=Interface web"}, nil},
+		{"technicien : sortie", evenements.Evenement{Type: evenements.BoitierTechnicien, Acteur: "Léa",
+			Detail: map[string]string{"action": "sortie", "origine": "web"}},
+			"fr", "Léa a quitté le mode technicien sur Relais-04 · Clinique Nord.", []string{"Action=Sortie", "Origine=Interface web"}, []string{"est passé"}},
+		{"technicien : sortie, en", evenements.Evenement{Type: evenements.BoitierTechnicien, Acteur: "Léa",
+			Detail: map[string]string{"action": "sortie", "origine": "web"}},
+			"en", "Léa left technician mode on Relais-04 · Clinique Nord.", []string{"Action=Left", "Source=Web interface"}, []string{"switched"}},
 	}
 	for _, c := range cas {
 		c.e.Quand = quand

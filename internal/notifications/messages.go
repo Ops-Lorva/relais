@@ -99,6 +99,10 @@ func rediger(langue string, e evenements.Evenement, boitier, site, utilisateur s
 	}
 	acteur := nomActeur(langue, e.Acteur)
 	base := "notifications.event." + string(e.Type)
+	if e.Type == evenements.BoitierTechnicien && e.Detail["action"] == "sortie" {
+		// Leaving the mode is the same event with its own sentence.
+		base += ".sortie"
+	}
 	sujet = i18n.T(langue, base+".subject", lieu, acteur, utilisateur)
 	phrase = i18n.T(langue, base+".text", lieu, acteur, utilisateur)
 	cles := make([]string, 0, len(e.Detail))
