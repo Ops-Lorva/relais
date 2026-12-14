@@ -151,6 +151,7 @@
   "notifications.value.raison.sans_reponse": "No answer in 30 min",
   "notifications.value.raison.retrogradation": "Older than the installed version, refused by the device",
   "notifications.value.raison.pas de lien": "No link",
+  "notifications.value.raison.activation impossible": "Activation failed",
   "notifications.value.raison.passerelle injoignable": "Gateway unreachable",
   "notifications.value.raison.non confirmé": "Not confirmed",
   "notifications.value.raison.redémarrage pendant l'essai": "Restarted during the trial",

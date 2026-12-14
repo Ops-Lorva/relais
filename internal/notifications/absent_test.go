@@ -24,6 +24,19 @@ func TestOnlineMessageSaysAbsentSince(t *testing.T) {
 	if _, _, details := rediger("fr", e, "Relais-04", "Clinique Nord", ""); len(details) != 0 {
 		t.Errorf("absent 0: details = %+v", details)
 	}
+	// Absurd values (overflow, before any hub existed): no line, never a
+	// date in the future or in another century.
+	for _, v := range []string{"-5", "10000000000", "18446744074", "9223372036854775807"} {
+		e.Detail["absent"] = v
+		if _, _, details := rediger("fr", e, "Relais-04", "Clinique Nord", ""); len(details) != 0 {
+			t.Errorf("absent %s: details = %+v", v, details)
+		}
+	}
+	// A box's bare reason is translated too.
+	r := evenements.Evenement{Type: evenements.BoitierProfilRetour, Quand: quand, Detail: map[string]string{"raison": "activation impossible"}}
+	if _, _, details := rediger("en", r, "Relais-04", "Clinique Nord", ""); len(details) != 1 || details[0].Valeur != "Activation failed" {
+		t.Errorf("bare reason: details = %+v", details)
+	}
 	// Unreadable value: no line either, never the raw text.
 	e.Detail["absent"] = "soon"
 	if _, _, details := rediger("fr", e, "Relais-04", "Clinique Nord", ""); len(details) != 0 {

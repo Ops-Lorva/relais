@@ -115,7 +115,9 @@ func rediger(langue string, e evenements.Evenement, boitier, site, utilisateur s
 			// Seconds away before a return (passerelle): told as the date the
 			// box was last seen, in e.Quand's zone (the hub's, see dansFuseau).
 			n, err := strconv.ParseInt(v, 10, 64)
-			if err != nil || n <= 0 || e.Quand.IsZero() {
+			// Above maxAbsence the value is not an absence (a corrupt "last
+			// seen"), and the duration would overflow: no line.
+			if err != nil || n <= 0 || n > maxAbsence || e.Quand.IsZero() {
 				continue
 			}
 			v = e.Quand.Add(-time.Duration(n) * time.Second).Format("2006-01-02 15:04 MST")
@@ -277,3 +279,6 @@ func htmlMail(langue, titre, phrase string, details []Detail, t int, adresse, bo
 	b.WriteString(`<tr><td style="padding:0 26px 22px"></td></tr></table></td></tr></table></body></html>`)
 	return b.String()
 }
+
+// maxAbsence: the longest absence told in a message, in seconds (20 years).
+const maxAbsence = 20 * 366 * 24 * 3600

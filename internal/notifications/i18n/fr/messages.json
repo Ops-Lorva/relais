@@ -151,6 +151,7 @@
   "notifications.value.raison.sans_reponse": "Aucune réponse en 30 min",
   "notifications.value.raison.retrogradation": "Version plus ancienne que celle installée, refusée par le boîtier",
   "notifications.value.raison.pas de lien": "Pas de lien",
+  "notifications.value.raison.activation impossible": "Activation impossible",
   "notifications.value.raison.passerelle injoignable": "Passerelle injoignable",
   "notifications.value.raison.non confirmé": "Non confirmé",
   "notifications.value.raison.redémarrage pendant l'essai": "Redémarrage pendant l'essai",

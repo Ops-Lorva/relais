@@ -151,6 +151,7 @@
   "notifications.value.raison.sans_reponse": "Sin respuesta en 30 min",
   "notifications.value.raison.retrogradation": "Versión más antigua que la instalada, rechazada por el equipo",
   "notifications.value.raison.pas de lien": "Sin enlace",
+  "notifications.value.raison.activation impossible": "Activación imposible",
   "notifications.value.raison.passerelle injoignable": "Pasarela inaccesible",
   "notifications.value.raison.non confirmé": "No confirmado",
   "notifications.value.raison.redémarrage pendant l'essai": "Reinicio durante la prueba",
