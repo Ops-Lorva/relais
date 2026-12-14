@@ -16,6 +16,9 @@
 <div class="card"><h2>{{t "ui.settings.group.hub"}}</h2><div class="rows"><div><span>{{t "majagent.devices.version"}}</span><span><code>{{$.Version}}</code></span></div></div>
 <form method="post" action="/settings/elevation" data-elevation><div class="form">
 <label for="f-elevation_duree">{{t "settings.hub.elevation"}}</label><select class="sel" id="f-elevation_duree" name="elevation_duree">{{$e := .ElevationDuree}}{{range .Elevations}}<option value="{{.Valeur}}"{{if eq .Valeur $e}} selected{{end}}>{{.Libelle}}</option>{{end}}</select>
+</div><div class="savebar formbar"><button class="btn sm pri" type="submit">{{t "settings.save"}}</button></div></form>
+<form method="post" action="/settings/hub/timezone"><div class="form">
+<label for="f-fuseau_hub">{{t "settings.hub.timezone"}}</label><select class="sel" id="f-fuseau_hub" name="fuseau_hub">{{$h := .FuseauHub}}<option value=""{{if not $h}} selected{{end}}>{{t "settings.hub.timezone.server" .Serveur}}</option>{{range .FuseauxHub}}<option value="{{.}}"{{if eq . $h}} selected{{end}}>{{.}}</option>{{end}}</select>
 </div><div class="savebar formbar"><button class="btn sm pri" type="submit">{{t "settings.save"}}</button></div></form></div>
 </div><div class="col">
 <div class="card"><h2>{{t "settings.system.title"}}</h2>

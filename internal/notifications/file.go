@@ -16,6 +16,7 @@ import (
 	"github.com/Ops-Lorva/relais/internal/app"
 	"github.com/Ops-Lorva/relais/internal/evenements"
 	"github.com/Ops-Lorva/relais/internal/i18n"
+	"github.com/Ops-Lorva/relais/internal/reglages"
 )
 
 const (
@@ -155,9 +156,20 @@ func (s *service) contexteEvenement(ctx context.Context, e evenements.Evenement)
 	return boitier, site, sujet, nil
 }
 
+// dansFuseau returns e with its time in the hub's time zone
+// (reglages.FuseauNotifications): rediger writes its dates in e.Quand's
+// zone.
+func (s *service) dansFuseau(ctx context.Context, e evenements.Evenement) evenements.Evenement {
+	if !e.Quand.IsZero() {
+		e.Quand = e.Quand.In(reglages.FuseauNotifications(ctx, s.d))
+	}
+	return e
+}
+
 // mettreEnFileWebhook queues the event for target id, written in its
 // language.
 func (s *service) mettreEnFileWebhook(ctx context.Context, id int64, e evenements.Evenement) error {
+	e = s.dansFuseau(ctx, e)
 	c, err := lireCible(ctx, s.d, id)
 	if err != nil {
 		return err
@@ -246,6 +258,7 @@ func (s *service) distribuer(ctx context.Context, e evenements.Evenement) error 
 	if _, ok := evenements.Definir(e.Type); !ok {
 		return nil
 	}
+	e = s.dansFuseau(ctx, e)
 	var errs []error
 	if SMTPConfigure(ctx, s.d) {
 		ds, err := s.destinataires(ctx, e)

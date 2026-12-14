@@ -64,7 +64,7 @@ func rediger(langue string, e evenements.Evenement, boitier, site, utilisateur s
 		}
 		if k == "absent" {
 			// Seconds away before a return (passerelle): told as the date the
-			// box was last seen, in the hub's time zone.
+			// box was last seen, in e.Quand's zone (the hub's, see dansFuseau).
 			n, err := strconv.ParseInt(v, 10, 64)
 			if err != nil || n <= 0 || e.Quand.IsZero() {
 				continue

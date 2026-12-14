@@ -47,5 +47,8 @@
   "settings.hub.elevation.hours": "{0} h",
   "settings.hub.elevation.off": "Desactivada",
   "settings.error.elevation": "Confirmación de identidad: duración desconocida",
-  "settings.audit.elevation": "Cambia la duración de la confirmación de identidad"
+  "settings.audit.elevation": "Cambia la duración de la confirmación de identidad",
+  "settings.hub.timezone": "Zona horaria",
+  "settings.hub.timezone.server": "Servidor ({0})",
+  "settings.audit.hub_timezone": "Cambia la zona horaria del hub"
 }
