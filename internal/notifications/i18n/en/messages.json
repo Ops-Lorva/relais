@@ -30,6 +30,7 @@
   "notifications.detail.groupe": "Rights group",
   "notifications.detail.motif": "Reason",
   "notifications.detail.avant": "Before",
+  "notifications.detail.absent": "Away since",
   "notifications.detail.garder": "Archives kept",
   "notifications.detail.retirees": "Archives removed",
   "notifications.value.motif.baisse": "Retention lowered",

@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/Ops-Lorva/relais/internal/evenements"
 	"github.com/Ops-Lorva/relais/internal/i18n"
@@ -59,6 +60,17 @@ func rediger(langue string, e evenements.Evenement, boitier, site, utilisateur s
 	for _, k := range cles {
 		v := e.Detail[k]
 		if v == "" || detailsCaches[k] || ((k == "nom" || k == "site") && (v == boitier || v == site || v == utilisateur || v == acteur)) {
+			continue
+		}
+		if k == "absent" {
+			// Seconds away before a return (passerelle): told as the date the
+			// box was last seen, in the hub's time zone.
+			n, err := strconv.ParseInt(v, 10, 64)
+			if err != nil || n <= 0 || e.Quand.IsZero() {
+				continue
+			}
+			v = e.Quand.Add(-time.Duration(n) * time.Second).Format("2006-01-02 15:04 MST")
+			details = append(details, Detail{i18n.T(langue, "notifications.detail.absent"), v})
 			continue
 		}
 		details = append(details, Detail{traduit(langue, "notifications.detail."+k, k), traduit(langue, "notifications.value."+k+"."+v, v)})

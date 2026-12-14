@@ -30,6 +30,7 @@
   "notifications.detail.groupe": "Groupe de droits",
   "notifications.detail.motif": "Motif",
   "notifications.detail.avant": "Avant",
+  "notifications.detail.absent": "Absent depuis le",
   "notifications.detail.garder": "Archives gardées",
   "notifications.detail.retirees": "Archives retirées",
   "notifications.value.motif.baisse": "Rétention réduite",

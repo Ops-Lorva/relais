@@ -30,6 +30,7 @@
   "notifications.detail.groupe": "Grupo de permisos",
   "notifications.detail.motif": "Motivo",
   "notifications.detail.avant": "Antes",
+  "notifications.detail.absent": "Ausente desde el",
   "notifications.detail.garder": "Archivos conservados",
   "notifications.detail.retirees": "Archivos retirados",
   "notifications.value.motif.baisse": "Retención reducida",
