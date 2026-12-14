@@ -48,7 +48,7 @@
   "settings.hub.elevation.off": "Désactivée",
   "settings.error.elevation": "Confirmation d'identité : durée inconnue",
   "settings.audit.elevation": "Change la durée de la confirmation d'identité",
-  "settings.hub.timezone": "Fuseau horaire",
+  "settings.hub.timezone": "Fuseau des notifications",
   "settings.hub.timezone.server": "Serveur ({0})",
   "settings.audit.hub_timezone": "Change le fuseau horaire du hub"
 }

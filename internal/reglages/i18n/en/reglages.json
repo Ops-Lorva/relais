@@ -48,7 +48,7 @@
   "settings.hub.elevation.off": "Off",
   "settings.error.elevation": "Identity confirmation: unknown duration",
   "settings.audit.elevation": "Changed the identity confirmation window",
-  "settings.hub.timezone": "Time zone",
+  "settings.hub.timezone": "Notification time zone",
   "settings.hub.timezone.server": "Server ({0})",
   "settings.audit.hub_timezone": "Changes the hub time zone"
 }

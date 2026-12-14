@@ -20,7 +20,7 @@ func TestFuseauHubParDefaut(t *testing.T) {
 	}
 	corps := lirePage(mux, admin).Body.String()
 	for _, m := range []string{
-		`action="/settings/hub/timezone"`, `<label for="f-fuseau_hub">Fuseau horaire</label>`,
+		`action="/settings/hub/timezone"`, `<label for="f-fuseau_hub">Fuseau des notifications</label>`,
 		`<option value="" selected>Serveur (`, `<option value="America/Chicago">America/Chicago</option>`,
 	} {
 		if !strings.Contains(corps, m) {
