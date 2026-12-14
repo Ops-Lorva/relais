@@ -185,10 +185,7 @@ func (s *service) mettreEnFileWebhook(ctx context.Context, id int64, e evenement
 		k.Lien = strings.TrimSuffix(s.d.Cfg.URLPublique, "/") + lien(e)
 		texte += "\n" + k.Lien
 	}
-	acteur := e.Acteur
-	if acteur == "" {
-		acteur = i18n.T(c.Langue, "notifications.actor.system")
-	}
+	acteur := nomActeur(c.Langue, e.Acteur)
 	quand := e.Quand
 	if quand.IsZero() {
 		quand = s.maintenant()

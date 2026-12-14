@@ -15,8 +15,60 @@ import (
 	"github.com/Ops-Lorva/relais/internal/i18n"
 )
 
-// detailsCaches: details that only serve to build the link.
-var detailsCaches = map[string]bool{"execution": true, "operation": true, "connexion": true, "request": true}
+// detailsCaches: details that only serve to build the link, or that only
+// machines read (engine: which side renders a web screen).
+var detailsCaches = map[string]bool{"execution": true, "operation": true, "connexion": true, "request": true, "engine": true}
+
+// detailsCachesPar: details hidden for one event type only (reglages.modifies:
+// the internal settings counter).
+var detailsCachesPar = map[evenements.Type]map[string]bool{evenements.ReglagesModifies: {"version": true}}
+
+// acteurSysteme: the name some emitters give the system, in French; told
+// in the recipient's language.
+const acteurSysteme = "système"
+
+// raisons translate the reasons the boxes write in French
+// (scripts.isolement_reseau, boitier.profil_retour) whose form carries a
+// variable part, {0} in the translation.
+var raisons = []struct {
+	motif *regexp.Regexp
+	cle   string
+}{
+	{regexp.MustCompile(`^noyau (\S+) antérieur à 5\.7 :`), "notifications.reason.kernel_old"},
+	{regexp.MustCompile(`^cgroup v2 absent :`), "notifications.reason.no_cgroup2"},
+	{regexp.MustCompile(`^version du noyau illisible \((.*)\) :`), "notifications.reason.kernel_unreadable"},
+	{regexp.MustCompile(`^activation impossible : (.*)$`), "notifications.reason.activation"},
+}
+
+// valeur returns a detail's value as told to a recipient: its translation
+// (notifications.value.<clé>.<valeur>), a box's French reason translated,
+// otherwise the value itself.
+func valeur(langue, k, v string) string {
+	if t := traduit(langue, "notifications.value."+k+"."+v, ""); t != "" {
+		return t
+	}
+	if k == "raison" {
+		for _, r := range raisons {
+			if m := r.motif.FindStringSubmatch(v); m != nil {
+				args := make([]any, 0, len(m)-1)
+				for _, a := range m[1:] {
+					args = append(args, a)
+				}
+				return i18n.T(langue, r.cle, args...)
+			}
+		}
+	}
+	return v
+}
+
+// nomActeur returns the actor's name told to a recipient: the system in
+// their language.
+func nomActeur(langue, acteur string) string {
+	if acteur == "" || acteur == acteurSysteme {
+		return i18n.T(langue, "notifications.actor.system")
+	}
+	return acteur
+}
 
 // idDemandeCLI: the identifier of a command request (clirequests).
 var idDemandeCLI = regexp.MustCompile(`^c-[0-9a-f]{16}$`)
@@ -45,10 +97,7 @@ func rediger(langue string, e evenements.Evenement, boitier, site, utilisateur s
 	if boitier != "" && site != "" {
 		lieu += " · " + site
 	}
-	acteur := e.Acteur
-	if acteur == "" {
-		acteur = i18n.T(langue, "notifications.actor.system")
-	}
+	acteur := nomActeur(langue, e.Acteur)
 	base := "notifications.event." + string(e.Type)
 	sujet = i18n.T(langue, base+".subject", lieu, acteur, utilisateur)
 	phrase = i18n.T(langue, base+".text", lieu, acteur, utilisateur)
@@ -59,7 +108,7 @@ func rediger(langue string, e evenements.Evenement, boitier, site, utilisateur s
 	slices.Sort(cles)
 	for _, k := range cles {
 		v := e.Detail[k]
-		if v == "" || detailsCaches[k] || ((k == "nom" || k == "site") && (v == boitier || v == site || v == utilisateur || v == acteur)) {
+		if v == "" || detailsCaches[k] || detailsCachesPar[e.Type][k] || ((k == "nom" || k == "site") && (v == boitier || v == site || v == utilisateur || v == acteur)) {
 			continue
 		}
 		if k == "absent" {
@@ -73,7 +122,7 @@ func rediger(langue string, e evenements.Evenement, boitier, site, utilisateur s
 			details = append(details, Detail{i18n.T(langue, "notifications.detail.absent"), v})
 			continue
 		}
-		details = append(details, Detail{traduit(langue, "notifications.detail."+k, k), traduit(langue, "notifications.value."+k+"."+v, v)})
+		details = append(details, Detail{traduit(langue, "notifications.detail."+k, k), valeur(langue, k, v)})
 	}
 	return sujet, phrase, details
 }
