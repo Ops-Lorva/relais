@@ -98,7 +98,7 @@ Details:
 - Changing `RELAIS_WEBAUTHN_RP_ID` makes already enrolled passkeys unusable.
 - `RELAIS_WG_PORT` is changed together with the `ports:` line of the compose file.
 - `RELAIS_AGENT_APT_URL` and `RELAIS_AGENT_APT_KEY_FILE` are only for publishing your own agent packages.
-- The interface follows the time zone chosen in Settings › Devices, not `TZ`.
+- The interface and the dates written in notifications follow the time zone chosen in Settings › Devices, not `TZ`.
 - The jump host port and its published address can also be changed in Settings › Tunnel and jump host. The saved value wins over the variable. Keep the same number on both sides of `ports:` (`"2522:2522"`).
 
 ## 3. Reverse proxy and TLS

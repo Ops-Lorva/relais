@@ -157,11 +157,11 @@ func (s *service) contexteEvenement(ctx context.Context, e evenements.Evenement)
 }
 
 // dansFuseau returns e with its time in the hub's time zone
-// (reglages.FuseauNotifications): rediger writes its dates in e.Quand's
-// zone.
+// (reglages.Fuseau, the one the web pages display): rediger writes its
+// dates in e.Quand's zone.
 func (s *service) dansFuseau(ctx context.Context, e evenements.Evenement) evenements.Evenement {
 	if !e.Quand.IsZero() {
-		e.Quand = e.Quand.In(reglages.FuseauNotifications(ctx, s.d))
+		e.Quand = e.Quand.In(reglages.Fuseau(ctx, s.d))
 	}
 	return e
 }

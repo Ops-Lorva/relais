@@ -98,7 +98,7 @@ Précisions :
 - Changer `RELAIS_WEBAUTHN_RP_ID` rend inutilisables les passkeys déjà inscrites.
 - `RELAIS_WG_PORT` se change avec la ligne `ports:` du compose.
 - `RELAIS_AGENT_APT_URL` et `RELAIS_AGENT_APT_KEY_FILE` ne servent qu'à publier vos propres paquets de l'agent.
-- L'interface suit le fuseau choisi dans Réglages › Boîtiers, pas `TZ`.
+- L'interface et les dates écrites dans les notifications suivent le fuseau choisi dans Réglages › Boîtiers, pas `TZ`.
 - Le port du rebond et son adresse publiée se changent aussi dans Réglages › Tunnel et rebond. La valeur enregistrée passe devant la variable. Gardez le même numéro des deux côtés de `ports:` (`"2522:2522"`).
 
 ## 3. Proxy inverse et TLS

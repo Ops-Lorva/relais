@@ -115,3 +115,21 @@ func TestAffichageAuFuseauDuHub(t *testing.T) {
 		t.Fatalf("après le changement : %s", loc)
 	}
 }
+
+// TestSingleTimeZone: the page offers one time zone, the "Access and
+// system" card's; the hub's own setting and its route are gone.
+func TestSingleTimeZone(t *testing.T) {
+	d, mux := hub(t)
+	corps := lirePage(mux, admin).Body.String()
+	if n := strings.Count(corps, `id="f-fuseau`); n != 1 || !strings.Contains(corps, `<select class="sel" id="f-fuseau" name="fuseau">`) || strings.Contains(corps, "fuseau_hub") {
+		t.Errorf("%d menu(s) de fuseau :\n%s", n, corps)
+	}
+	if w := poster(mux, "/settings/hub/timezone", url.Values{"fuseau_hub": {"America/Chicago"}}, admin); w.Code != http.StatusNotFound && w.Code != http.StatusMethodNotAllowed {
+		t.Errorf("ancienne route : %d", w.Code)
+	}
+	var n int
+	d.DB.QueryRow(`SELECT COUNT(*) FROM reglages WHERE cle = 'fuseau_hub'`).Scan(&n)
+	if n != 0 {
+		t.Error("fuseau_hub écrit")
+	}
+}

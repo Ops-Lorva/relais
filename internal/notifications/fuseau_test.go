@@ -39,15 +39,38 @@ func chargesEnFile(t *testing.T, d *app.Deps) []charge {
 }
 
 // TestDatesInHubTimeZone: the dates written in a mail and a webhook's
-// text follow the hub's time zone setting; the webhook's timestamp stays
-// UTC and its raw detail untouched.
+// text follow the hub's time zone (reglages.fuseau, the one of the web
+// pages), the default one when unset or unreadable; a stray value of the
+// removed fuseau_hub setting is ignored. The webhook's timestamp stays UTC
+// and its raw detail untouched.
 func TestDatesInHubTimeZone(t *testing.T) {
+	for _, c := range []struct {
+		fuseau string // reglages.fuseau, "" when unset
+		date   string
+	}{
+		{"America/Chicago", "2026-12-12 04:16 CST"},
+		{"", "2026-12-12 11:16 CET"},
+		{"Mars/Olympus", "2026-12-12 11:16 CET"},
+	} {
+		t.Run(c.fuseau, func(t *testing.T) { datesEcrites(t, c.fuseau, c.date) })
+	}
+}
+
+// datesEcrites distributes a box's return with fuseau recorded ("": none)
+// and checks every queued message writes date.
+func datesEcrites(t *testing.T, fuseau, date string) {
+	t.Helper()
 	d := banc(t)
 	configurerSMTP(t, d, nouveauFauxSMTP(t, false))
 	_, srv := nouveauRecepteur(t, 204)
 	webhook(t, d, "Supervision", "json", srv.URL, evenements.BoitierEnLigne)
-	if _, err := d.DB.Exec(`INSERT INTO reglages (cle, valeur, chiffre) VALUES ('fuseau_hub', 'America/Chicago', 0)`); err != nil {
+	if _, err := d.DB.Exec(`INSERT INTO reglages (cle, valeur, chiffre) VALUES ('fuseau_hub', 'America/Denver', 0)`); err != nil {
 		t.Fatal(err)
+	}
+	if fuseau != "" {
+		if _, err := d.DB.Exec(`INSERT INTO reglages (cle, valeur, chiffre) VALUES ('fuseau', ?, 0)`, fuseau); err != nil {
+			t.Fatal(err)
+		}
 	}
 	boitier := int64(4)
 	e := evenements.Evenement{Type: evenements.BoitierEnLigne, BoitierID: &boitier,
@@ -61,7 +84,7 @@ func TestDatesInHubTimeZone(t *testing.T) {
 	}
 	for _, c := range charges {
 		if c.A != "" {
-			if !strings.Contains(c.Texte, "2026-12-12 04:16 CST") || !strings.Contains(c.HTML, "2026-12-12 04:16 CST") {
+			if !strings.Contains(c.Texte, date) || !strings.Contains(c.HTML, date) {
 				t.Errorf("mail à %s :\n%s", c.A, c.Texte)
 			}
 			continue
@@ -74,7 +97,7 @@ func TestDatesInHubTimeZone(t *testing.T) {
 		if err := json.Unmarshal(c.Corps, &j); err != nil {
 			t.Fatal(err)
 		}
-		if !strings.Contains(j.Texte, "2026-12-12 04:16 CST") || j.Quand != "2026-12-14T15:42:00Z" || j.Detail["absent"] != "192330" {
+		if !strings.Contains(j.Texte, date) || j.Quand != "2026-12-14T15:42:00Z" || j.Detail["absent"] != "192330" {
 			t.Errorf("webhook : %s", c.Corps)
 		}
 	}

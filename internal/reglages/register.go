@@ -46,7 +46,6 @@ func Register(mux *http.ServeMux, d *app.Deps) {
 	mux.HandleFunc("POST /settings", gerer(func(w http.ResponseWriter, r *http.Request) { modifier(w, r, d) }))
 	mux.HandleFunc("POST /settings/wifi/rotate", gerer(auth.ExigerElevation(d, func(w http.ResponseWriter, r *http.Request) { tournerWifi(w, r, d) })))
 	mux.HandleFunc("POST /settings/wifi/management", gerer(auth.ExigerElevation(d, func(w http.ResponseWriter, r *http.Request) { changerWifiGestion(w, r, d) })))
-	mux.HandleFunc("POST /settings/hub/timezone", gerer(func(w http.ResponseWriter, r *http.Request) { changerFuseauHub(w, r, d) }))
 	mux.HandleFunc("POST /settings/elevation", gerer(auth.ExigerElevationStricte(d, func(w http.ResponseWriter, r *http.Request) { changerElevation(w, r, d) })))
 	mux.HandleFunc("POST /devices/{id}/wifi", gerer(auth.ExigerElevation(d, func(w http.ResponseWriter, r *http.Request) { changerWifiBoitier(w, r, d) })))
 }
@@ -63,9 +62,6 @@ type vuePage struct {
 	Parc        int // non-revoked boxes
 	Retard      string
 	Fuseaux     []string
-	FuseauHub   string   // hub zone of the notifications, "" for the server's
-	FuseauxHub  []string // offered hub zones
-	Serveur     string   // the server's zone, as shown in the menu
 	DelaisCle   []int
 	Elevations  []choixElevation
 	Application []ligneApplication
@@ -90,8 +86,7 @@ func afficher(w http.ResponseWriter, r *http.Request, d *app.Deps, e etat, code 
 
 func afficherAvec(w http.ResponseWriter, r *http.Request, d *app.Deps, e etat, code int, message, nouveauMdp string) {
 	ctx := r.Context()
-	v := vuePage{etat: e, Fuseaux: Fuseaux, FuseauHub: fuseauHub(ctx, d), FuseauxHub: FuseauxHub, Serveur: fuseauServeur(),
-		DelaisCle: DelaisCle, Elevations: choixElevations(ctx), NouveauMdp: nouveauMdp}
+	v := vuePage{etat: e, Fuseaux: Fuseaux, DelaisCle: DelaisCle, Elevations: choixElevations(ctx), NouveauMdp: nouveauMdp}
 	// The counter follows the version in the database, not that of a refused
 	// form.
 	courante, err := lire(ctx, d)
