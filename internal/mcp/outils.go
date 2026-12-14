@@ -101,7 +101,7 @@ var catalogue = []outil{
 			"query": map[string]any{"type": "string", "maxLength": 100, "description": "Text to look for."}}, "site_id"),
 		faire: listerEquipements},
 	{Name: "get_equipment", Title: "Equipment details",
-		Description: "Details of one piece of equipment: identity, addresses, interfaces, rack position, the name of its linked credential (never its values) and its documented ports with label, mode, native and tagged networks, and what is connected on the other side.",
+		Description: "Details of one piece of equipment: identity, addresses, interfaces, rack position, the name of its linked credential (never its values) and its documented ports with label, mode, native and tagged networks, and what is connected on the other side. A router or firewall also lists its documented NAT rules; any equipment lists the enabled rules of the site's routers and firewalls that expose it (exposed_by).",
 		InputSchema: schema(map[string]any{"site_id": proprieteSite, "equipment_id": entierPositif("Equipment id, as returned by list_equipment.")}, "site_id", "equipment_id"),
 		faire:       lireEquipement},
 	{Name: "get_topology", Title: "Site topology",
@@ -566,25 +566,76 @@ func equipmentDetail(ctx context.Context, d *app.Deps, siteID, id int64) (any, e
 	if e.Identifiant != "" {
 		credentialID = e.IdentifiantID
 	}
+	// NAT rules, documented by hand on a router or firewall; the device each
+	// one leads to, when the site has one at its internal address.
+	type natRule struct {
+		ID                  int64  `json:"id"`
+		Name                string `json:"name"`
+		Kind                string `json:"kind"`
+		Protocol            string `json:"protocol"`
+		Outside             string `json:"outside,omitempty"`
+		ExternalPort        string `json:"external_port,omitempty"`
+		InternalAddress     string `json:"internal_address,omitempty"`
+		InternalEquipmentID int64  `json:"internal_equipment_id,omitempty"`
+		InternalEquipment   string `json:"internal_equipment,omitempty"`
+		InternalPort        string `json:"internal_port,omitempty"`
+		AllowedSource       string `json:"allowed_source,omitempty"`
+		SourceNetwork       string `json:"source_network,omitempty"`
+		TranslatedAddress   string `json:"translated_address,omitempty"`
+		Enabled             bool   `json:"enabled"`
+		Note                string `json:"note,omitempty"`
+	}
+	type exposure struct {
+		EquipmentID int64  `json:"equipment_id"`
+		Equipment   string `json:"equipment"`
+		RuleID      int64  `json:"rule_id"`
+		Rule        string `json:"rule"`
+		Exposed     string `json:"exposed"`
+	}
+	all, err := docsite.Equipements(ctx, d, siteID)
+	if err != nil {
+		return nil, err
+	}
+	var ln []natRule
+	if e.CarriesNAT() {
+		rules, err := docsite.NATRules(ctx, d, e, all)
+		if err != nil {
+			return nil, err
+		}
+		for _, r := range rules {
+			ln = append(ln, natRule{r.ID, r.Name, r.Kind, r.Protocol, r.Outside, r.ExternalPort, r.InternalAddress, r.Target, r.TargetName,
+				r.InternalPort, r.AllowedSource, r.SourceNetwork, r.TranslatedAddress, r.Enabled, r.Note})
+		}
+	}
+	exposures, err := docsite.Exposures(ctx, d, e, all)
+	if err != nil {
+		return nil, err
+	}
+	var lx []exposure
+	for _, x := range exposures {
+		lx = append(lx, exposure{x.EquipmentID, x.By, x.ID, x.Name, x.Exposed()})
+	}
 	return struct {
-		ID           int64    `json:"id"`
-		Name         string   `json:"name"`
-		Type         string   `json:"type"`
-		Brand        string   `json:"brand,omitempty"`
-		Model        string   `json:"model,omitempty"`
-		Serial       string   `json:"serial,omitempty"`
-		Address      string   `json:"address,omitempty"`
-		Addresses    []string `json:"addresses,omitempty"`
-		MAC          string   `json:"mac,omitempty"`
-		Note         string   `json:"note,omitempty"`
-		Credential   string   `json:"credential,omitempty"`
-		CredentialID int64    `json:"credential_id,omitempty"`
-		Rack         *baie    `json:"rack,omitempty"`
-		Interfaces   []iface  `json:"interfaces,omitempty"`
-		PortCount    int      `json:"port_count"`
-		Slots        []slot   `json:"slots,omitempty"`
-		Ports        []port   `json:"ports"`
-	}{e.ID, e.Nom, typeDe(e), e.Marque, e.Modele, e.NumeroSerie, e.Principale(), e.Adresses(), e.MAC, e.Note, e.Identifiant, credentialID, b, li, e.Ports, ls, lp}, nil
+		ID           int64      `json:"id"`
+		Name         string     `json:"name"`
+		Type         string     `json:"type"`
+		Brand        string     `json:"brand,omitempty"`
+		Model        string     `json:"model,omitempty"`
+		Serial       string     `json:"serial,omitempty"`
+		Address      string     `json:"address,omitempty"`
+		Addresses    []string   `json:"addresses,omitempty"`
+		MAC          string     `json:"mac,omitempty"`
+		Note         string     `json:"note,omitempty"`
+		Credential   string     `json:"credential,omitempty"`
+		CredentialID int64      `json:"credential_id,omitempty"`
+		Rack         *baie      `json:"rack,omitempty"`
+		Interfaces   []iface    `json:"interfaces,omitempty"`
+		PortCount    int        `json:"port_count"`
+		Slots        []slot     `json:"slots,omitempty"`
+		Ports        []port     `json:"ports"`
+		NATRules     []natRule  `json:"nat_rules,omitempty"`
+		ExposedBy    []exposure `json:"exposed_by,omitempty"`
+	}{e.ID, e.Nom, typeDe(e), e.Marque, e.Modele, e.NumeroSerie, e.Principale(), e.Adresses(), e.MAC, e.Note, e.Identifiant, credentialID, b, li, e.Ports, ls, lp, ln, lx}, nil
 }
 
 func lireTopologie(ctx context.Context, d *app.Deps, u *app.Utilisateur, brut json.RawMessage) (any, error) {

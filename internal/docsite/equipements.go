@@ -436,6 +436,14 @@ func ecrireEquipement(ctx context.Context, d *app.Deps, u *app.Utilisateur, s si
 	}
 	defer tx.Rollback()
 	if e.ID != 0 {
+		// Its NAT rules keep a router or firewall from becoming anything else.
+		if !e.CarriesNAT() {
+			if has, err := hasNATRules(ctx, tx, e.ID); err != nil {
+				return 0, err
+			} else if has {
+				return 0, ErrSaisie{"sitedoc.error.nat_type"}
+			}
+		}
 		res, err := tx.ExecContext(ctx, `UPDATE site_equipements SET nom = ?, type = ?, marque = ?, modele = ?, numero_serie = ?, mac = ?, ports = ?, identifiant_id = ?, note = ?, modifie_le = ?, variante = ?,
 			slots = CASE WHEN ? = 'panneau' THEN slots ELSE '' END
 			WHERE id = ? AND site_id = ? AND retire_le IS NULL`, e.Nom, e.Type, e.Marque, e.Modele, e.NumeroSerie, e.MAC, e.Ports, identifiant, e.Note, maintenant, e.Variante, e.Type, e.ID, s.ID)

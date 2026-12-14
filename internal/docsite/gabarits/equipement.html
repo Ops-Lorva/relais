@@ -29,6 +29,10 @@
 {{- if .Mini}}<div class="mini">{{range .Unites}}<span class="u" style="grid-row:{{.Ligne}}">{{.U}}</span>{{end}}
 {{- range .Mini}}{{if .Moi}}<span class="b moi" style="grid-row:{{.Ligne}} / span {{.Hauteur}}">{{.Nom}}</span>{{else if .ID}}<a class="b e" style="grid-row:{{.Ligne}} / span {{.Hauteur}}" href="{{$base}}/{{.ID}}">{{.Nom}}</a>{{else if .Reserve}}<span class="b r" style="grid-row:{{.Ligne}} / span {{.Hauteur}}">{{.Nom}}</span>{{else}}<span class="b" style="grid-row:{{.Ligne}}">{{t "sitedoc.rack.free_unit"}}</span>{{end}}{{end}}</div>
 {{- else}}<span class="muted">—</span>{{end}}</section>
+{{- /* Read-only: the rules of the site's routers and firewalls that lead
+     to this device. */}}
+{{- if .Exposures}}
+<section class="exposee">{{range .Exposures}}<div>{{t "sitedoc.nat.exposed_by"}} <a href="{{$base}}/{{.EquipmentID}}?vue=rules#rules">{{.By}}</a> {{t "sitedoc.nat.on"}} <span class="mono">{{.Exposed}}</span></div>{{end}}</section>{{end}}
 {{- if .Vu.Existe}}
 <details open><summary>{{t "sitedoc.survey"}} <span class="r mono"><a href="{{.Vu.Chemin}}">{{date .Vu.Le}}</a></span></summary><dl class="kv g"><dt>{{t "sitedoc.field.address"}}</dt><dd class="mono">{{$x.Adresse}}</dd>{{with .Vu.MAC}}<dt>{{t "sitedoc.field.mac"}}</dt><dd class="mono">{{.}}</dd>{{end}}</dl></details>
 {{- if .Vu.PortsLe}}
@@ -65,7 +69,8 @@
 {{- /* Ports and interfaces: a single list, logical interfaces first.
      "+ Ajouter" and removing a line go through the same submission as
      "Enregistrer les ports", without a script. */}}
-<section class="pan plein" id="ports"><header><h2>{{if .Double}}{{t "sitedoc.field.ports"}}{{else}}{{t "sitedoc.ports.title"}}{{end}}</h2>{{if $x.Ports}}<span class="badge mono">{{$x.Branches}}/{{$x.Ports}}</span>{{end}}
+{{- if eq .Tab "rules"}}{{template "nat-regles" $}}{{else}}
+<section class="pan plein" id="ports"><header>{{if .NAT}}{{template "nat-onglets" .}}{{else}}<h2>{{if .Double}}{{t "sitedoc.field.ports"}}{{else}}{{t "sitedoc.ports.title"}}{{end}}</h2>{{end}}{{if $x.Ports}}<span class="badge mono">{{$x.Branches}}/{{$x.Ports}}</span>{{end}}
 {{- if .Ecrit}}<div class="r"><button class="btn sm pri enr" type="submit" form="f-ports">{{t "sitedoc.ports.save"}}</button>
 {{- if not .Modulaire}}
 <details class="menu"><summary class="btn sm"><span class="plus-i">+</span>{{if .Double}}{{t "sitedoc.field.ports"}}{{else}}{{t "sitedoc.add"}}{{end}} ▾</summary><div class="card"><div class="plist">
@@ -120,7 +125,7 @@
 {{- else}}<div class="empty">{{t "sitedoc.ports.none"}}</div>{{end}}
 </fieldset>{{if $.Utilisateur.IsClient}}</div>{{else}}</form>{{end}}
 {{- if .Cibles}}<datalist id="eq-cibles">{{range .Cibles}}<option value="{{.Texte}}">{{end}}</datalist>{{end}}
-</section>
+</section>{{end}}
 {{- end}}
 </div>{{if .ModelesCatalogue}}
 <script src="/static/js/modele.js" defer></script>{{end}}{{end}}{{end}}
@@ -128,5 +133,48 @@
      free text, and its port; the displayed link goes in a hidden field. */}}
 {{define "lien"}}<span class="lien2"><span class="cherche"><svg aria-hidden="true"><use href="#i-search"/></svg><input class="cell" type="text" name="n{{.Champ}}_{{.Numero}}" value="{{.Texte}}" list="eq-cibles" placeholder="{{t "sitedoc.ports.target"}}" aria-label="{{.Nom}} {{.PortNom}}"></span><input class="cell mono" type="text" name="p{{.Champ}}_{{.Numero}}" value="{{.Lien.PortTexte}}" placeholder="{{t "sitedoc.field.port"}}" aria-label="{{t "sitedoc.field.port"}} {{.Nom}} {{.PortNom}}">
 {{- if .Chemin}}<input type="hidden" name="v{{.Champ}}_{{.Numero}}" value="{{.Lien.Valeur}}"><a class="ic" href="{{.Chemin}}" title="{{.Lien.Nom}}" aria-label="{{.Lien.Nom}}">→</a>{{else}}<span></span>{{end}}</span>{{end}}
+{{- /* Tabs of a router's or firewall's sheet: its ports or its NAT rules,
+     one at a time; the tab is kept in the URL (?vue=rules). */}}
+{{define "nat-onglets"}}{{$p := print .Site.CheminEquipements "/" .E.ID}}<nav class="seg" aria-label="{{.E.Nom}}"><a href="{{$p}}#ports"{{if eq .Tab "ports"}} aria-current="page"{{end}}>{{t "sitedoc.field.ports"}}</a><a href="{{$p}}?vue=rules#rules"{{if eq .Tab "rules"}} aria-current="page"{{end}}>{{t "sitedoc.nat.rules"}}</a></nav>{{end}}
+{{- /* NAT rules: a compact list; each rule's window (and the creation one)
+     opened by fenetre.js, or returned open by the server (?rule=…
+     without a script, input refused). Only the fields of the chosen kind
+     are shown (data-k, relais.css) and kept (NATRule.validate). */}}
+{{define "nat-regles"}}{{$m := .Message}}{{with .Donnees}}{{$d := .}}{{$base := .Site.CheminEquipements}}{{$p := print $base "/" .E.ID}}
+<section class="pan plein" id="rules"><header>{{template "nat-onglets" .}}{{if .Rules}}<span class="badge mono">{{len .Rules}}</span>{{end}}
+{{- if .NATWindows}}<div class="r"><a class="btn sm" href="{{$p}}?vue=rules&amp;rule=new#rules" data-ouvre="nat-0"><span class="plus-i">+</span>{{t "sitedoc.nat.rule"}}</a></div>{{end}}</header>
+{{- if .Rules}}
+<div class="tw"><table class="t dense lnat"><thead><tr><th>{{t "sitedoc.field.name"}}</th><th>{{t "sitedoc.field.type"}}</th><th>{{t "sitedoc.nat.outside_inside"}}</th><th>{{t "sitedoc.nat.state"}}</th></tr></thead>
+<tbody>
+{{- range .Rules}}
+<tr><td>{{if $d.NATWindows}}<a class="rl" href="{{$p}}?vue=rules&amp;rule={{.ID}}#rules" data-ouvre="nat-{{.ID}}">{{.Name}}</a>{{else}}{{.Name}}{{end}}</td>
+<td>{{t (print "sitedoc.nat.kind." .Kind)}}{{if ne .Protocol "any"}} · {{t (print "sitedoc.nat.protocol." .Protocol)}}{{end}}</td>
+<td><span class="mono">{{.Outer}}</span> → {{if eq .Kind "outbound"}}{{with .Outside}}<span class="mono">{{.}}</span> · {{end}}{{with .TranslatedAddress}}<span class="mono">{{.}}</span>{{else}}<span class="muted">{{t "sitedoc.nat.interface_address"}}</span>{{end}}{{else if .Target}}<a class="mono" href="{{$base}}/{{.Target}}">{{.Inner}}</a>{{else}}<span class="mono">{{.Inner}}</span>{{end}}</td>
+<td>{{if .Enabled}}<span class="badge ok">{{t "sitedoc.nat.enabled"}}</span>{{else}}<span class="badge">{{t "sitedoc.nat.disabled"}}</span>{{end}}</td></tr>
+{{- end}}
+</tbody></table></div>
+{{- else}}<div class="empty">{{t "sitedoc.nat.none"}}</div>{{end}}
+{{- range .NATWindows}}{{$r := .Rule}}{{$act := print $p "/nat/new"}}{{if $r.ID}}{{$act = print $p "/nat/" $r.ID}}{{end}}
+<dialog class="dlg" id="{{.Key}}" data-fenetre{{if .Open}} open{{end}}><form class="nat" method="post" action="{{$act}}" autocomplete="off">
+<header><h3>{{if $r.ID}}{{t "sitedoc.edit.title" .Name}}{{else}}{{t "sitedoc.nat.new"}}{{end}}</h3><a class="x" href="{{$p}}?vue=rules#rules" data-fermer aria-label="{{t "sitedoc.rack.close"}}">×</a></header>
+<div class="corps">{{if .Open}}{{with $m}}<div><span class="badge ko">{{.}}</span></div>{{end}}{{end}}<div class="champs c2">
+<label class="lt"><span>{{t "sitedoc.field.name"}}</span><input class="in" type="text" name="name" value="{{$r.Name}}" required></label>
+<label><span>{{t "sitedoc.field.type"}}</span><select class="sel" name="kind">{{range $d.Kinds}}<option value="{{.}}"{{if eq . $r.Kind}} selected{{end}}>{{t (print "sitedoc.nat.kind." .)}}</option>{{end}}</select></label>
+<label data-k="port-forward outbound"><span>{{t "sitedoc.nat.protocol"}}</span><select class="sel" name="protocol">{{range $d.Protocols}}<option value="{{.}}"{{if eq . $r.Protocol}} selected{{end}}>{{t (print "sitedoc.nat.protocol." .)}}</option>{{end}}</select></label>
+<label class="lt"><span>{{t "sitedoc.nat.outside"}}</span><input class="in mono" type="text" name="outside" value="{{$r.Outside}}" placeholder="WAN" spellcheck="false"></label>
+<label data-k="port-forward"><span>{{t "sitedoc.nat.external_port"}}</span><input class="in mono" type="text" name="external_port" value="{{$r.ExternalPort}}" placeholder="443" spellcheck="false"></label>
+<label data-k="port-forward"><span>{{t "sitedoc.nat.internal_port"}}</span><input class="in mono" type="text" name="internal_port" value="{{$r.InternalPort}}" placeholder="{{or $r.ExternalPort "443"}}" spellcheck="false"></label>
+<label class="lt" data-k="port-forward one-to-one"><span>{{t "sitedoc.nat.internal_address"}}</span><input class="in mono" type="text" name="internal_address" value="{{$r.InternalAddress}}"{{if $d.Addresses}} list="nat-adresses"{{end}} spellcheck="false"></label>
+<label class="lt" data-k="port-forward one-to-one"><span>{{t "sitedoc.nat.allowed_source"}}</span><input class="in mono" type="text" name="allowed_source" value="{{$r.AllowedSource}}" placeholder="{{t "sitedoc.nat.any_source"}}" spellcheck="false"></label>
+<label data-k="outbound"><span>{{t "sitedoc.nat.source_network"}}</span><input class="in mono" type="text" name="source_network" value="{{$r.SourceNetwork}}" placeholder="192.0.2.0/24" spellcheck="false"></label>
+<label data-k="outbound"><span>{{t "sitedoc.nat.translated_address"}}</span><input class="in mono" type="text" name="translated_address" value="{{$r.TranslatedAddress}}" placeholder="{{t "sitedoc.nat.interface_address"}}" spellcheck="false"></label>
+<div class="chk lt"><label><input type="checkbox" name="enabled" value="1"{{if $r.Enabled}} checked{{end}}>{{t "sitedoc.nat.enabled"}}</label></div>
+<label class="lt"><span>{{t "sitedoc.field.note"}}</span><textarea class="in" name="note" rows="2">{{$r.Note}}</textarea></label>
+</div></div>
+<footer>{{if $r.ID}}<details class="conf"><summary class="btn danger">{{t "sitedoc.retire"}}</summary><button class="btn sm danger" type="submit" formaction="{{$act}}/retire" formnovalidate>{{t "sitedoc.retire.confirm" .Name}}</button></details>{{end}}<div class="r"><a class="btn" href="{{$p}}?vue=rules#rules" data-fermer>{{t "sitedoc.cancel"}}</a><button class="btn pri" type="submit">{{if $r.ID}}{{t "sitedoc.save"}}{{else}}{{t "sitedoc.create"}}{{end}}</button></div></footer>
+</form></dialog>
+{{- end}}
+{{- if and .NATWindows .Addresses}}<datalist id="nat-adresses">{{range .Addresses}}<option value="{{.Adresse}}">{{.Lieu}}</option>{{end}}</datalist>{{end}}
+</section>{{end}}{{end}}
 {{template "contenu" .}}
 {{define "scripts"}}<script src="/static/js/reveler.js"></script>{{end}}

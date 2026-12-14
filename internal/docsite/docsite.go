@@ -1,9 +1,10 @@
 // Package docsite is the documentation of a site, entered by hand: its
 // networks (VLAN, subnet, gateway, DHCP range), its Wi-Fi networks and
-// its devices (generic sheet, ports and what is plugged into them), from
-// which the topology of its infrastructure is deduced. Nothing is
-// surveyed automatically. Anyone who sees the site reads it; the right
-// "Documenter le site" (droits.SiteDocumenter) writes it. The pages live
+// its devices (generic sheet, ports and what is plugged into them, NAT
+// rules of a router or firewall), from which the topology of its
+// infrastructure is deduced. Nothing is surveyed automatically. Anyone
+// who sees the site reads it; the right "Documenter le site"
+// (droits.SiteDocumenter) writes it. The pages live
 // under /sites/{id}/networks, /wifi, /equipment, /topology and /racks.
 package docsite
 
@@ -82,6 +83,9 @@ func Register(mux *http.ServeMux, d *app.Deps) {
 	mux.HandleFunc("POST /sites/{id}/equipment/{oid}/ports", ecrire(portsEnregistrer))
 	mux.HandleFunc("POST /sites/{id}/equipment/{oid}/slots", ecrire(slotsEnregistrer))
 	mux.HandleFunc("POST /sites/{id}/equipment/{oid}/retire", ecrire(equipementRetirer))
+	mux.HandleFunc("POST /sites/{id}/equipment/{oid}/nat/new", ecrire(natSave))
+	mux.HandleFunc("POST /sites/{id}/equipment/{oid}/nat/{rid}", ecrire(natSave))
+	mux.HandleFunc("POST /sites/{id}/equipment/{oid}/nat/{rid}/retire", ecrire(natRetire))
 	mux.HandleFunc("GET /sites/{id}/topology", avec(topologiePage))
 	mux.HandleFunc("GET /sites/{id}/racks", avec(baiesPage))
 	mux.HandleFunc("GET /sites/{id}/racks/new", ecrire(baiePage))

@@ -154,6 +154,11 @@ details.acc[open]>summary::after{content:"▾"}
 .baie-dlg .m{display:none;gap:8px}
 .baie-dlg form:has([value=place]:checked) .m-place,.baie-dlg form:has([value=add]:checked) .m-add,.baie-dlg form:has([value=reserve]:checked) .m-reserve{display:flex}
 .dlg form:has([name=securite] [value=ouvert]:checked) .wifi-mdp{display:none}
+/* NAT rule window: only the fields of the chosen kind (data-k). */
+.dlg form.nat:has([name=kind] [value=port-forward]:checked) [data-k]:not([data-k~=port-forward]),
+.dlg form.nat:has([name=kind] [value=one-to-one]:checked) [data-k]:not([data-k~=one-to-one]),
+.dlg form.nat:has([name=kind] [value=outbound]:checked) [data-k]:not([data-k~=outbound]){display:none}
+.cote>.exposee{display:flex;flex-direction:column;gap:4px;font-size:13px}
 .baie-dlg .m .in,.baie-dlg .m .sel{flex:1 1 0;min-width:0;height:34px;box-sizing:border-box}
 .baie-dlg .us{display:flex;gap:8px;align-items:center}
 .baie-dlg .us .in{width:84px;height:34px;box-sizing:border-box}

@@ -263,6 +263,19 @@ type equipementDonnees struct {
 	Valeurs identifiants.BlocValeurs
 	Image   bool
 	Ecrit   bool
+	// NAT: a router or firewall, whose sheet switches between its ports and
+	// its NAT rules; Tab: the one shown (tabPorts, tabRules). NATWindows:
+	// the creation window then each rule's, empty without the right to
+	// document. Exposures: the other devices' rules that lead to this one.
+	NAT        bool
+	Tab        string
+	Rules      []NATRule
+	NATWindows []natWindow
+	Kinds      []string
+	Protocols  []string
+	Exposures  []Exposure
+	// Addresses: the other devices' addresses, offered as inside address.
+	Addresses []adresseSituee
 }
 
 // portOuvert is a network port seen open by a survey; Service: its usual
@@ -340,6 +353,12 @@ func miniElevation(e Equipement, b Baie, l []Equipement, reserves []Reserve) (li
 }
 
 func afficherEquipement(w http.ResponseWriter, r *http.Request, d *app.Deps, s site, e Equipement, erreur error) {
+	showEquipment(w, r, d, s, e, nil, erreur)
+}
+
+// showEquipment returns the sheet; rule: a NAT rule's refused input, the
+// sheet returned on its rules with that rule's window open.
+func showEquipment(w http.ResponseWriter, r *http.Request, d *app.Deps, s site, e Equipement, rule *NATRule, erreur error) {
 	ctx := r.Context()
 	x := equipementDonnees{Site: s, E: e, Types: TypesFormulaire, Connecteurs: Connecteurs, Modes: Modes, Supports: Supports, Double: len(Faces(e.Type)) > 1,
 		Modulaire: e.Modular(), NextSlot: "A", Ecrit: app.UtilisateurDe(ctx).Peut(droits.SiteDocumenter)}
@@ -438,6 +457,31 @@ func afficherEquipement(w http.ResponseWriter, r *http.Request, d *app.Deps, s s
 				return
 			}
 			x.Mini, x.Unites = miniElevation(e, b, autres, reserves)
+		}
+		if x.Exposures, err = Exposures(ctx, d, e, autres); err != nil {
+			erreurInterne(w, r, err)
+			return
+		}
+		if e.CarriesNAT() {
+			x.NAT, x.Tab = true, tabPorts
+			if rule != nil || r.URL.Query().Get("vue") == tabRules {
+				x.Tab = tabRules
+			}
+			if x.Rules, err = NATRules(ctx, d, e, autres); err != nil {
+				erreurInterne(w, r, err)
+				return
+			}
+			if x.Ecrit {
+				x.NATWindows, x.Kinds, x.Protocols = natWindows(r, x.Rules, rule), NATKinds, NATProtocols
+				for _, a := range autres {
+					if a.ID == e.ID {
+						continue
+					}
+					for _, v := range a.Adresses() {
+						x.Addresses = append(x.Addresses, adresseSituee{v, a.NomSur(v)})
+					}
+				}
+			}
 		}
 	}
 	titre := e.Nom

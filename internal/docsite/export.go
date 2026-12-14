@@ -293,6 +293,42 @@ func ecrireClasseur(w http.ResponseWriter, r *http.Request, d *app.Deps, s site,
 		lignesReseaux = append(lignesReseaux, []classeur.Cellule{vers(f, t("sitedoc.export.no_network")), classeur.T(""), classeur.T(""), classeur.N(len(sansReseau)), classeur.T("")})
 	}
 
+	// The NAT rules of the routers and firewalls go with the devices.
+	if choix["equipements"] {
+		rules, err := SiteNATRules(ctx, d, s.ID, equipements)
+		if err != nil {
+			erreurInterne(w, r, err)
+			return
+		}
+		if len(rules) > 0 {
+			nom := map[int64]string{}
+			for _, e := range equipements {
+				nom[e.ID] = e.Nom
+			}
+			f := c.Feuille(t("sitedoc.nat.sheet"), 20, 24, 20, 10, 20, 12, 18, 20, 12, 26, 18, 18, 10, 40)
+			f.Onglet = ongletEquipements
+			retour(f)
+			var lignes [][]classeur.Cellule
+			for _, x := range rules {
+				translated, state := x.TranslatedAddress, t("sitedoc.nat.enabled")
+				if x.Kind == NATOutbound && translated == "" {
+					translated = t("sitedoc.nat.interface_address")
+				}
+				if !x.Enabled {
+					state = t("sitedoc.nat.disabled")
+				}
+				lignes = append(lignes, []classeur.Cellule{classeur.T(nom[x.EquipmentID]), classeur.T(x.Name), classeur.T(t("sitedoc.nat.kind." + x.Kind)),
+					classeur.T(t("sitedoc.nat.protocol." + x.Protocol)), classeur.T(x.Outside), classeur.T(x.ExternalPort), classeur.T(x.InternalAddress),
+					classeur.T(x.TargetName), classeur.T(x.InternalPort), classeur.T(x.AllowedSource), classeur.T(x.SourceNetwork), classeur.T(translated),
+					classeur.T(state), classeur.T(x.Note)})
+			}
+			f.Table([]string{t("sitedoc.field.equipment"), t("sitedoc.field.name"), t("sitedoc.field.type"), t("sitedoc.nat.protocol"), t("sitedoc.nat.outside"),
+				t("sitedoc.nat.external_port"), t("sitedoc.nat.internal_address"), t("sitedoc.field.equipment"), t("sitedoc.nat.internal_port"),
+				t("sitedoc.nat.allowed_source"), t("sitedoc.nat.source_network"), t("sitedoc.nat.translated_address"), t("sitedoc.nat.state"), t("sitedoc.field.note")}, lignes)
+			autres = append(autres, []classeur.Cellule{vers(f, f.Nom), classeur.N(len(rules))})
+		}
+	}
+
 	// brassage writes the documented ports of the devices of l into the
 	// sheet returned by feuille, requested if there is a line to write;
 	// returns the number of lines written.
