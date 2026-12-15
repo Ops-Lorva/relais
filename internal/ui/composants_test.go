@@ -39,7 +39,7 @@ type teteSite struct {
 	Reseaux, Equipements, Baies, Profils    int
 	EnLigne                                 int
 	Seul                                    string
-	Admin, Valeurs                          bool
+	Admin, Valeurs, VoitFichiers            bool
 	Onglet                                  string
 	Client                                  bool
 }
@@ -174,7 +174,7 @@ func TestTeteBoitierComposant(t *testing.T) {
 }
 
 func TestTeteSiteComposant(t *testing.T) {
-	html := composant(t, "site", "/", teteSite{ID: 2, Nom: "Cabinet Est", Boitiers: 2, EnLigne: 1, Fichiers: 5, Identifiants: 1, Acces: 3, Profils: 4, Admin: true, Onglet: "files"})
+	html := composant(t, "site", "/", teteSite{ID: 2, Nom: "Cabinet Est", Boitiers: 2, EnLigne: 1, Fichiers: 5, Identifiants: 1, Acces: 3, Profils: 4, Admin: true, VoitFichiers: true, Onglet: "files"})
 	dansLOrdre(t, html, `<header class="tete-site"><div class="crumb"><a href="/sites">Sites</a></div>`, `<h1>Cabinet Est</h1>`,
 		`<span class="st"><span class="dot ok"></span>1/2 en ligne</span>`, `href="/sites/2/export.xlsx" data-ouvre="exporter">`,
 		`<a class="btn" href="/sites/2/edit">Modifier</a>`, `href="/sites/2">Aperçu</a>`,

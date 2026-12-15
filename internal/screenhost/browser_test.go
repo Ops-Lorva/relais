@@ -37,8 +37,8 @@ type fakeChrome struct {
 	// called, in order.
 	protocol string
 	status   float64
-	params map[string][]map[string]any
-	wmu    sync.Mutex
+	params   map[string][]map[string]any
+	wmu      sync.Mutex
 }
 
 // dup returns a copy of f's descriptor: the session closes its own copy
