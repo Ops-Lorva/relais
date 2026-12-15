@@ -10,7 +10,7 @@ import (
 )
 
 // TestAddTelnetElevated: declaring a telnet address follows the SSH rule:
-// adresses.gerer or ssh.libre, under an elevated session; private IPv4
+// adresses.gerer or ssh.declare, under an elevated session; private IPv4
 // address only, port 23 by default, once per box; logged. The same
 // address may be declared for SSH and for telnet.
 func TestAddTelnetElevated(t *testing.T) {
@@ -71,10 +71,10 @@ func TestAddTelnetElevated(t *testing.T) {
 	}
 }
 
-// TestAddTelnetWithSSHLibre: the ssh.libre right declares telnet too.
-func TestAddTelnetWithSSHLibre(t *testing.T) {
+// TestAddTelnetWithSSH: the SSH right (ssh.declare) declares telnet too.
+func TestAddTelnetWithSSH(t *testing.T) {
 	b := nouveauBanc(t)
-	if _, err := b.d.DB.Exec(`INSERT INTO groupe_droits (groupe_id, droit, accorde_le) VALUES (2, 'ssh.libre', 2)`); err != nil {
+	if _, err := b.d.DB.Exec(`INSERT INTO groupe_droits (groupe_id, droit, accorde_le) VALUES (2, 'ssh.declare', 2)`); err != nil {
 		t.Fatal(err)
 	}
 	if w := b.poster(lea.ID, true, "/devices/1/connections/telnet", url.Values{"adresse": {"10.20.30.52"}}); w.Code != http.StatusSeeOther {

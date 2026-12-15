@@ -30,7 +30,7 @@
 <div class="webetat"><span data-etat role="status" aria-live="polite"></span></div>
 </form>
 {{- if .Pret}}
-<div class="webecran" data-web data-boitier="{{.Tete.ID}}" data-opening="{{t "web.opening"}}" data-closed="{{t "web.end.closed"}}" data-failed="{{t "web.end.unavailable"}}" data-refused="{{t "web.refused"}}"></div>
+<div class="webecran" data-web data-boitier="{{.Tete.ID}}" data-opening="{{t "web.opening"}}" data-closed="{{t "web.end.closed"}}" data-failed="{{t "web.end.failed"}}" data-refused="{{t "web.refused"}}"></div>
 <dialog class="dlg" data-fill-dialog><form method="dialog">
 <header><h3>{{t "web.credentials"}}</h3></header>
 <div class="corps"><p data-fill-question></p></div>

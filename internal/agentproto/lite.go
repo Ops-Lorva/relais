@@ -50,8 +50,8 @@ var liteMessages = map[string]bool{
 func LiteMessageAllowed(t string) bool { return liteMessages[t] }
 
 // LiteStreamAllowed says whether a lite box serves the stream o: a shell,
-// a tcp stream to a device's private address (never CibleSSH: the jump
-// would land on the host's own sshd), or a web screen on a device's page.
+// a tcp stream to a literal address (CibleValide; never CibleSSH: the
+// jump would land on the host's own sshd), or a web screen (CibleWeb).
 // Never a console.
 func LiteStreamAllowed(o OuvrirFlux) bool {
 	switch o.Type {

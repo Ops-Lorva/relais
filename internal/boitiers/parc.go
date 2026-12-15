@@ -215,6 +215,8 @@ type vueParc struct {
 	Q        string
 	Sel      *panneau
 	Admin    bool
+	// Console: console.ouvrir, the consoles of the list are links.
+	Console bool
 }
 
 // panneau is a box's detail in the side panel (?sel=).
@@ -223,6 +225,9 @@ type panneau struct {
 	ViaTunnel  bool
 	Connexions []connexion
 	Activite   []activite
+	// The functions the account may open from the panel: the box's shell
+	// (console.ouvrir), network tools.
+	Shell, Outils bool
 }
 
 // connexion is a connection of a box, with its terminal's address.
@@ -232,6 +237,9 @@ type connexion struct {
 	// address, pre-selected in the form only while none is set; never
 	// used to run anything.
 	Suggested string
+	// Permis: the account has the right of its terminal (console.ouvrir
+	// for a console, ssh.declare otherwise).
+	Permis bool
 }
 
 // C returns the terminal's c parameter: "console1", "ssh:192.0.2.10".
@@ -242,9 +250,10 @@ func (c connexion) C() string {
 	return c.Valeur
 }
 
-// Ouvrable says whether the connection's terminal can open.
+// Ouvrable says whether the connection's terminal can open, for the
+// account it was read for.
 func (c connexion) Ouvrable(enLigne bool) bool {
-	return enLigne && c.Etat != "none"
+	return enLigne && c.Etat != "none" && c.Permis
 }
 
 // activite is a recent execution of the box.
@@ -253,11 +262,16 @@ type activite struct {
 	Script, Connexion string
 }
 
-func lireConnexions(ctx context.Context, d *app.Deps, id int64) ([]connexion, error) {
+// lireConnexions reads the connections of box id, as u may open them.
+func lireConnexions(ctx context.Context, d *app.Deps, u *app.Utilisateur, id int64) ([]connexion, error) {
 	l, err := connexions.Liste(ctx, d, id)
 	cs := make([]connexion, len(l))
 	for i, c := range l {
-		cs[i] = connexion{Connexion: c}
+		droit := droits.SSHDeclare
+		if c.Type == "console" {
+			droit = droits.ConsoleOuvrir
+		}
+		cs[i] = connexion{Connexion: c, Permis: u.Peut(droit)}
 	}
 	return cs, err
 }
@@ -306,7 +320,7 @@ func pageParc(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 		erreurInterne(w, r, err)
 		return
 	}
-	v := vueParc{Total: len(bs), Admin: u.Peut(droits.BoitiersGerer)}
+	v := vueParc{Total: len(bs), Admin: u.Peut(droits.BoitiersGerer), Console: u.Peut(droits.ConsoleOuvrir)}
 	var bureau site
 	for _, s := range ss {
 		if auth.PeutVoirSite(u, &s.ID) {
@@ -350,7 +364,7 @@ func pageParc(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	}
 	if id, err := strconv.ParseInt(q.Get("sel"), 10, 64); err == nil {
 		if i := slices.IndexFunc(bs, func(b boitier) bool { return b.ID == id }); i >= 0 {
-			if v.Sel, err = lirePanneau(ctx, d, bs[i]); err != nil {
+			if v.Sel, err = lirePanneau(ctx, d, u, bs[i]); err != nil {
 				erreurInterne(w, r, err)
 				return
 			}
@@ -359,11 +373,13 @@ func pageParc(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	ui.Afficher(w, r, gabarits, "parc", ui.Page{Titre: i18n.TC(ctx, "devices.list.title"), Nav: "boitiers", Donnees: v})
 }
 
-// lirePanneau reads the box's connections and last two executions.
-func lirePanneau(ctx context.Context, d *app.Deps, b boitier) (*panneau, error) {
-	p := &panneau{boitier: b, ViaTunnel: b.EnLigne && d.Agents.ViaTunnel(b.ID)}
+// lirePanneau reads the box's connections and last two executions, for
+// u.
+func lirePanneau(ctx context.Context, d *app.Deps, u *app.Utilisateur, b boitier) (*panneau, error) {
+	p := &panneau{boitier: b, ViaTunnel: b.EnLigne && d.Agents.ViaTunnel(b.ID),
+		Shell: u.Peut(droits.ConsoleOuvrir), Outils: u.Peut(droits.OutilsLancer)}
 	var err error
-	if p.Connexions, err = lireConnexions(ctx, d, b.ID); err != nil {
+	if p.Connexions, err = lireConnexions(ctx, d, u, b.ID); err != nil {
 		return nil, err
 	}
 	rows, err := d.DB.QueryContext(ctx, `SELECT IFNULL(e.debut, 0), COALESCE(s.nom, e.slug, ''), IFNULL(e.connexion, '')

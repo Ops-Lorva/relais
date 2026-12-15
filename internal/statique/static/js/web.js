@@ -162,7 +162,6 @@ if (el && barre) {
       let m;
       try { m = JSON.parse(e.data); } catch (err) { return; }
       if (m.state) afficher(m.state);
-      if (m.reopen) ouvrir(m.reopen);
       if (m.refused) dire(el.dataset.refused);
     });
     ws.addEventListener('close', () => {

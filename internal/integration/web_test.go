@@ -97,8 +97,9 @@ func (n *navigateur) ouvrirWeb(boitierID int64, adresse string) (*websocket.Conn
 // TestBoutEnBoutWeb: hub, real agent and test screen service. The site's
 // technician opens the Web tab on a private address: the RFB stream goes
 // both ways, the opening appears in the history, a second screen is
-// refused while the first is open. A public address, a technician of
-// another site and a box without a browser are refused.
+// refused while the first is open; a public address opens too. A name,
+// loopback, a technician of another site and a box without a browser are
+// refused.
 func TestBoutEnBoutWeb(t *testing.T) {
 	h, err := demarrerHub(t, t.TempDir(), cleA, "")
 	if err != nil {
@@ -128,10 +129,18 @@ func TestBoutEnBoutWeb(t *testing.T) {
 	}
 	exiger(t, "onglet Web d'un autre site", etranger.get(fmt.Sprintf("/devices/%d/web", id)), http.StatusNotFound)
 
-	// Refusal before any opening: public address, name, other site.
-	for _, adresse := range []string{"http://example.com/", "8.8.8.8", "switch.local", "127.0.0.1"} {
-		if _, res, err := tech.ouvrirWeb(id, adresse); err == nil || res == nil || res.StatusCode != http.StatusBadRequest {
-			t.Errorf("%s : %v, %v", adresse, res, err)
+	// Refusal before any opening, its reason as the close reason: name,
+	// loopback; other site.
+	for _, adresse := range []string{"http://example.com/", "switch.local", "127.0.0.1"} {
+		ws, _, err := tech.ouvrirWeb(id, adresse)
+		if err != nil {
+			t.Fatalf("%s : %v", adresse, err)
+		}
+		ctx, annuler := context.WithTimeout(context.Background(), delaiEtape)
+		_, _, err = ws.Read(ctx)
+		annuler()
+		if websocket.CloseStatus(err) != 4000 || !strings.Contains(err.Error(), "Adresse refusée") {
+			t.Errorf("%s : %v", adresse, err)
 		}
 	}
 	if _, res, err := etranger.ouvrirWeb(id, "10.20.0.1"); err == nil || res == nil || res.StatusCode != http.StatusNotFound {
@@ -207,6 +216,21 @@ func TestBoutEnBoutWeb(t *testing.T) {
 		_, _, err = ws3.Read(ctx)
 		return websocket.CloseStatus(err) == 4000 && strings.Contains(err.Error(), "Chromium")
 	})
+
+	// A public address: the box's routing decides.
+	if _, _, err := tech.ouvrirWeb(id, "74.95.233.166"); err != nil {
+		t.Fatalf("adresse publique : %v", err)
+	}
+	for {
+		select {
+		case d := <-service.demandes:
+			if d.URL == "http://74.95.233.166/" {
+				return
+			}
+		case <-time.After(delaiEtape):
+			t.Fatal("adresse publique : aucune demande au service d'écran")
+		}
+	}
 }
 
 // TestBancWeb is not a test: with RELAIS_BANC_WEB=<dossier>, it serves a

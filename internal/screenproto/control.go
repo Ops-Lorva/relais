@@ -107,8 +107,8 @@ var errCommand = errors.New("screenproto: bad command")
 func WriteCommand(w io.Writer, c Command) error { return writeLine(w, c) }
 
 // ReadCommand reads and checks a command: known operation, only its
-// fields, an address as an opening takes it, an origin of a private
-// literal address.
+// fields, an address as an opening takes it, an origin of a literal
+// address.
 func ReadCommand(r *bufio.Reader) (Command, error) {
 	var c Command
 	line, err := readLine(r, MaxControlLine)

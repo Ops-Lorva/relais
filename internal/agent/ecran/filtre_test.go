@@ -16,8 +16,9 @@ func TestFiltrePermis(t *testing.T) {
 	f := &Filtre{interdits: []netip.Prefix{netip.MustParsePrefix("10.99.0.0/24"), netip.MustParsePrefix("192.168.1.5/32")}}
 	for hote, attendu := range map[string]bool{
 		"192.168.1.1:80": true, "10.0.0.1:8443": true, "[fd00::1]:443": true,
+		"8.8.8.8:443": true, "74.95.233.166:80": true, "[2606:4700::1111]:443": true,
 		"192.168.1.5:80": false, "10.99.0.1:443": false, "127.0.0.1:80": false, "example.com:443": false,
-		"8.8.8.8:443": false, "169.254.169.254:80": false, "[::1]:80": false, "10.0.0.1": false,
+		"169.254.169.254:80": false, "[::1]:80": false, "10.0.0.1": false, "224.0.0.1:80": false,
 	} {
 		if f.Permis(hote) != attendu {
 			t.Errorf("Permis(%s) = %v", hote, !attendu)
@@ -25,8 +26,8 @@ func TestFiltrePermis(t *testing.T) {
 	}
 }
 
-// The filter refuses with 403 whatever leaves the site's network, in
-// clear as with CONNECT, without dialling anything.
+// The filter refuses with 403 a name, loopback and link-local, in clear
+// as with CONNECT, without dialling anything.
 func TestFiltreRefuse(t *testing.T) {
 	f, err := EcouterFiltre(nil)
 	if err != nil {
@@ -35,7 +36,7 @@ func TestFiltreRefuse(t *testing.T) {
 	defer f.Close()
 	mandataire, _ := url.Parse("http://" + f.Addr().String())
 	client := &http.Client{Transport: &http.Transport{Proxy: http.ProxyURL(mandataire)}}
-	for _, u := range []string{"http://example.com/", "http://127.0.0.1:1/", "http://8.8.8.8/", "http://169.254.169.254/latest/"} {
+	for _, u := range []string{"http://example.com/", "http://127.0.0.1:1/", "http://169.254.169.254/latest/"} {
 		rep, err := client.Get(u)
 		if err != nil {
 			t.Fatalf("%s : %v", u, err)
@@ -46,7 +47,7 @@ func TestFiltreRefuse(t *testing.T) {
 			t.Errorf("%s : %d %q", u, rep.StatusCode, corps)
 		}
 	}
-	for _, hote := range []string{"example.com:443", "127.0.0.1:22", "1.1.1.1:443"} {
+	for _, hote := range []string{"example.com:443", "127.0.0.1:22", "[fe80::1]:443"} {
 		c, err := net.Dial("tcp", f.Addr().String())
 		if err != nil {
 			t.Fatal(err)

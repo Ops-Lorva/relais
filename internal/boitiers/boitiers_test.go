@@ -296,6 +296,41 @@ func TestOngletsRestentDansLaFiche(t *testing.T) {
 	}
 }
 
+// TestOngletsSelonDroits: a right opens a tab; without web.ouvrir no
+// link leads to the Web tab, without SSH nor the console no link leads to
+// the Terminal tab, anywhere on the sheet.
+func TestOngletsSelonDroits(t *testing.T) {
+	d, mux := parc(t)
+	enLigne(d, 4)
+	sans := *lea
+	sans.Droits = droits.Technicien()
+	delete(sans.Droits, droits.WebOuvrir)
+	delete(sans.Droits, droits.SSHDeclare)
+	delete(sans.Droits, droits.ConsoleOuvrir)
+	html := faire(t, mux, &sans, "GET", "/devices/4", nil).Body.String()
+	if strings.Contains(html, "/devices/4/web") || strings.Contains(html, "/devices/4/terminal") {
+		t.Errorf("Web or Terminal offered without the right")
+	}
+	if !strings.Contains(html, `href="/devices/4/scripts">Scripts</a>`) {
+		t.Error("other tabs gone")
+	}
+	// The list and its side panel: no console, shell nor tools link
+	// either without their rights.
+	delete(sans.Droits, droits.OutilsLancer)
+	html = faire(t, mux, &sans, "GET", "/devices?sel=4", nil).Body.String()
+	for _, m := range []string{"/devices/4/terminal", "/devices/4/tools", "/terminal?c="} {
+		if strings.Contains(html, m) {
+			t.Errorf("panel offers %q without the right", m)
+		}
+	}
+	html = faire(t, mux, lea, "GET", "/devices?sel=4", nil).Body.String()
+	for _, m := range []string{"/devices/4/terminal?c=shell", "/devices/4/tools", "/devices/4/scripts"} {
+		if !strings.Contains(html, m) {
+			t.Errorf("panel without %q for a technician", m)
+		}
+	}
+}
+
 // TestAncienOngletRedirige: ?tab= (0.6) answers 301 to the sheet's page;
 // an unknown value leads to the Overview; rights first.
 func TestAncienOngletRedirige(t *testing.T) {
@@ -337,7 +372,7 @@ func TestApercuConnexionsNomAffiche(t *testing.T) {
 		}
 	}
 	// Removing an SSH address: adresses.gerer right (M1); declaring it:
-	// adresses.gerer or ssh.libre, which the shipped Technician group has.
+	// adresses.gerer or ssh.declare, which the shipped Technician group has.
 	if m := "/connections/ssh:192.0.2.10/retire"; strings.Contains(html, m) {
 		t.Errorf("technicienne : %q proposé", m)
 	}
@@ -346,9 +381,9 @@ func TestApercuConnexionsNomAffiche(t *testing.T) {
 	}
 	sans := *lea
 	sans.Droits = droits.Technicien()
-	delete(sans.Droits, droits.SSHLibre)
+	delete(sans.Droits, droits.SSHDeclare)
 	if h := faire(t, mux, &sans, "GET", "/devices/4", nil).Body.String(); strings.Contains(h, `action="/devices/4/connections/ssh"`) {
-		t.Error("sans ssh.libre : déclaration d'une adresse SSH proposée")
+		t.Error("sans ssh.declare : déclaration d'une adresse SSH proposée")
 	}
 	html = faire(t, mux, admin, "GET", "/devices/4", nil).Body.String()
 	for _, m := range []string{`action="/devices/4/connections/ssh:192.0.2.10/retire" data-elevation`,
@@ -904,9 +939,9 @@ func TestBoxPageDeclaresTelnet(t *testing.T) {
 	}
 	sans := *lea
 	sans.Droits = droits.Technicien()
-	delete(sans.Droits, droits.SSHLibre)
+	delete(sans.Droits, droits.SSHDeclare)
 	if h := faire(t, mux, &sans, "GET", "/devices/4", nil).Body.String(); strings.Contains(h, `action="/devices/4/connections/telnet"`) {
-		t.Error("without ssh.libre: telnet declaration offered")
+		t.Error("without ssh.declare: telnet declaration offered")
 	}
 	r := apptest.EnLangue(apptest.ConnecterComme(httptest.NewRequest("POST", "/devices/4/connections/telnet", nil), admin), "fr")
 	w := httptest.NewRecorder()

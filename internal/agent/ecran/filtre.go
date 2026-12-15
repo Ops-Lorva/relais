@@ -14,10 +14,10 @@ import (
 const delaiFiltre = 10 * time.Second
 
 // Filtre is the browser's HTTP proxy, on loopback: it only relays to a
-// private literal address (agentproto.HoteWebPermis) outside the
-// forbidden networks. A name, the Internet, loopback, the box itself and
-// its tunnels answer 403: a device page that redirects elsewhere does not
-// leave the client's network.
+// literal address (agentproto.HoteWebPermis: private or public) outside
+// the forbidden networks. A name, loopback, link-local, the box itself
+// and its tunnels answer 403: nothing is resolved, and a page never
+// reaches the box's own services.
 type Filtre struct {
 	net.Listener
 	interdits []netip.Prefix
@@ -71,7 +71,7 @@ func (f *Filtre) composer(ctx context.Context, reseau, adresse string) (net.Conn
 func refuser(w http.ResponseWriter) {
 	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 	w.WriteHeader(http.StatusForbidden)
-	io.WriteString(w, "Relais : adresse hors du réseau du site.\nRelais: address outside the site network.\n")
+	io.WriteString(w, "Relais : adresse refusée (adresse IP attendue, les noms ne sont pas résolus).\nRelais: address refused (an IP address is expected, names are not resolved).\n")
 }
 
 func (f *Filtre) ServeHTTP(w http.ResponseWriter, r *http.Request) {

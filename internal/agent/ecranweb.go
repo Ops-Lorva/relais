@@ -31,9 +31,9 @@ var (
 // relais-web.socket socket (cfg.SocketWeb): the X server and the browser
 // run under the relais-web account, which does not read the agent's
 // state. One screen at a time. The address follows the tcp stream rule:
-// literal, private, outside the box's addresses and its tunnels'
-// networks; the same networks are forbidden to the browser for the whole
-// session.
+// literal (private or public), outside the box's addresses and its
+// tunnels' networks; the same networks are forbidden to the browser for
+// the whole session.
 func (f *Fournisseur) ouvrirWeb(o agentproto.OuvrirFlux) (agentproto.Flux, error) {
 	if f.cfg.SocketWeb == "" {
 		return nil, ErrTypeNonServi

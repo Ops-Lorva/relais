@@ -7,7 +7,6 @@ import (
 	"io"
 	"log"
 	"net/http"
-	"net/netip"
 	"net/url"
 	"strconv"
 	"sync"
@@ -56,23 +55,26 @@ var raisons = map[string]string{
 // servir serves GET /ws/web?device=<id>&url=<adresse>[&w=<px>&h=<px>][&screen=<tab>]:
 // the RFB stream of the screen of a browser on the box, or in relais-screen
 // (engine.go), opened on the address, as binary messages in both
-// directions. A lite box without the hub's engine is refused (409). The session must be
-// revalidated (auth.ExigerElevation, token as subprotocol); the account
-// must see the box's site and have the web.ouvrir right; without
-// web.libre, the host must be a declared address of the box. An abnormal end closes the websocket with
-// code 4000 and its translated reason. Each opening is written to the log
-// (journal.web_opened, targeted host) and publishes terminal.ouvert.
+// directions. The session must be revalidated (auth.ExigerElevation,
+// token as subprotocol); the account must see the box's site (404) and
+// have the web.ouvrir right (403), the only right of the Web tab: any
+// literal address (agentproto.CibleWeb) is then opened, the box's routing
+// deciding where it goes. The other refusals (address, box offline, lite
+// box without the hub's engine, refusal of the engine) close the websocket
+// with code 4000 and their translated reason: a browser cannot read the
+// body of a refused handshake. Each refusal is logged (box, host, reason);
+// each opening is written to the audit log (journal.web_opened, targeted
+// host) and publishes terminal.ouvert.
 func (e *ecrans) servir() http.HandlerFunc {
 	return auth.ExigerElevation(e.d, func(w http.ResponseWriter, r *http.Request) {
 		ctx := r.Context()
 		q := r.URL.Query()
+		u := app.UtilisateurDe(ctx)
 		id, err := strconv.ParseInt(q.Get("device"), 10, 64)
-		cible, ok := agentproto.CibleWeb(q.Get("url"))
-		if err != nil || !ok {
-			ui.Erreur(w, r, http.StatusBadRequest, i18n.TC(ctx, "web.error.bad_address"))
+		if err != nil {
+			ui.Erreur(w, r, http.StatusNotFound, i18n.TC(ctx, "web.error.not_found"))
 			return
 		}
-		u := app.UtilisateurDe(ctx)
 		var site *int64
 		var version string
 		err = e.d.DB.QueryRowContext(ctx, `SELECT site_id, IFNULL(version_agent, '') FROM boitiers WHERE id = ? AND revoque_le IS NULL`, id).Scan(&site, &version)
@@ -85,20 +87,15 @@ func (e *ecrans) servir() http.HandlerFunc {
 			ui.Erreur(w, r, http.StatusInternalServerError, i18n.TC(ctx, "ui.error.internal"))
 			return
 		}
-		if !u.Peut(droits.WebOuvrir) || !u.Peut(droits.WebLibre) && !declaree(ctx, e.d, id, cible) {
+		// Logged as typed when it is not an address.
+		saisie := q.Get("url")
+		cible, ok := agentproto.CibleWeb(saisie)
+		if ok {
+			saisie = cible
+		}
+		if !u.Peut(droits.WebOuvrir) {
+			refusOuverture(id, saisie, "auth.error.forbidden", u.Nom)
 			ui.Erreur(w, r, http.StatusForbidden, i18n.TC(ctx, "auth.error.forbidden"))
-			return
-		}
-		if !e.d.Agents.EnLigne(id) {
-			ui.Erreur(w, r, http.StatusConflict, i18n.TC(ctx, "web.error.offline"))
-			return
-		}
-		largeur, hauteur := agentproto.TailleWeb(entier(q.Get("w")), entier(q.Get("h")))
-		langue := i18n.LangueDe(ctx)
-		lite := e.d.Agents.Lite(id)
-		op := e.opener(ctx, id, lite, version)
-		if op == nil {
-			ui.Erreur(w, r, http.StatusConflict, i18n.TC(ctx, "web.error.lite"))
 			return
 		}
 
@@ -108,18 +105,34 @@ func (e *ecrans) servir() http.HandlerFunc {
 		}
 		defer ws.CloseNow()
 		ws.SetReadLimit(tailleMessageMax)
-		var seuls []netip.AddrPort
-		if !u.Peut(droits.WebLibre) {
-			seuls = hotesDe(cible)
+		langue := i18n.LangueDe(ctx)
+		refuser := func(hote, cle string) {
+			refusOuverture(id, hote, cle, u.Nom)
+			finir(ws, i18n.T(langue, cle))
 		}
-		flux, engine, err := e.ouvrirEcran(ctx, op, id, lite, version, cible, largeur, hauteur, seuls)
+		if !ok {
+			refuser(saisie, "web.error.bad_address")
+			return
+		}
+		if !e.d.Agents.EnLigne(id) {
+			refuser(cible, "web.error.offline")
+			return
+		}
+		largeur, hauteur := agentproto.TailleWeb(entier(q.Get("w")), entier(q.Get("h")))
+		lite := e.d.Agents.Lite(id)
+		op := e.opener(ctx, id, lite, version)
+		if op == nil {
+			refuser(cible, "web.error.lite")
+			return
+		}
+		flux, engine, err := e.ouvrirEcran(ctx, op, id, lite, version, cible, largeur, hauteur)
 		if err != nil {
 			cle := cleRefus(err)
 			var se screenError
 			if errors.As(err, &se) {
 				cle = se.key
 			}
-			finir(ws, i18n.T(langue, cle))
+			refuser(cible, cle)
 			return
 		}
 		defer flux.Close()
@@ -137,7 +150,7 @@ func (e *ecrans) servir() http.HandlerFunc {
 		}
 		var dernier atomic.Int64
 		dernier.Store(time.Now().UnixNano())
-		x := &ecran{utilisateurID: u.ID, boitierID: id, fermer: terminer, utilisateur: u.Nom, site: site, seuls: seuls,
+		x := &ecran{utilisateurID: u.ID, boitierID: id, fermer: terminer, utilisateur: u.Nom, site: site,
 			toucher: func() { dernier.Store(time.Now().UnixNano()) }, fin: make(chan struct{})}
 		if tabID.MatchString(q.Get("screen")) {
 			x.onglet = q.Get("screen")
@@ -260,9 +273,9 @@ func (e *ecrans) servir() http.HandlerFunc {
 // ouvrirEcran opens the screen with op and returns the engine that serves
 // it. When relais-screen does not answer, a full box falls back to its own
 // screen.
-func (e *ecrans) ouvrirEcran(ctx context.Context, op screenOpener, id int64, lite bool, version, cible string, largeur, hauteur int, seuls []netip.AddrPort) (io.ReadWriteCloser, string, error) {
+func (e *ecrans) ouvrirEcran(ctx context.Context, op screenOpener, id int64, lite bool, version, cible string, largeur, hauteur int) (io.ReadWriteCloser, string, error) {
 	if op.engine() == engineHub {
-		flux, err := op.open(ctx, id, cible, largeur, hauteur, seuls)
+		flux, err := op.open(ctx, id, cible, largeur, hauteur)
 		if !errors.Is(err, errScreenDown) || lite {
 			return flux, engineHub, err
 		}
@@ -274,41 +287,23 @@ func (e *ecrans) ouvrirEcran(ctx context.Context, op screenOpener, id int64, lit
 	}
 	octx, annuler := context.WithTimeout(ctx, 15*time.Second)
 	defer annuler()
-	flux, err := op.open(octx, id, cible, largeur, hauteur, seuls)
+	flux, err := op.open(octx, id, cible, largeur, hauteur)
 	return flux, engineBox, err
-}
-
-// hotesDe returns the hosts the screen of cible (agentproto.CibleWeb form)
-// is bound to without web.libre: its host and port, and for http 443 of
-// the same host, where devices redirect. Never empty for a valid cible: a
-// session bound to nothing would be free.
-func hotesDe(cible string) []netip.AddrPort {
-	u, err := url.Parse(cible)
-	if err != nil {
-		return []netip.AddrPort{{}}
-	}
-	a, err := netip.ParseAddr(u.Hostname())
-	if err != nil {
-		return []netip.AddrPort{{}}
-	}
-	port := uint16(80)
-	if u.Scheme == "https" {
-		port = 443
-	}
-	if p, err := strconv.ParseUint(u.Port(), 10, 16); err == nil {
-		port = uint16(p)
-	}
-	l := []netip.AddrPort{netip.AddrPortFrom(a, port)}
-	if u.Scheme == "http" && port != 443 {
-		l = append(l, netip.AddrPortFrom(a, 443))
-	}
-	return l
 }
 
 // activite says whether an RFB message from the browser carries a
 // keystroke or a mouse gesture (types 4 and 5), and not a mere image
 // request.
 func activite(b []byte) bool { return len(b) > 0 && (b[0] == 4 || b[0] == 5) }
+
+// refusOuverture logs the refusal of a screen of box id on hote (as
+// typed when it is not an address) to user, with its reason (i18n key).
+func refusOuverture(id int64, hote, cle, user string) {
+	if len(hote) > 256 {
+		hote = hote[:256]
+	}
+	log.Printf("ecranweb: box %d, %q: opening refused: %s (%s)", id, hote, cle, user)
+}
 
 // cleRefus returns the i18n key of an opening refusal.
 func cleRefus(err error) string {

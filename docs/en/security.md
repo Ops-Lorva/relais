@@ -40,10 +40,8 @@ Create your own by ticking the rights you want.
 | Field | What the right opens |
 |---|---|
 | Serial console and box shell | Terminal tab (console, shell), SSH jump |
-| SSH to a declared address | SSH from the Terminal tab |
-| Declare an SSH address | add an SSH address to a box, under second factor |
-| Web to a declared address | Web tab, to the declared addresses of the box |
-| Web to a typed address | Web tab, to any private address of the site |
+| SSH and telnet | SSH and telnet from the Terminal tab, add an SSH or telnet address to a box (under second factor) |
+| Web tab | Web tab, to any IP address the box reaches |
 | Run a script, prepare an operation | Scripts tab, operations |
 | Network tools and captures | Tools tab |
 | Box network profile | create, activate, retire a profile of the box |
@@ -204,15 +202,15 @@ The box **goes out** to:
 ## What the agent relays at the client
 
 - the **serial consoles** plugged into it;
-- TCP streams requested by the hub, to a **private address** only (RFC 1918, `fc00::/7`), never the Internet: its own SSH for the jump, and the SSH addresses declared by an admin;
-- the **web screen**: a Chromium on the box opened on a device's page, at a **private address** typed by an account that sees the site. It runs under a separate account (`relais-web`), without access to the agent's state or the tunnel, and only reaches private addresses of the site: a local filter refuses the Internet, names, the box itself and its tunnels. Its profile is discarded on close: no typed password stays on the card. Only its screen goes up to the hub; your browser loads nothing from the device;
+- TCP streams requested by the hub, to a literal IP address, private or public, its routing deciding where it goes (from agent 1.7.0; before, private addresses only): its own SSH for the jump, the declared SSH addresses, the pages of the web screen rendered by the hub. Never its own addresses, its tunnels, loopback, link-local (`169.254.0.0/16`, `fe80::/10`), multicast or broadcast;
+- the **web screen**: a Chromium on the box opened on a page at an IP address typed by an account with the Web tab right. It runs under a separate account (`relais-web`), without access to the agent's state or the tunnel, and reaches literal IP addresses only: a local filter refuses names, the box itself, its tunnels, loopback and link-local. Its profile is discarded on close: no typed password stays on the card. Only its screen goes up to the hub; your browser loads nothing from the device;
 - signed **scripts**, which reach the client's network from the box;
 - the **tools** (ping, traceroute, DNS, scan of a /22 at most, capture), bounded in time and size, on the box's networks;
 - **files** staged by the hub, served read-only over TFTP and HTTP. TFTP only accepts a write during an action waiting for it, from the targeted device.
 
 It never opens the client's network to the outside: no routing, no SSH forwarding (`-L`, `-R`, `-D`) for `tech`, and the management Wi‑Fi only goes out to the internet (public addresses, translated behind the box), never to the client's private addresses or the tunnels.
 
-With `relais-screen` next to the hub ([Web screen on the hub side](../web-screen-hub.md)), the web screen is rendered there instead of on the box: one Chromium per session, under its own account, in a container without any network, its sandbox on. Its only way out is the hub, which carries each of its requests to the box of the session, and to no other box, by a TCP stream to a private address. Without the "Web to a typed address" right, a session only reaches the host and port of the declared address it was opened on, plus port 443 of that host for an http page that redirects to https. Its developer tools, its own pages, page sources and local files are blocked, as are file choosers, downloads, printing and incognito windows; any developer tools window or browser page a shortcut opens is closed. Its profile is new for each session and thrown away at the end, its password manager and autofill off: no typed password stays. relais-screen drives each browser through its DevTools pipe, which it alone holds, for the address bar and the credentials the hub types: a credential goes from the vault to relais-screen and into the page, only while the page is still of the origin the technician confirmed, never to the technician's browser; a page that shows it shows it on the screen. The box then only relays TCP.
+With `relais-screen` next to the hub ([Web screen on the hub side](../web-screen-hub.md)), the web screen is rendered there instead of on the box: one Chromium per session, under its own account, in a container without any network, its sandbox on. Its only way out is the hub, which carries each of its requests to the box of the session, and to no other box, by a TCP stream to a literal IP address; names are not resolved. Its developer tools, its own pages, page sources and local files are blocked, as are file choosers, downloads, printing and incognito windows; any developer tools window or browser page a shortcut opens is closed. Its profile is new for each session and thrown away at the end, its password manager and autofill off: no typed password stays. relais-screen drives each browser through its DevTools pipe, which it alone holds, for the address bar and the credentials the hub types: a credential goes from the vault to relais-screen and into the page, only while the page is still of the origin the technician confirmed, never to the technician's browser; a page that shows it shows it on the screen. The box then only relays TCP.
 
 ## Lite agent on a shared host
 
@@ -226,7 +224,7 @@ The lite agent ([Install the lite agent](lite-install.md)) runs on a server that
 - **The host's services and data out of reach.** The hub can reach the host's services through its LAN addresses, any port, never through loopback nor the tunnels. The agent and the shell may not reach loopback (a UniFi controller's MongoDB, often without a password), apart from the systemd resolver, and do not see the controller's, MongoDB's or containers' data folders. The shell runs as `relais-shell`, without any capability, without sudo, with `/var/lib`, `/var/log`, `/srv` and `/opt` replaced by empty folders.
 - **Never at the host's expense.** Memory, CPU and task caps, lowest I/O priority, first victim if memory runs out; a crash loop stops after five restarts in ten minutes.
 
-What a compromised hub still gets on a lite host: an unprivileged shell, TCP connections to the site's private addresses and to the host's services by its LAN addresses, and the network tools, captures of the host's traffic included while `CAP_NET_RAW` is granted.
+What a compromised hub still gets on a lite host: an unprivileged shell, TCP connections to the addresses the host routes to (from agent 1.7.0, public ones too) and to the host's services by its LAN addresses, and the network tools, captures of the host's traffic included while `CAP_NET_RAW` is granted.
 
 ## Secrets to keep off the server
 

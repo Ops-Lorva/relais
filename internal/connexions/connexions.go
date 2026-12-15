@@ -241,7 +241,7 @@ func boitierPour(ctx context.Context, d *app.Deps, u *app.Utilisateur, boitierID
 // adressesPour checks that u sees the box and has one of the given rights
 // (M1 of the v1 audit: a declared address receives vault secrets),
 // ErrInterdit otherwise. Declaring an SSH address: adresses.gerer or
-// ssh.libre; removing it, accepting a changed host key: adresses.gerer.
+// ssh.declare; removing it, accepting a changed host key: adresses.gerer.
 func adressesPour(ctx context.Context, d *app.Deps, u *app.Utilisateur, boitierID int64, codes ...string) error {
 	if err := boitierPour(ctx, d, u, boitierID); err != nil {
 		return err
@@ -318,7 +318,7 @@ func RevenirAuNomLu(ctx context.Context, d *app.Deps, u *app.Utilisateur, boitie
 }
 
 // AjouterSSH declares SSH address a:port on the box: a vault secret can
-// now go there. Right adresses.gerer or ssh.libre; elevation is required
+// now go there. Right adresses.gerer or ssh.declare; elevation is required
 // by the route. Private IPv4 address only (agentproto.AdressePrivee, the
 // rule the agent applies), like the 0.6 manual addition (ErrAdresse); one
 // address per type and per box (ErrDejaDeclaree). Logged.
@@ -329,7 +329,7 @@ func AjouterSSH(ctx context.Context, d *app.Deps, u *app.Utilisateur, boitierID 
 // addAddress declares address a:port of type kind (ssh, telnet) on the
 // box, logged under action: see AjouterSSH.
 func addAddress(ctx context.Context, d *app.Deps, u *app.Utilisateur, boitierID int64, kind string, a netip.Addr, port int, action string) (int64, error) {
-	if err := adressesPour(ctx, d, u, boitierID, droits.AdressesGerer, droits.SSHLibre); err != nil {
+	if err := adressesPour(ctx, d, u, boitierID, droits.AdressesGerer, droits.SSHDeclare); err != nil {
 		return 0, err
 	}
 	if !a.Is4() || !agentproto.AdressePrivee(a) || port < 1 || port > 65535 {

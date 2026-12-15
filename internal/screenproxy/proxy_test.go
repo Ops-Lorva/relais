@@ -9,7 +9,6 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
-	"net/netip"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -146,7 +145,7 @@ func TestRefusesHostsOutsideSiteNetwork(t *testing.T) {
 	f := newFixture(t)
 	s := f.open(1)
 	cl := f.client(s)
-	for _, u := range []string{"http://example.com/", "http://8.8.8.8/", "http://127.0.0.1:1/", "http://[::1]/",
+	for _, u := range []string{"http://example.com/", "http://127.0.0.1:1/", "http://[::1]/",
 		"http://169.254.169.254/latest/", "http://[fe80::1]/", "http://224.0.0.1/"} {
 		rep, err := cl.Get(u)
 		if err != nil {
@@ -166,7 +165,7 @@ func TestRefusesHostsOutsideSiteNetwork(t *testing.T) {
 			t.Errorf("%s: %v %v", line, rep, err)
 		}
 	}
-	for _, h := range []string{"example.com:443", "127.0.0.1:22", "1.1.1.1:443", "169.254.1.1:443", "[fe80::1]:443", "10.0.0.1:0", "10.0.0.1"} {
+	for _, h := range []string{"example.com:443", "127.0.0.1:22", "169.254.1.1:443", "[fe80::1]:443", "10.0.0.1:0", "10.0.0.1"} {
 		rep, _ := connect(t, f.dial(s.Token()), h)
 		if rep.StatusCode != http.StatusForbidden {
 			t.Errorf("CONNECT %s: %d", h, rep.StatusCode)
@@ -212,6 +211,45 @@ func TestStreamsOnlyToSessionBox(t *testing.T) {
 	}
 	if len(f.agents.callList()) != 3 {
 		t.Fatalf("calls %+v", f.agents.callList())
+	}
+}
+
+// TestPublicAddressThroughBox: a public literal address is no longer the
+// hub's to refuse: it goes to the session's box as a tcp stream, whose
+// routing decides.
+func TestPublicAddressThroughBox(t *testing.T) {
+	f := newFixture(t)
+	f.backend("74.95.233.166:80", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { io.WriteString(w, "box") }))
+	s := f.open(1)
+	rep, err := f.client(s).Get("http://74.95.233.166/")
+	if err != nil {
+		t.Fatal(err)
+	}
+	body, _ := io.ReadAll(rep.Body)
+	rep.Body.Close()
+	calls := f.agents.callList()
+	if rep.StatusCode != 200 || string(body) != "box" || len(calls) != 1 || calls[0].o.Cible != "74.95.233.166:80" {
+		t.Fatalf("%d %q %+v", rep.StatusCode, body, calls)
+	}
+}
+
+// TestRefusalSaysWho: the page of a refusal tells a name or an address
+// the hub refuses from an address the box refuses (an older agent keeps
+// to private addresses).
+func TestRefusalSaysWho(t *testing.T) {
+	f := newFixture(t)
+	f.agents.errs["74.95.233.166:80"] = errors.New("passerelle: flux refusé : cible refusée")
+	s := f.open(1)
+	for u, want := range map[string]string{"http://cdn.example.com/": "names are not resolved", "http://74.95.233.166/": "refused by the box"} {
+		rep, err := f.client(s).Get(u)
+		if err != nil {
+			t.Fatal(err)
+		}
+		body, _ := io.ReadAll(rep.Body)
+		rep.Body.Close()
+		if rep.StatusCode != http.StatusForbidden || !strings.Contains(string(body), want) {
+			t.Errorf("%s: %d %q, want %q", u, rep.StatusCode, body, want)
+		}
 	}
 }
 
@@ -378,51 +416,5 @@ func TestFluxConnAddresses(t *testing.T) {
 	}
 	if err := c.Close(); err != nil {
 		t.Fatal("second Close:", err)
-	}
-}
-
-// TestSessionBoundToHosts: a session opened with OpenOnly reaches its hosts
-// and refuses any other one, by plain http as by CONNECT, before any
-// stream is opened.
-func TestSessionBoundToHosts(t *testing.T) {
-	f := newFixture(t)
-	f.backend("10.0.0.1:80", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { io.WriteString(w, "ok") }))
-	s, err := f.proxy.OpenOnly(1, []netip.AddrPort{netip.MustParseAddrPort("10.0.0.1:80"), netip.MustParseAddrPort("10.0.0.1:443")})
-	if err != nil {
-		t.Fatal(err)
-	}
-	rep, err := f.client(s).Get("http://10.0.0.1/")
-	if err != nil {
-		t.Fatal(err)
-	}
-	rep.Body.Close()
-	if rep.StatusCode != 200 {
-		t.Fatalf("bound host: %d", rep.StatusCode)
-	}
-	for _, u := range []string{"http://10.0.0.2/", "http://10.0.0.1:8080/"} {
-		rep, err := f.client(s).Get(u)
-		if err != nil {
-			t.Fatal(err)
-		}
-		rep.Body.Close()
-		if rep.StatusCode != http.StatusForbidden {
-			t.Errorf("%s: %d", u, rep.StatusCode)
-		}
-	}
-	for _, h := range []string{"10.0.0.2:443", "10.0.0.1:8443"} {
-		if rep, _ := connect(t, f.dial(s.Token()), h); rep.StatusCode != http.StatusForbidden {
-			t.Errorf("CONNECT %s: %d", h, rep.StatusCode)
-		}
-	}
-	if rep, _ := connect(t, f.dial(s.Token()), "10.0.0.1:443"); rep.StatusCode == http.StatusForbidden {
-		t.Errorf("CONNECT bound host refused")
-	}
-	for _, c := range f.agents.callList() {
-		if c.o.Cible != "10.0.0.1:80" && c.o.Cible != "10.0.0.1:443" {
-			t.Errorf("stream opened to %s", c.o.Cible)
-		}
-	}
-	if _, err := f.proxy.OpenOnly(1, nil); err == nil {
-		t.Error("OpenOnly without host accepted")
 	}
 }

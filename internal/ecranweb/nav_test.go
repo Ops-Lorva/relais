@@ -15,6 +15,7 @@ import (
 
 	"github.com/coder/websocket"
 
+	"github.com/Ops-Lorva/relais/internal/agentproto"
 	"github.com/Ops-Lorva/relais/internal/app"
 	"github.com/Ops-Lorva/relais/internal/auth"
 	"github.com/Ops-Lorva/relais/internal/droits"
@@ -98,7 +99,6 @@ func navOf(t *testing.T, srv *httptest.Server, id int64, tab string) (*websocket
 // navMessage is what the navigation channel sends.
 type navMessage struct {
 	State   *screenproto.State `json:"state"`
-	Reopen  string             `json:"reopen"`
 	Refused bool               `json:"refused"`
 }
 
@@ -219,28 +219,22 @@ func TestNavRefusals(t *testing.T) {
 	}
 }
 
-// TestNavWithoutWebLibre: without web.libre, a typed address must be
-// declared; another declared host opens a new screen, bound to it.
-func TestNavWithoutWebLibre(t *testing.T) {
+// TestNavAnyAddress: with web.ouvrir alone, a typed address goes to the
+// page, declared or not, public included; an address that is not a
+// literal IP is refused.
+func TestNavAnyAddress(t *testing.T) {
 	b := newNavBench(t)
-	if _, err := b.d.DB.Exec(`INSERT INTO connexions_declarees (boitier_id, type, adresse, port) VALUES (2, 'ssh', '192.168.1.10', 22), (2, 'ssh', '192.168.1.12', 22)`); err != nil {
-		t.Fatal(err)
-	}
 	srv := b.server(t, lea)
 	openTab(t, srv, 2, "192.168.1.10", nonce)
 	nav, _ := navOf(t, srv, 2, nonce)
 	navUntil(t, nav, "first state", func(m navMessage) bool { return m.State != nil })
-	navSend(t, nav, map[string]string{"op": "navigate", "url": "192.168.1.99"})
-	navUntil(t, nav, "undeclared", func(m navMessage) bool { return m.Refused })
-	navSend(t, nav, map[string]string{"op": "navigate", "url": "192.168.1.12"})
-	navUntil(t, nav, "another declared host", func(m navMessage) bool { return m.Reopen == "http://192.168.1.12/" })
-	navSend(t, nav, map[string]string{"op": "navigate", "url": "https://192.168.1.10/admin"})
-	b.waitCommand(t, func(c screenproto.Command) bool { return c.Op == "navigate" && c.URL == "https://192.168.1.10/admin" })
-	for _, c := range b.screen.received() {
-		if c.Op == "navigate" && !strings.Contains(c.URL, "192.168.1.10") {
-			t.Errorf("sent %+v", c)
-		}
+	for _, address := range []string{"192.168.1.99", "http://74.95.233.166/"} {
+		want, _ := agentproto.CibleWeb(address)
+		navSend(t, nav, map[string]string{"op": "navigate", "url": address})
+		b.waitCommand(t, func(c screenproto.Command) bool { return c.Op == "navigate" && c.URL == want })
 	}
+	navSend(t, nav, map[string]string{"op": "navigate", "url": "switch.local"})
+	navUntil(t, nav, "a name", func(m navMessage) bool { return m.Refused })
 }
 
 // fill posts a fill as the server's account, elevation token in its

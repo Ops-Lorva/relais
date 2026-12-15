@@ -6,9 +6,12 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log"
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
+	"os"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -173,13 +176,14 @@ func (f *fakeScreen) sessions() []screenproto.Request {
 
 // hubBench: box 1 full (1.5.1), box 2 lite announcing a shell and tcp
 // streams, box 3 lite without tcp, box 4 full with an agent older than its
-// own web screen (1.1.0) but relaying tcp streams to a device; Bruno admin, Lea technician of the site without
-// web.libre, with 192.168.1.10 declared on box 1.
+// own web screen (1.1.0) but relaying tcp streams to a device; Bruno admin, Lea technician of the site with
+// web.ouvrir only.
 type hubBench struct {
 	d      *app.Deps
 	fa     *apptest.FauxAgents
 	screen *fakeScreen
 	proxy  *screenproxy.Proxy
+	hub    *hubScreen
 	mux    *http.ServeMux
 	webs   []agentproto.OuvrirFlux
 	mu     sync.Mutex
@@ -239,7 +243,8 @@ func newHubBench(t *testing.T, down bool) *hubBench {
 	t.Cleanup(func() { proxy.Close() })
 	b.proxy = proxy
 	b.mux = http.NewServeMux()
-	register(b.mux, d, newHubScreen(socket, proxy))
+	b.hub = newHubScreen(socket, proxy)
+	register(b.mux, d, b.hub)
 	return b
 }
 
@@ -451,18 +456,108 @@ func TestHubScreenFull(t *testing.T) {
 }
 
 // TestHubScreenLiteRefused: a lite box without the hub's engine, or
-// without tcp streams, is refused before the websocket.
+// without tcp streams, is refused at the opening, with its reason.
 func TestHubScreenLiteRefused(t *testing.T) {
 	down := newHubBench(t, true)
-	if _, code := open(t, down.server(t, bruno), 2, "192.168.1.10"); code != http.StatusConflict {
-		t.Errorf("relais-screen down: %d", code)
+	c, _ := open(t, down.server(t, bruno), 2, "192.168.1.10")
+	if r := closeReason(t, c); r != i18n.T("en", "web.error.lite") {
+		t.Errorf("relais-screen down: %q", r)
 	}
 	b := newHubBench(t, false)
-	if _, code := open(t, b.server(t, bruno), 3, "192.168.1.10"); code != http.StatusConflict {
-		t.Errorf("without tcp: %d", code)
+	c, _ = open(t, b.server(t, bruno), 3, "192.168.1.10")
+	if r := closeReason(t, c); r != i18n.T("en", "web.error.lite") {
+		t.Errorf("without tcp: %q", r)
 	}
 	if n := down.opened(t) + b.opened(t); n != 0 {
 		t.Errorf("%d journal lines", n)
+	}
+}
+
+// captureLog returns what the package logs until the end of the test.
+func captureLog(t *testing.T) *syncBuffer {
+	t.Helper()
+	buf := &syncBuffer{}
+	log.SetOutput(buf)
+	t.Cleanup(func() { log.SetOutput(os.Stderr) })
+	return buf
+}
+
+type syncBuffer struct {
+	mu sync.Mutex
+	b  strings.Builder
+}
+
+func (s *syncBuffer) Write(p []byte) (int, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.b.Write(p)
+}
+
+func (s *syncBuffer) String() string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.b.String()
+}
+
+// TestOpeningRefusals: a refusal at the opening reaches the tab as the
+// close reason of the websocket (the browser cannot read the body of a
+// refused handshake), not as "unavailable": an address that is not a
+// literal IP, an offline box. Without web.ouvrir, 403 before the
+// websocket. Each refusal leaves a log line with the box, the host and
+// the reason, and nothing in the audit log.
+func TestOpeningRefusals(t *testing.T) {
+	logs := captureLog(t)
+	b := newHubBench(t, false)
+	srv := b.server(t, lea)
+	for address, key := range map[string]string{
+		"switch.local": "web.error.bad_address", "http://admin:x@10.0.0.1/": "web.error.bad_address",
+		"127.0.0.1": "web.error.bad_address", "ftp://10.0.0.1/": "web.error.bad_address",
+	} {
+		c, code := open(t, srv, 2, url.QueryEscape(address))
+		if code != http.StatusSwitchingProtocols {
+			t.Fatalf("%s: %d", address, code)
+		}
+		if r := closeReason(t, c); r != i18n.T("en", key) {
+			t.Errorf("%s: %q", address, r)
+		}
+	}
+	b.fa.Deconnecter(1)
+	c, _ := open(t, srv, 1, "192.168.1.10")
+	if r := closeReason(t, c); r != i18n.T("en", "web.error.offline") {
+		t.Errorf("offline: %q", r)
+	}
+	none := &app.Utilisateur{ID: 2, Nom: "Lea", Role: "technicien", Droits: map[string]bool{}, Sites: []int64{1}}
+	if _, code := open(t, b.server(t, none), 2, "192.168.1.10"); code != http.StatusForbidden {
+		t.Errorf("without web.ouvrir: %d", code)
+	}
+	if n := b.opened(t); n != 0 {
+		t.Errorf("%d journal lines", n)
+	}
+	got := logs.String()
+	for _, want := range []string{
+		`box 2, "switch.local": opening refused: web.error.bad_address (Lea)`,
+		`box 2, "http://admin:x@10.0.0.1/": opening refused: web.error.bad_address (Lea)`,
+		`box 1, "http://192.168.1.10/": opening refused: web.error.offline (Lea)`,
+		`box 2, "http://192.168.1.10/": opening refused: auth.error.forbidden (Lea)`,
+	} {
+		if !strings.Contains(got, want) {
+			t.Errorf("log without %q:\n%s", want, got)
+		}
+	}
+}
+
+// TestOpeningRefusedByEngine: a refusal of the engine (relais-screen, the
+// box) is logged like a refusal of the hub.
+func TestOpeningRefusedByEngine(t *testing.T) {
+	logs := captureLog(t)
+	b := newHubBench(t, false)
+	b.screen.reason = screenproto.ReasonInvalid
+	c, _ := open(t, b.server(t, lea), 2, "74.95.233.166")
+	if r := closeReason(t, c); r != i18n.T("en", "web.end.refused") {
+		t.Errorf("reason %q", r)
+	}
+	if want := `box 2, "http://74.95.233.166/": opening refused: web.end.refused (Lea)`; !strings.Contains(logs.String(), want) {
+		t.Errorf("log without %q:\n%s", want, logs.String())
 	}
 }
 
@@ -538,23 +633,22 @@ func TestHubScreenRefusals(t *testing.T) {
 	}
 }
 
-// TestHubScreenRights: the rights do not change with the engine: without
-// web.libre, a declared address only; without web.ouvrir, nothing.
+// TestHubScreenRights: web.ouvrir is the only right of the Web tab, the
+// same with either engine: with it, any literal address, declared or not,
+// public included; without it, neither the page nor a screen.
 func TestHubScreenRights(t *testing.T) {
 	b := newHubBench(t, false)
-	if _, err := b.d.DB.Exec(`INSERT INTO connexions_declarees (boitier_id, type, adresse, port) VALUES (2, 'ssh', '192.168.1.10', 22)`); err != nil {
-		t.Fatal(err)
-	}
 	srv := b.server(t, lea)
-	if _, code := open(t, srv, 2, "192.168.1.99"); code != http.StatusForbidden {
-		t.Errorf("undeclared address without web.libre: %d", code)
-	}
-	c, code := open(t, srv, 2, "192.168.1.10")
-	if code != http.StatusSwitchingProtocols {
-		t.Fatalf("declared address: %d", code)
-	}
-	if r := readUntil(t, c, "RFB 003.008\n"); r != "" {
-		t.Fatal(r)
+	for _, address := range []string{"192.168.1.99", "http://74.95.233.166/"} {
+		c, code := open(t, srv, 2, address)
+		if code != http.StatusSwitchingProtocols {
+			t.Fatalf("%s: %d", address, code)
+		}
+		if r := readUntil(t, c, "RFB 003.008\n"); r != "" {
+			t.Fatalf("%s: %s", address, r)
+		}
+		c.Close(websocket.StatusNormalClosure, "")
+		b.waitFree(t, 2)
 	}
 	none := &app.Utilisateur{ID: 2, Nom: "Lea", Role: "technicien", Droits: map[string]bool{}, Sites: []int64{1}}
 	if _, code := open(t, b.server(t, none), 2, "192.168.1.10"); code != http.StatusForbidden {
@@ -563,8 +657,27 @@ func TestHubScreenRights(t *testing.T) {
 	if w := b.get(none, "/devices/2/web"); w.Code != http.StatusForbidden {
 		t.Errorf("page without web.ouvrir: %d", w.Code)
 	}
-	if n := len(b.screen.sessions()); n != 1 {
+	if n := len(b.screen.sessions()); n != 2 {
 		t.Errorf("%d sessions", n)
+	}
+}
+
+// waitFree waits until box id has no screen of the hub's engine.
+func (b *hubBench) waitFree(t *testing.T, id int64) {
+	t.Helper()
+	h := b.hub
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		h.mu.Lock()
+		busy := h.busy[id]
+		h.mu.Unlock()
+		if !busy {
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("box %d still busy", id)
+		}
+		time.Sleep(10 * time.Millisecond)
 	}
 }
 
@@ -605,44 +718,32 @@ func (b *hubBench) connectThrough(t *testing.T, socket, token, host string) int 
 	return rep.StatusCode
 }
 
-// TestHubScreenBoundWithoutWebLibre: without web.libre, the browser of the
-// screen reaches the declared address it was opened on (its port, and 443
-// for the redirection to https) and nothing else; with web.libre, the
-// whole site network as before.
-func TestHubScreenBoundWithoutWebLibre(t *testing.T) {
+// TestHubScreenNotBound: the browser of a screen opened with web.ouvrir
+// alone reaches any literal address through the box, not only the one it
+// was opened on: the rights open the tab, not a list of destinations.
+func TestHubScreenNotBound(t *testing.T) {
 	b := newHubBench(t, false)
-	if _, err := b.d.DB.Exec(`INSERT INTO connexions_declarees (boitier_id, type, adresse, port) VALUES (2, 'ssh', '192.168.1.10', 22)`); err != nil {
-		t.Fatal(err)
-	}
 	socket := filepath.Join(t.TempDir(), "proxy.sock")
 	ln, err := screenproxy.Listen(socket, -1)
 	if err != nil {
 		t.Fatal(err)
 	}
 	go b.proxy.Serve(ln)
+	b.fa.Flux = func(id int64, o agentproto.OuvrirFlux) (agentproto.Flux, error) {
+		return newPipeFlux(""), nil
+	}
 
 	c, code := open(t, b.server(t, lea), 2, "192.168.1.10")
 	if code != http.StatusSwitchingProtocols {
-		t.Fatalf("declared address: %d", code)
+		t.Fatalf("opening: %d", code)
 	}
 	if r := readUntil(t, c, "RFB 003.008\n"); r != "" {
 		t.Fatal(r)
 	}
 	token := b.screen.sessions()[0].Token
-	for host, refused := range map[string]bool{"192.168.1.10:80": false, "192.168.1.10:443": false,
-		"192.168.1.10:8080": true, "192.168.1.11:80": true, "192.168.1.11:443": true} {
-		if got := b.connectThrough(t, socket, token, host) == http.StatusForbidden; got != refused {
-			t.Errorf("Lea, %s: refused %v", host, got)
+	for _, host := range []string{"192.168.1.10:8080", "192.168.1.11:443", "74.95.233.166:443"} {
+		if got := b.connectThrough(t, socket, token, host); got != http.StatusOK {
+			t.Errorf("Lea, %s: %d", host, got)
 		}
-	}
-	c.CloseNow()
-
-	c, _ = open(t, b.server(t, bruno), 1, "192.168.1.10")
-	if r := readUntil(t, c, "RFB 003.008\n"); r != "" {
-		t.Fatal(r)
-	}
-	l := b.screen.sessions()
-	if got := b.connectThrough(t, socket, l[len(l)-1].Token, "192.168.1.11:8080"); got == http.StatusForbidden {
-		t.Errorf("Bruno (web.libre) refused another host")
 	}
 }

@@ -91,7 +91,7 @@ Le dossier `configs` demande une élévation de session (second facteur redemand
 
 ## Commandes sur les équipements
 
-L'IA lance des lignes de commande sur un équipement d'un site, dans une session SSH ou telnet que le hub ouvre à travers le boîtier du site. Lancer des commandes demande, en plus de `api.cles`, le droit « Déclarer une adresse SSH » (`ssh.declare`) sur un site où le compte peut agir.
+L'IA lance des lignes de commande sur un équipement d'un site, dans une session SSH ou telnet que le hub ouvre à travers le boîtier du site. Lancer des commandes demande, en plus de `api.cles`, le droit « SSH et telnet » (`ssh.declare`) sur un site où le compte peut agir.
 
 | Outil | Arguments | Rend |
 |---|---|---|

@@ -91,7 +91,7 @@ The `configs` folder requires a session elevation (second factor asked again), w
 
 ## Commands on equipment
 
-The AI runs command lines on a piece of equipment of a site, in one SSH or telnet session opened by the hub through the site's box. Running commands requires, besides `api.cles`, the "Declare an SSH address" right (`ssh.declare`) on a site the account can act on.
+The AI runs command lines on a piece of equipment of a site, in one SSH or telnet session opened by the hub through the site's box. Running commands requires, besides `api.cles`, the "SSH and telnet" right (`ssh.declare`) on a site the account can act on.
 
 | Tool | Arguments | Returns |
 |---|---|---|

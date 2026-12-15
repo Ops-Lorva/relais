@@ -426,20 +426,19 @@ func TestCibleValide(t *testing.T) {
 		"[fd12:3456::10]:22": true,
 		"[fc00::1]:22":       true,
 
-		// Internet and reserved networks outside RFC 1918.
-		"192.0.2.10:22":         false,
-		"198.51.100.21:22":      false,
-		"203.0.113.31:2222":     false,
-		"8.8.8.8:53":            false,
-		"1.1.1.1:443":           false,
-		"172.15.255.1:22":       false,
-		"172.32.0.1:22":         false,
-		"192.169.0.1:22":        false,
-		"11.0.0.1:22":           false,
-		"100.64.0.1:22":         false,
-		"[2001:db8::10]:22":     false,
-		"[2606:4700::1111]:443": false,
-		"[fe00::1]:22":          false,
+		// Any address the box routes to, the Internet included: the
+		// box's routing decides (web screen of a public address).
+		"192.0.2.10:22":         true,
+		"198.51.100.21:22":      true,
+		"203.0.113.31:2222":     true,
+		"8.8.8.8:53":            true,
+		"1.1.1.1:443":           true,
+		"74.95.233.166:80":      true,
+		"172.15.255.1:22":       true,
+		"100.64.0.1:22":         true,
+		"[2001:db8::10]:22":     true,
+		"[2606:4700::1111]:443": true,
+		"[fe00::1]:22":          true,
 
 		"":                      false,
 		"127.0.0.1:2222":        false,
@@ -482,6 +481,23 @@ func TestAdressePrivee(t *testing.T) {
 	} {
 		if got := AdressePrivee(netip.MustParseAddr(a)); got != ok {
 			t.Errorf("AdressePrivee(%s) = %v, attendu %v", a, got, ok)
+		}
+	}
+}
+
+// TestAdresseJoignable: the rule of CibleValide and of the web screen:
+// any unicast address, private or public, never the box's own loopback,
+// link-local, multicast, broadcast or unspecified addresses.
+func TestAdresseJoignable(t *testing.T) {
+	for a, ok := range map[string]bool{
+		"10.1.2.3": true, "192.168.0.1": true, "fd00::1": true, "74.95.233.166": true, "8.8.8.8": true,
+		"100.64.0.1": true, "2606:4700::1111": true,
+		"127.0.0.1": false, "::1": false, "169.254.169.254": false, "fe80::1": false, "fe80::1%eth0": false,
+		"224.0.0.1": false, "ff02::1": false, "255.255.255.255": false, "0.0.0.0": false, "::": false,
+		"::ffff:10.1.2.3": false, "::ffff:127.0.0.1": false,
+	} {
+		if got := AdresseJoignable(netip.MustParseAddr(a)); got != ok {
+			t.Errorf("AdresseJoignable(%s) = %v, attendu %v", a, got, ok)
 		}
 	}
 }

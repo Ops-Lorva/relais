@@ -15,13 +15,13 @@ const (
 	LargeurWebDefaut, HauteurWebDefaut = 1280, 800
 )
 
-// CibleWeb returns the address of a device page in its canonical form,
-// or false: "http://192.0.2.10/", "https://10.0.0.1:8443/x". An input
-// without a scheme ("10.0.0.1", "10.0.0.1:8080/ui") means http. Only
-// http and https, a private literal address (AdressePrivee), without
-// credentials in the address: no name is resolved. Single rule for the
-// hub (input) and the agent (opening, then each request of the browser,
-// HoteWebPermis).
+// CibleWeb returns the address of a page in its canonical form, or false:
+// "http://192.0.2.10/", "https://10.0.0.1:8443/x". An input without a
+// scheme ("10.0.0.1", "10.0.0.1:8080/ui") means http. Only http and
+// https, a literal address the box may reach (AdresseJoignable: private
+// or public, the box's routing decides), without credentials in the
+// address: no name is resolved. Single rule for the hub (input) and the
+// agent (opening, then each request of the browser, HoteWebPermis).
 func CibleWeb(saisie string) (string, bool) {
 	s := strings.TrimSpace(saisie)
 	if s == "" || len(s) > 2048 || strings.ContainsAny(s, " \t\r\n\"<>\\^`{|}") {
@@ -35,7 +35,7 @@ func CibleWeb(saisie string) (string, bool) {
 		return "", false
 	}
 	a, err := netip.ParseAddr(u.Hostname())
-	if err != nil || !AdressePrivee(a) {
+	if err != nil || !AdresseJoignable(a) {
 		return "", false
 	}
 	hote := a.String()
@@ -60,11 +60,11 @@ func CibleWeb(saisie string) (string, bool) {
 }
 
 // HoteWebPermis says whether the browser of a web stream may reach hote
-// ("192.0.2.10:443", "[fd00::1]:80"): private literal address, port 1 to
-// 65535. A name, loopback and the Internet are refused.
+// ("192.0.2.10:443", "[fd00::1]:80"): literal address (AdresseJoignable),
+// port 1 to 65535. A name, loopback and link-local are refused.
 func HoteWebPermis(hote string) (netip.AddrPort, bool) {
 	ap, err := netip.ParseAddrPort(hote)
-	if err != nil || ap.Port() == 0 || !AdressePrivee(ap.Addr()) {
+	if err != nil || ap.Port() == 0 || !AdresseJoignable(ap.Addr()) {
 		return netip.AddrPort{}, false
 	}
 	return ap, true

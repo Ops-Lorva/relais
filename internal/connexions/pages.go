@@ -81,7 +81,7 @@ func setAccess(w http.ResponseWriter, r *http.Request, d *app.Deps, id int64) {
 	ctx := r.Context()
 	u := app.UtilisateurDe(ctx)
 	// Rights check first: a refused input does not reveal the box.
-	if err := adressesPour(ctx, d, u, id, droits.AdressesGerer, droits.SSHLibre); err != nil {
+	if err := adressesPour(ctx, d, u, id, droits.AdressesGerer, droits.SSHDeclare); err != nil {
 		repondre(w, r, id, err)
 		return
 	}
@@ -99,7 +99,7 @@ func addDeclared(w http.ResponseWriter, r *http.Request, d *app.Deps, id int64, 
 	ctx := r.Context()
 	u := app.UtilisateurDe(ctx)
 	// Rights check first: a refused input does not reveal the box.
-	if err := adressesPour(ctx, d, u, id, droits.AdressesGerer, droits.SSHLibre); err != nil {
+	if err := adressesPour(ctx, d, u, id, droits.AdressesGerer, droits.SSHDeclare); err != nil {
 		repondre(w, r, id, err)
 		return
 	}

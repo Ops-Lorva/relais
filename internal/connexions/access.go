@@ -93,10 +93,10 @@ func checkAccess(ctx context.Context, d *app.Deps, boxID int64, platform string,
 // SetCommandAccess sets the platform ("": none) and the credential (0:
 // none) of declared connection valeur: what an AI may run through it, and
 // with which credential. Rights of declaring an address (adresses.gerer or
-// ssh.libre), elevation required by the route. A console:
+// ssh.declare), elevation required by the route. A console:
 // ErrInconnue. Logged.
 func SetCommandAccess(ctx context.Context, d *app.Deps, u *app.Utilisateur, boxID int64, valeur, platform string, credential int64) error {
-	if err := adressesPour(ctx, d, u, boxID, droits.AdressesGerer, droits.SSHLibre); err != nil {
+	if err := adressesPour(ctx, d, u, boxID, droits.AdressesGerer, droits.SSHDeclare); err != nil {
 		return err
 	}
 	c, ok := lireValeur(valeur)

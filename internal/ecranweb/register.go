@@ -12,7 +12,6 @@ import (
 	"context"
 	"embed"
 	"net/http"
-	"net/netip"
 	"sync"
 
 	"github.com/Ops-Lorva/relais/internal/acces"
@@ -76,10 +75,9 @@ type ecran struct {
 	onglet      string
 	site        *int64
 	// nav: the control channel, nil without (screen of the box, older
-	// relais-screen); seuls: the hosts its browser is bound to (nil:
-	// web.libre); toucher records an activity; fin is closed at its end.
+	// relais-screen); toucher records an activity; fin is closed at its
+	// end.
 	nav     *navigation
-	seuls   []netip.AddrPort
 	toucher func()
 	fin     chan struct{}
 }

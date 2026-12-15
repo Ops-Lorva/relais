@@ -88,7 +88,7 @@ func (e *ecrans) page(w http.ResponseWriter, r *http.Request) {
 	if c, ok := agentproto.CibleWeb(r.URL.Query().Get("url")); ok {
 		v.Adresse = c
 	}
-	if t.Passerelle != "" && u.Peut(droits.WebLibre) {
+	if t.Passerelle != "" {
 		v.Propositions = append(v.Propositions, t.Passerelle)
 	}
 	if l, err := connexions.Liste(ctx, e.d, id); err == nil {

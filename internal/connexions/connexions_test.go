@@ -23,8 +23,8 @@ import (
 
 var (
 	bruno = &app.Utilisateur{ID: 1, Nom: "Bruno", Role: "admin", TousSites: true}
-	lea   = &app.Utilisateur{ID: 2, Nom: "Léa", Role: "technicien", Droits: sansSSHLibre(), Sites: []int64{1}}
-	marc  = &app.Utilisateur{ID: 3, Nom: "Marc", Role: "technicien", Droits: sansSSHLibre(), Sites: []int64{2}}
+	lea   = &app.Utilisateur{ID: 2, Nom: "Léa", Role: "technicien", Droits: sansSSH(), Sites: []int64{1}}
+	marc  = &app.Utilisateur{ID: 3, Nom: "Marc", Role: "technicien", Droits: sansSSH(), Sites: []int64{2}}
 )
 
 type banc struct {
@@ -39,9 +39,9 @@ type banc struct {
 func nouveauBanc(t *testing.T) *banc {
 	t.Helper()
 	d := apptest.Deps(t)
-	// The Technician group of these tests does not declare addresses (see
-	// TestAjouterSSHAvecLeDroit for the ssh.libre right).
-	if _, err := d.DB.Exec(`UPDATE groupe_droits SET retire_le = 1 WHERE groupe_id = 2 AND droit = 'ssh.libre'`); err != nil {
+	// The Technician group of these tests has no SSH right, so does not
+	// declare addresses (see TestAjouterSSHAvecLeDroit for the right).
+	if _, err := d.DB.Exec(`UPDATE groupe_droits SET retire_le = 1 WHERE groupe_id = 2 AND droit = 'ssh.declare'`); err != nil {
 		t.Fatal(err)
 	}
 	for _, q := range []string{
@@ -233,10 +233,11 @@ func TestNomLuNeDeclarePas(t *testing.T) {
 	}
 }
 
-// TestAjouterSSHEleve: declaring an SSH address is reserved for the
-// admin, under an elevated session (the vault can send a secret there, M1
-// of the v1 audit); private IPv4 address only, port 1 to 65535, once;
-// logged. A technician of the site is refused, even elevated.
+// TestAjouterSSHEleve: declaring an SSH address takes adresses.gerer or
+// the SSH right, under an elevated session (the vault can send a secret
+// there, M1 of the v1 audit); private IPv4 address only, port 1 to 65535,
+// once; logged. A technician of the site without the SSH right is
+// refused, even elevated.
 func TestAjouterSSHEleve(t *testing.T) {
 	b := nouveauBanc(t)
 	form := url.Values{"adresse": {" 10.20.30.40 "}, "port": {"2222"}}
@@ -468,20 +469,19 @@ func TestAdresseRefuseeReaffichee(t *testing.T) {
 	}
 }
 
-// sansSSHLibre: rights of the shipped technician, minus declaring an SSH
-// address.
-func sansSSHLibre() map[string]bool {
+// sansSSH: rights of the shipped technician, minus SSH (ssh.declare).
+func sansSSH() map[string]bool {
 	m := droits.Technicien()
-	delete(m, droits.SSHLibre)
+	delete(m, droits.SSHDeclare)
 	return m
 }
 
-// The ssh.libre right opens the declaration of an SSH address to a
-// technician of the site, under elevation; removing it and accepting a
+// The SSH right (ssh.declare) opens the declaration of an SSH address to
+// a technician of the site, under elevation; removing it and accepting a
 // changed host key require adresses.gerer.
 func TestAjouterSSHAvecLeDroit(t *testing.T) {
 	b := nouveauBanc(t)
-	if _, err := b.d.DB.Exec(`INSERT INTO groupe_droits (groupe_id, droit, accorde_le) VALUES (2, 'ssh.libre', 2)`); err != nil {
+	if _, err := b.d.DB.Exec(`INSERT INTO groupe_droits (groupe_id, droit, accorde_le) VALUES (2, 'ssh.declare', 2)`); err != nil {
 		t.Fatal(err)
 	}
 	form := url.Values{"adresse": {"10.20.30.41"}, "port": {"22"}}

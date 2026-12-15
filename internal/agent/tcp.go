@@ -17,10 +17,11 @@ import (
 const delaiTCP = 5 * time.Second
 
 // ouvrirTCP connects a tcp stream to the box's sshd (CibleSSH, compared
-// as is) or to the private address of a device (agentproto.CibleValide:
-// RFC 1918 or ULA, canonical form, no name resolved), outside the box's
-// addresses and its tunnels' networks: a compromised hub does not turn
-// the box into a relay to the Internet. The hub judges what is declared.
+// as is) or to a literal address (agentproto.CibleValide: private or
+// public, canonical form, no name resolved; never loopback, link-local,
+// multicast nor broadcast), outside the box's addresses and its tunnels'
+// networks: the hub reaches what the box's routing reaches, never the
+// box's own services. The hub judges what is declared.
 // In lite, the host's own LAN addresses are reached too, any port: they
 // are those of the service it carries (a controller's web UI).
 func (f *Fournisseur) ouvrirTCP(ctx context.Context, o agentproto.OuvrirFlux) (agentproto.Flux, error) {

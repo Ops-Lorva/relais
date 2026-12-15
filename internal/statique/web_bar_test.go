@@ -170,7 +170,7 @@ func TestWebBar(t *testing.T) {
 }
 
 // TestWebBarReopen: while a new screen opens over an open one (Open on
-// another address, or the hub's reopen order), only Close stays usable.
+// another address), only Close stays usable.
 func TestWebBarReopen(t *testing.T) {
 	runWeb(t, `
   const ouvert = async (a) => {
@@ -196,16 +196,42 @@ func TestWebBarReopen(t *testing.T) {
   n.fire('open');
   n.fire('message', { data: JSON.stringify({ state: { url: 'https://192.0.2.2/', back: true, forward: true } }) });
   out.push('reopened ' + bar());
-  n.fire('message', { data: JSON.stringify({ reopen: 'http://192.0.2.3/' }) });
-  out.push('hub reopen ' + bar());
-  await elevate();
   out.push('screens ' + screens.length + ' ' + screens.map((s) => (s.gone ? 'gone' : 'live')).join(','));`,
 		"open arriere:on avant:on actualiser:on arreter:hidden fermer:on credentials:on unverified:hidden",
 		"reopening arriere:off avant:off actualiser:off arreter:hidden fermer:on credentials:off unverified:hidden first:gone",
 		"elevated arriere:off avant:off actualiser:off arreter:hidden fermer:on credentials:off unverified:hidden",
 		"reopened arriere:on avant:on actualiser:on arreter:hidden fermer:on credentials:on unverified:hidden",
-		"hub reopen arriere:off avant:off actualiser:off arreter:hidden fermer:on credentials:off unverified:hidden",
-		"screens 3 gone,gone,live",
+		"screens 2 gone,live",
+	)
+}
+
+// TestWebOpeningRefused: a refusal at the opening shows its reason, the
+// close reason of code 4000 (the address, the right, the box offline),
+// never the generic failure; a handshake that fails without a reason
+// shows the generic failure; a navigation channel cannot reopen a screen
+// any more.
+func TestWebOpeningRefused(t *testing.T) {
+	runWeb(t, `
+  submit('74.95.233.166');
+  await elevate();
+  screens[0].ws.fire('close', { code: 4000, reason: 'Address refused: an IP address is expected' });
+  out.push('refused etat:' + etat.textContent + ' ' + bar());
+  submit('192.0.2.1');
+  await elevate();
+  screens[1].ws.fire('close', { code: 1006, reason: '' });
+  out.push('failed etat:' + etat.textContent);
+  submit('192.0.2.2');
+  await elevate();
+  screens[2].ev.connect();
+  const n = navs()[0];
+  n.readyState = 1;
+  n.fire('open');
+  n.fire('message', { data: JSON.stringify({ reopen: 'http://192.0.2.3/' }) });
+  await elevate();
+  out.push('reopen ignored ' + screens.length);`,
+		"refused etat:Address refused: an IP address is expected arriere:off avant:off actualiser:off arreter:hidden fermer:off credentials:off unverified:hidden",
+		"failed etat:failed",
+		"reopen ignored 3",
 	)
 }
 

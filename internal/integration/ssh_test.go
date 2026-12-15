@@ -189,15 +189,11 @@ func TestBoutEnBoutSSH(t *testing.T) {
 	id := a.Rep.BoitierID
 	attendre(t, "boîtier en ligne", func() bool { return h.P.EnLigne(id) })
 
-	// Declaring an SSH address: adresses.gerer or ssh.libre right (M1 of the
-	// v1 audit). This test's Technician group does not have ssh.libre.
-	if _, err := h.D.DB.Exec(`UPDATE groupe_droits SET retire_le = 1 WHERE groupe_id = 2 AND droit = 'ssh.libre'`); err != nil {
-		t.Fatal(err)
-	}
+	// Declaring an SSH address: adresses.gerer or the SSH right
+	// (ssh.declare), which the Technician group has (M1 of the v1 audit:
+	// an elevated session).
 	exiger(t, "adresse déclarée par un technicien", lea.post(fmt.Sprintf("/devices/%d/connections/ssh", id), url.Values{"adresse": {adresseSSHJ7},
-		"elevation": {lea.elever()}}), http.StatusForbidden)
-	exiger(t, "adresse déclarée", admin.post(fmt.Sprintf("/devices/%d/connections/ssh", id), url.Values{"adresse": {adresseSSHJ7},
-		"elevation": {admin.elever()}}), http.StatusSeeOther)
+		"elevation": {lea.elever()}}), http.StatusSeeOther)
 	exiger(t, "identifiant du coffre", admin.post(fmt.Sprintf("/sites/%d/credentials/new", site), url.Values{"nom": {"Accès équipement"},
 		"utilisateur": {userSSHJ7}, "mdp": {mdpSSHJ7}, "elevation": {admin.elever()}}), http.StatusSeeOther)
 	var coffre int64

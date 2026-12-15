@@ -152,7 +152,7 @@ func ReadTokenLine(r *bufio.Reader) (string, error) {
 // WriteRequest writes d as one line.
 func WriteRequest(w io.Writer, d Request) error { return writeLine(w, d) }
 
-// ReadRequest reads and checks a request: canonical private address,
+// ReadRequest reads and checks a request: canonical literal address,
 // valid token; the size is brought within bounds. A control request only
 // carries a valid token.
 func ReadRequest(r *bufio.Reader) (Request, error) {

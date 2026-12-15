@@ -39,7 +39,7 @@ type apercu struct {
 	Prevu       string
 	Admin       bool   // boitiers.gerer right
 	Adresses    bool   // adresses.gerer right
-	Declarer    bool   // adresses.gerer or ssh.libre: declare an SSH or telnet address
+	Declarer    bool   // adresses.gerer or ssh.declare: declare an SSH or telnet address
 	Sites       []site // admin only, for Move
 	SiteCourant int64
 	Wifi        reglages.WifiGestion
@@ -178,11 +178,11 @@ func afficherFiche(w http.ResponseWriter, r *http.Request, d *app.Deps, id int64
 	if iso := publication.IsolementReseau(d, t.ID); iso != "" {
 		t.Alertes = append(t.Alertes, fiche.Alerte{Libelle: i18n.TC(ctx, "publication.network_isolation"), Detail: iso})
 	}
-	a := apercu{Tete: t, Admin: u.Peut(droits.BoitiersGerer), Adresses: u.Peut(droits.AdressesGerer), Declarer: u.PeutUn(droits.AdressesGerer, droits.SSHLibre)}
+	a := apercu{Tete: t, Admin: u.Peut(droits.BoitiersGerer), Adresses: u.Peut(droits.AdressesGerer), Declarer: u.PeutUn(droits.AdressesGerer, droits.SSHDeclare)}
 	if t.SiteID != nil {
 		a.SiteCourant = *t.SiteID
 	}
-	if a.Connexions, err = lireConnexions(ctx, d, t.ID); err != nil {
+	if a.Connexions, err = lireConnexions(ctx, d, u, t.ID); err != nil {
 		erreurInterne(w, r, err)
 		return
 	}

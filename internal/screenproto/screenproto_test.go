@@ -57,6 +57,10 @@ func TestRequestRoundTrip(t *testing.T) {
 	if err != nil || d.Width != 1280 || d.Height != 800 {
 		t.Fatalf("default size: %+v %v", d, err)
 	}
+	// A public address: the box's routing decides.
+	if d, err = ReadRequest(reader(`{"url":"http://74.95.233.166/","token":"` + tok + `"}` + "\n")); err != nil || d.URL != "http://74.95.233.166/" {
+		t.Fatalf("public address: %+v %v", d, err)
+	}
 }
 
 func TestReadRequestRefuses(t *testing.T) {
@@ -64,7 +68,7 @@ func TestReadRequestRefuses(t *testing.T) {
 	for _, s := range []string{
 		`{"url":"http://example.com/","token":"` + tok + `"}`,
 		`{"url":"10.0.0.1","token":"` + tok + `"}`, // not canonical
-		`{"url":"http://8.8.8.8/","token":"` + tok + `"}`,
+		`{"url":"http://169.254.169.254/","token":"` + tok + `"}`,
 		`{"url":"http://127.0.0.1/","token":"` + tok + `"}`,
 		`{"url":"file:///etc/passwd","token":"` + tok + `"}`,
 		`{"url":"http://10.0.0.1/"}`,

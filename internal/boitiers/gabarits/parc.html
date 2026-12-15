@@ -16,7 +16,7 @@
 <tbody>
 {{- range $v.Boitiers}}{{$b := .}}
 <tr{{if eq .ID $sel}} class="sel"{{end}} data-href="{{avec $.Adresse "sel" .ID}}" data-sel="{{.ID}}" tabindex="0"><td><span class="dot {{if .EnLigne}}ok{{else}}off{{end}}" title="{{if .EnLigne}}{{t "devices.filter.online"}}{{else}}{{t "devices.filter.offline"}}{{end}}"></span></td><td><a class="rl" href="/devices/{{.ID}}">{{.Nom}}</a>{{if .Lite}} <span class="badge">{{t "ui.device.lite"}}</span>{{end}}</td><td{{if not .Site}} class="muted"{{end}}>{{or .Site (t "devices.no_site")}}</td><td><span class="cons">
-{{- range .Ports}}{{if or (not .Adaptateur) (not $b.EnLigne)}}<span class="cn none" title="{{if not .Adaptateur}}{{t "devices.console.no_adapter"}}{{else}}{{t "devices.console.offline"}}{{end}}"><svg aria-hidden="true"><use href="#{{if .Adaptateur}}c-on{{else}}c-none{{end}}"/></svg>{{.Libelle langue}}</span>
+{{- range .Ports}}{{if or (not .Adaptateur) (not $b.EnLigne) (not $v.Console)}}<span class="cn none" title="{{if not .Adaptateur}}{{t "devices.console.no_adapter"}}{{else}}{{t "devices.console.offline"}}{{end}}"><svg aria-hidden="true"><use href="#{{if .Adaptateur}}c-on{{else}}c-none{{end}}"/></svg>{{.Libelle langue}}</span>
 {{- else}}<a class="cn {{if .Repond}}on{{else}}idle{{end}}" href="/devices/{{$b.ID}}/terminal?c={{.ID}}" title="{{if .Repond}}{{t "devices.console.open"}}{{else}}{{t "devices.consoles.no_response"}}{{end}}"><svg aria-hidden="true"><use href="#c-on"/></svg>{{.Libelle langue}}</a>{{end}}
 {{- else}}<span class="cn none"><svg aria-hidden="true"><use href="#c-none"/></svg>{{t "devices.consoles.none"}}</span>{{end -}}
 </span></td><td class="hide-s"><span class="mono">{{or .Adresse "—"}}</span></td><td class="hide-s">{{if .AMettreAJour}}<span class="badge up" title="{{t "ui.device.update"}}">{{or .Version "—"}}</span>{{else}}{{or .Version "—"}}{{end}}</td><td>{{depuis .VuLe}}</td></tr>
@@ -32,8 +32,8 @@
 {{- else}}<div class="empty">{{t "devices.panel.no_connection"}}</div>{{end -}}
 </div></div>
 <div class="ds"><div class="acts">
-{{- if .AgentAncien}}<span class="btn" aria-disabled="true" title="{{t "ui.device.update.tools"}}"><svg aria-hidden="true"><use href="#i-term"/></svg>{{t "devices.panel.shell"}} <span class="badge up">{{t "ui.device.update"}}</span></span><span class="btn" aria-disabled="true" title="{{t "ui.device.update.tools"}}">{{t "ui.device.tab.tools"}} <span class="badge up">{{t "ui.device.update"}}</span></span>
-{{- else}}<a class="btn" href="/devices/{{.ID}}/terminal?c=shell"><svg aria-hidden="true"><use href="#i-term"/></svg>{{t "devices.panel.shell"}}</a><a class="btn" href="/devices/{{.ID}}/tools">{{t "ui.device.tab.tools"}}</a>{{end}}
+{{- if .AgentAncien}}{{if .Shell}}<span class="btn" aria-disabled="true" title="{{t "ui.device.update.tools"}}"><svg aria-hidden="true"><use href="#i-term"/></svg>{{t "devices.panel.shell"}} <span class="badge up">{{t "ui.device.update"}}</span></span>{{end}}{{if .Outils}}<span class="btn" aria-disabled="true" title="{{t "ui.device.update.tools"}}">{{t "ui.device.tab.tools"}} <span class="badge up">{{t "ui.device.update"}}</span></span>{{end}}
+{{- else}}{{if .Shell}}<a class="btn" href="/devices/{{.ID}}/terminal?c=shell"><svg aria-hidden="true"><use href="#i-term"/></svg>{{t "devices.panel.shell"}}</a>{{end}}{{if .Outils}}<a class="btn" href="/devices/{{.ID}}/tools">{{t "ui.device.tab.tools"}}</a>{{end}}{{end}}
 {{- if .Lite}}
 {{- else if .AgentSansScripts}}<span class="btn" aria-disabled="true" title="{{t "ui.device.update.scripts"}}"><svg aria-hidden="true"><use href="#i-play"/></svg>{{t "ui.device.tab.scripts"}} <span class="badge up">{{t "ui.device.update"}}</span></span>
 {{- else}}<a class="btn" href="/devices/{{.ID}}/scripts"><svg aria-hidden="true"><use href="#i-play"/></svg>{{t "ui.device.tab.scripts"}}</a>{{end -}}

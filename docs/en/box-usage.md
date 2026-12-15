@@ -31,7 +31,7 @@ A technician only sees the boxes of their sites. Opening a terminal and sensitiv
 - **SSH to a device**: to a **declared address** of the box. The SSH client runs in the hub; its bytes go through the box. Credential: one of the site's credentials (its secrets never leave the hub), or typed by hand.
 - **Host key**: remembered on first connection. A changed key is refused before any authentication. Both fingerprints are shown, and accepting the new one takes the "Declared addresses" right. Old algorithms of old IOS versions are accepted as a last resort, and logged.
 
-Declaring an SSH address takes the "Declare an SSH address" right (the shipped Technician group has it): Overview, Connections, "Add an SSH address", with elevation. It is a private IPv4 (`10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`), never a name or a public address.
+Declaring an SSH address takes the "SSH and telnet" right (the shipped Technician group has it): Overview, Connections, "Add an SSH address", with elevation. It is a private IPv4 (`10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`), never a name or a public address.
 
 ## Web
 
@@ -39,7 +39,7 @@ The Web tab opens the web interface of a device on the site (switch, firewall, a
 
 The page is not loaded in your browser. A Chromium runs on the box, and the hub shows its screen: you click and type as if you were on site. "Back" and "Reload" act on that browser.
 
-- **Addresses**: a private IP address of the site, over `http` or `https`. No name, no public address. The box's browser reaches nothing else, even if a page redirects elsewhere: not the Internet, not the box, not the tunnel to the hub.
+- **Addresses**: any IP address the box reaches, private or public, over `http` or `https`; the box's routing decides (a public address needs agent 1.7.0 or later). No name, no credentials in the address. The browser does not reach the box itself, its tunnels, loopback nor link-local. Names are not resolved: what a page loads by name (fonts, scripts from a CDN) stays out.
 - **Certificates**: self-signed device certificates are accepted without a warning.
 - **Nothing is kept**: the browser starts on an empty profile, discarded on close along with typed passwords, cookies and downloads.
 - **No files** when the screen is rendered next to the hub: nothing to upload to a device (firmware) and nothing to download from it.

@@ -8,6 +8,7 @@ import (
 
 	"github.com/Ops-Lorva/relais/internal/app"
 	"github.com/Ops-Lorva/relais/internal/droits"
+	"github.com/Ops-Lorva/relais/internal/i18n"
 )
 
 // barControls are the bar's controls, in their order on screen.
@@ -189,5 +190,21 @@ func TestWebBarState(t *testing.T) {
 	}
 	if i := strings.Index(bar, `class="r hold"`); strings.Contains(bar[i:i+strings.Index(bar[i:], "</div>")], "data-etat") {
 		t.Errorf("state among the buttons")
+	}
+}
+
+// TestPageFailedLabel: a screen whose opening fails without a reason (the
+// handshake itself) says so, not that the box has no web screen; the
+// address refusal names what is expected, no longer a private address.
+func TestPageFailedLabel(t *testing.T) {
+	b := newHubBench(t, false)
+	p := b.get(lea, "/devices/1/web").Body.String()
+	if want := `data-failed="` + i18n.T("en", "web.end.failed") + `"`; !strings.Contains(p, want) || i18n.T("en", "web.end.failed") == "web.end.failed" {
+		t.Errorf("page without %s", want)
+	}
+	for _, l := range []string{"fr", "en", "es"} {
+		if m := i18n.T(l, "web.error.bad_address"); strings.Contains(m, "priv") {
+			t.Errorf("%s: %q", l, m)
+		}
 	}
 }

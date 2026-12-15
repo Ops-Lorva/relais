@@ -40,10 +40,8 @@ Créez les vôtres en cochant les droits voulus.
 | Terrain | Ce que le droit ouvre |
 |---|---|
 | Console série et shell du boîtier | onglet Terminal (console, shell), rebond SSH |
-| SSH vers une adresse déclarée | SSH depuis l'onglet Terminal |
-| Déclarer une adresse SSH | ajouter une adresse SSH à un boîtier, sous second facteur |
-| Web vers une adresse déclarée | onglet Web, vers les adresses déclarées du boîtier |
-| Web vers une adresse saisie | onglet Web, vers toute adresse privée du site |
+| SSH et telnet | SSH et telnet depuis l'onglet Terminal, ajouter une adresse SSH ou telnet à un boîtier (sous second facteur) |
+| Onglet Web | onglet Web, vers toute adresse IP que joint le boîtier |
 | Lancer un script, préparer une opération | onglet Scripts, opérations |
 | Outils réseau et captures | onglet Outils |
 | Profil réseau du boîtier | créer, activer, retirer un profil du boîtier |
@@ -204,15 +202,15 @@ Le boîtier **sort** vers :
 ## Ce que l'agent relaie chez le client
 
 - les **consoles série** branchées sur lui ;
-- des flux TCP demandés par le hub, vers une **adresse privée** seulement (RFC 1918, `fc00::/7`), jamais Internet : son propre SSH pour le rebond, et les adresses SSH déclarées par un admin ;
-- l'**écran web** : un Chromium du boîtier ouvert sur la page d'un équipement, à une **adresse privée** saisie par un compte qui voit le site. Il tourne sous un compte à part (`relais-web`), sans accès à l'état de l'agent ni au tunnel, et ne joint que des adresses privées du site : un filtre local refuse Internet, les noms, le boîtier lui-même et ses tunnels. Son profil est jeté à la fermeture : aucun mot de passe saisi ne reste sur la carte. Seul son écran remonte au hub ; votre navigateur ne charge rien de l'équipement ;
+- des flux TCP demandés par le hub, vers une adresse IP littérale, privée ou publique, son routage décidant où elle va (depuis l'agent 1.7.0 ; avant, adresses privées seulement) : son propre SSH pour le rebond, les adresses SSH déclarées, les pages de l'écran web rendu par le hub. Jamais ses propres adresses, ses tunnels, la boucle locale, le lien-local (`169.254.0.0/16`, `fe80::/10`), le multicast ni la diffusion ;
+- l'**écran web** : un Chromium du boîtier ouvert sur une page à une adresse IP saisie par un compte qui a le droit de l'onglet Web. Il tourne sous un compte à part (`relais-web`), sans accès à l'état de l'agent ni au tunnel, et ne joint que des adresses IP littérales : un filtre local refuse les noms, le boîtier lui-même, ses tunnels, la boucle locale et le lien-local. Son profil est jeté à la fermeture : aucun mot de passe saisi ne reste sur la carte. Seul son écran remonte au hub ; votre navigateur ne charge rien de l'équipement ;
 - les **scripts** signés, qui joignent le réseau du client depuis le boîtier ;
 - les **outils** (ping, traceroute, DNS, scan d'un /22 au plus, capture), bornés en durée et en taille, sur les réseaux du boîtier ;
 - les **fichiers** préparés par le hub, servis en lecture en TFTP et HTTP. Le TFTP n'accepte une écriture que pendant une action qui l'attend, de l'équipement visé.
 
 Il n'ouvre jamais le réseau du client vers l'extérieur : pas de routage, pas de transfert SSH (`-L`, `-R`, `-D`) pour `tech`, et le Wi‑Fi de gestion ne sort que vers internet (adresses publiques, traduites derrière le boîtier), jamais vers les adresses privées du client ni les tunnels.
 
-Avec `relais-screen` à côté du hub ([écran web côté hub](../web-screen-hub.md), en anglais), l'écran web est rendu là plutôt que sur le boîtier : un Chromium par session, sous son propre compte, dans un conteneur sans aucun réseau, son bac à sable actif. Sa seule sortie est le hub, qui porte chacune de ses requêtes vers le boîtier de la session, et vers aucun autre, par un flux TCP vers une adresse privée. Sans le droit « Web vers une adresse saisie », une session n'atteint que l'hôte et le port de l'adresse déclarée sur laquelle elle a été ouverte, plus le port 443 de cet hôte pour une page http qui redirige vers https. Ses outils de développement, ses propres pages, les sources des pages et les fichiers locaux sont bloqués, comme les sélecteurs de fichiers, les téléchargements, l'impression et les fenêtres de navigation privée ; toute fenêtre d'outils de développement ou page du navigateur ouverte par un raccourci est fermée. Son profil est neuf à chaque session et jeté à la fin, son gestionnaire de mots de passe et son remplissage automatique désactivés : aucun mot de passe saisi ne reste. relais-screen pilote chaque navigateur par son canal DevTools, que lui seul détient, pour la barre d'adresse et les identifiants que le hub saisit : un identifiant va du coffre à relais-screen puis dans la page, seulement tant que la page est de l'origine confirmée par le technicien, jamais vers le navigateur du technicien ; une page qui l'affiche l'affiche à l'écran. Le boîtier ne fait alors que relayer du TCP.
+Avec `relais-screen` à côté du hub ([écran web côté hub](../web-screen-hub.md), en anglais), l'écran web est rendu là plutôt que sur le boîtier : un Chromium par session, sous son propre compte, dans un conteneur sans aucun réseau, son bac à sable actif. Sa seule sortie est le hub, qui porte chacune de ses requêtes vers le boîtier de la session, et vers aucun autre, par un flux TCP vers une adresse IP littérale ; les noms ne sont pas résolus. Ses outils de développement, ses propres pages, les sources des pages et les fichiers locaux sont bloqués, comme les sélecteurs de fichiers, les téléchargements, l'impression et les fenêtres de navigation privée ; toute fenêtre d'outils de développement ou page du navigateur ouverte par un raccourci est fermée. Son profil est neuf à chaque session et jeté à la fin, son gestionnaire de mots de passe et son remplissage automatique désactivés : aucun mot de passe saisi ne reste. relais-screen pilote chaque navigateur par son canal DevTools, que lui seul détient, pour la barre d'adresse et les identifiants que le hub saisit : un identifiant va du coffre à relais-screen puis dans la page, seulement tant que la page est de l'origine confirmée par le technicien, jamais vers le navigateur du technicien ; une page qui l'affiche l'affiche à l'écran. Le boîtier ne fait alors que relayer du TCP.
 
 ## Agent lite sur un hôte partagé
 
@@ -226,7 +224,7 @@ L'agent lite ([Installer l'agent lite](lite-install.md)) tourne sur un serveur q
 - **Services et données de l'hôte hors de portée.** Le hub peut joindre les services de l'hôte par ses adresses LAN, sur tout port, jamais par la boucle locale ni par les tunnels. L'agent et le shell ne joignent pas la boucle locale (le MongoDB d'un contrôleur UniFi, souvent sans mot de passe), sauf le résolveur de systemd, et ne voient pas les dossiers de données du contrôleur, de MongoDB ni des conteneurs. Le shell tourne sous `relais-shell`, sans aucune capacité, sans sudo, avec `/var/lib`, `/var/log`, `/srv` et `/opt` remplacés par des dossiers vides.
 - **Jamais aux dépens de l'hôte.** Plafonds de mémoire, de processeur et de tâches, priorité d'E/S la plus basse, première victime en cas de manque de mémoire ; une boucle de plantages s'arrête après cinq redémarrages en dix minutes.
 
-Ce qu'un hub compromis obtient encore sur un hôte lite : un shell sans privilège, des connexions TCP vers les adresses privées du site et vers les services de l'hôte par ses adresses LAN, et les outils réseau, captures du trafic de l'hôte comprises tant que `CAP_NET_RAW` est accordé.
+Ce qu'un hub compromis obtient encore sur un hôte lite : un shell sans privilège, des connexions TCP vers les adresses que l'hôte route (publiques comprises depuis l'agent 1.7.0) et vers les services de l'hôte par ses adresses LAN, et les outils réseau, captures du trafic de l'hôte comprises tant que `CAP_NET_RAW` est accordé.
 
 ## Secrets à garder hors du serveur
 

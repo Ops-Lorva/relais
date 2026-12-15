@@ -8,7 +8,6 @@ import (
 	"log"
 	"net"
 	"net/http"
-	"net/netip"
 	"strings"
 	"sync"
 	"time"
@@ -33,8 +32,8 @@ var agentRefusals = []string{"cible refusée", agentproto.ErrLiteRefused.Error()
 var hopHeaders = []string{"Connection", "Proxy-Connection", "Keep-Alive", "Proxy-Authenticate",
 	"Proxy-Authorization", "Te", "Trailer", "Transfer-Encoding", "Upgrade"}
 
-// dialError is the failure to reach a host; refused when the hub or the
-// box refuses the host (403), otherwise the device is unreachable (502).
+// dialError is the failure to reach a host; refused when the box refuses
+// the host (403), otherwise the device is unreachable (502).
 type dialError struct {
 	refused bool
 	err     error
@@ -43,17 +42,12 @@ type dialError struct {
 func (e *dialError) Error() string { return e.err.Error() }
 func (e *dialError) Unwrap() error { return e.err }
 
-var errHostRefused = errors.New("screenproxy: host outside the site network")
-
 // Session is the proxy of one web screen: its token, its box, and every
 // connection it carries.
 type Session struct {
-	p     *Proxy
-	box   int64
-	token string
-	// only: the hosts the session is bound to (OpenOnly); nil, any
-	// permitted host.
-	only   map[netip.AddrPort]bool
+	p      *Proxy
+	box    int64
+	token  string
 	ln     *connListener
 	server *http.Server
 	tr     *http.Transport
@@ -131,15 +125,12 @@ func (s *Session) serve(c net.Conn, r *bufio.Reader) {
 	}
 }
 
-// dial is the session's only way out: a permitted host, one of its own
-// when it is bound, on the session's box.
+// dial is the session's only way out: a permitted host, on the session's
+// box.
 func (s *Session) dial(ctx context.Context, _, host string) (net.Conn, error) {
 	ap, ok := agentproto.HoteWebPermis(host)
-	if ok && s.only != nil {
-		ok = s.only[netip.AddrPortFrom(ap.Addr().Unmap(), ap.Port())]
-	}
 	if !ok {
-		return nil, &dialError{refused: true, err: errHostRefused}
+		return nil, &dialError{err: &net.AddrError{Err: "host refused", Addr: host}}
 	}
 	target := agentproto.CibleAdresse(ap.Addr(), ap.Port())
 	ctx, cancel := context.WithTimeout(ctx, openTimeout)
@@ -160,10 +151,22 @@ func (s *Session) dial(ctx context.Context, _, host string) (net.Conn, error) {
 	return fc, nil
 }
 
+// refuse answers a host the hub does not pass on: a name, loopback,
+// link-local, multicast; nothing is resolved.
 func refuse(w http.ResponseWriter) {
+	forbidden(w, "Relais: address refused: a literal IP address is expected, names are not resolved.\n")
+}
+
+// refusedByBox answers a host the box refuses: its own addresses, or a
+// public address for an agent that keeps to private ones.
+func refusedByBox(w http.ResponseWriter) {
+	forbidden(w, "Relais: address refused by the box.\n")
+}
+
+func forbidden(w http.ResponseWriter, text string) {
 	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 	w.WriteHeader(http.StatusForbidden)
-	io.WriteString(w, "Relais: address outside the site network.\n")
+	io.WriteString(w, text)
 }
 
 func unreachable(w http.ResponseWriter) {
@@ -176,7 +179,7 @@ func unreachable(w http.ResponseWriter) {
 func fail(w http.ResponseWriter, err error) {
 	var de *dialError
 	if errors.As(err, &de) && de.refused {
-		refuse(w)
+		refusedByBox(w)
 		return
 	}
 	unreachable(w)

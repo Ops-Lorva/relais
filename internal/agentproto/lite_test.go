@@ -30,14 +30,16 @@ func TestLiteMessageAllowed(t *testing.T) {
 }
 
 // TestLiteStreamAllowed: console and the SSH jump to the host's own sshd
-// are refused; a shell, a tcp stream to a device's private address and a
-// web screen on a device's page are allowed.
+// are refused; a shell, a tcp stream to a literal address (private or
+// public) and a web screen on such an address are allowed.
 func TestLiteStreamAllowed(t *testing.T) {
 	allowed := []OuvrirFlux{
 		{Type: TypeShell},
 		{Type: TypeTCP, Cible: "192.168.1.10:22"},
 		{Type: TypeTCP, Cible: "10.0.0.1:23"},
 		{Type: TypeTCP, Cible: "[fd00::1]:22"},
+		{Type: TypeTCP, Cible: "74.95.233.166:80"},
+		{Type: TypeWeb, Cible: "http://74.95.233.166/"},
 		{Type: TypeWeb, Cible: "http://192.168.1.10/"},
 	}
 	for _, o := range allowed {
@@ -49,7 +51,6 @@ func TestLiteStreamAllowed(t *testing.T) {
 		{Type: TypeConsole, Port: "console1"},
 		{Type: TypeTCP, Cible: CibleSSH},
 		{Type: TypeTCP, Cible: "127.0.0.1:27117"},
-		{Type: TypeTCP, Cible: "8.8.8.8:53"},
 		{Type: TypeTCP, Cible: "printer.local:9100"},
 		{Type: TypeWeb, Cible: "http://127.0.0.1:8443/"},
 		{Type: "unknown"},

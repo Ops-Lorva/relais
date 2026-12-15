@@ -12,7 +12,6 @@ import (
 	"context"
 	"errors"
 	"net"
-	"net/netip"
 	"os"
 	"sync"
 	"time"
@@ -121,27 +120,10 @@ func (p *Proxy) handle(c net.Conn) {
 // Open starts the session of a web screen on box: its token is what
 // relais-screen must put at the head of its connections.
 func (p *Proxy) Open(box int64) (*Session, error) {
-	return p.start(box, nil)
+	return p.start(box)
 }
 
-// errNoHost: OpenOnly needs at least one host.
-var errNoHost = errors.New("screenproxy: no host to bind the session to")
-
-// OpenOnly starts a session of box bound to hosts: its browser reaches
-// them and nothing else, whatever the page asks for (an account without
-// web.libre opens a declared address, not the whole site network).
-func (p *Proxy) OpenOnly(box int64, hosts []netip.AddrPort) (*Session, error) {
-	if len(hosts) == 0 {
-		return nil, errNoHost
-	}
-	only := make(map[netip.AddrPort]bool, len(hosts))
-	for _, h := range hosts {
-		only[netip.AddrPortFrom(h.Addr().Unmap(), h.Port())] = true
-	}
-	return p.start(box, only)
-}
-
-func (p *Proxy) start(box int64, only map[netip.AddrPort]bool) (*Session, error) {
+func (p *Proxy) start(box int64) (*Session, error) {
 	token, err := screenproto.NewToken()
 	if err != nil {
 		return nil, err
@@ -152,7 +134,6 @@ func (p *Proxy) start(box int64, only map[netip.AddrPort]bool) (*Session, error)
 		return nil, net.ErrClosed
 	}
 	s := newSession(p, box, token)
-	s.only = only
 	p.sessions[token] = s
 	return s, nil
 }

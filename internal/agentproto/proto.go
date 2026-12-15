@@ -83,18 +83,28 @@ func CibleAdresse(a netip.Addr, port uint16) string {
 	return netip.AddrPortFrom(a.Unmap(), port).String()
 }
 
-// AdressePrivee says whether a can be the address of a device reached by
-// a box: private (RFC 1918 for IPv4, ULA fc00::/7 for IPv6), without a
-// zone, never an IPv4-mapped address. Internet, loopback, link-local and
-// multicast are excluded: a box only relays to the client's network.
-// Single rule for the hub (declaration) and the agent (CibleValide).
+// AdressePrivee says whether a is a private address (RFC 1918 for IPv4,
+// ULA fc00::/7 for IPv6), without a zone, never an IPv4-mapped address:
+// the rule of the SSH addresses an admin declares on the hub.
 func AdressePrivee(a netip.Addr) bool {
 	return a.Zone() == "" && !a.Is4In6() && a.IsPrivate()
 }
 
+// AdresseJoignable says whether a box may be asked to reach a: any unicast
+// address, private or public, the box's routing deciding where it goes.
+// Excluded, because they designate the box itself or no single host:
+// loopback, link-local (169.254.0.0/16, metadata services included, and
+// fe80::/10), multicast, broadcast, the unspecified address, a zone, an
+// IPv4-mapped address. Single rule for the hub (web screen) and the agent
+// (CibleValide, CibleWeb), which also refuses its own addresses.
+func AdresseJoignable(a netip.Addr) bool {
+	return a.IsValid() && a.Zone() == "" && !a.Is4In6() && a.IsGlobalUnicast() &&
+		a != netip.AddrFrom4([4]byte{255, 255, 255, 255})
+}
+
 // CibleValide says whether c can be the target of a tcp stream: CibleSSH,
-// or the address of a device (agent 0.7.0) in the form of CibleAdresse,
-// AdressePrivee, port 1 to 65535. No name is allowed: nothing is
+// or a literal address (agent 0.7.0) in the form of CibleAdresse,
+// AdresseJoignable, port 1 to 65535. No name is allowed: nothing is
 // resolved.
 func CibleValide(c string) bool {
 	if c == CibleSSH {
@@ -106,7 +116,7 @@ func CibleValide(c string) bool {
 	}
 	a := ap.Addr()
 	// The canonical form rules out leading zeros, mapped IPv4 and blanks.
-	return AdressePrivee(a) && ap.Port() != 0 && CibleAdresse(a, ap.Port()) == c
+	return AdresseJoignable(a) && ap.Port() != 0 && CibleAdresse(a, ap.Port()) == c
 }
 
 // Message is the envelope of every text message.

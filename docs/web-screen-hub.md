@@ -30,7 +30,7 @@ One connection is one session:
 
 1. The hub writes one JSON line: `{"url": "...", "width": 1280,
    "height": 800, "token": "..."}`. The address follows
-   `agentproto.CibleWeb` (canonical, private literal address); the size is
+   `agentproto.CibleWeb` (canonical literal address, private or public); the size is
    brought within `agentproto.TailleWeb`; the token is 64 lowercase hex
    characters, drawn by the hub for this session.
 2. relais-screen answers one JSON line: `{}` when the screen is ready,
@@ -133,11 +133,12 @@ opens `proxy.sock` and writes the session's token followed by `\n`.
 
 The hub binds each token to one box. On a known token it serves HTTP
 proxying: plain `http://` requests and `CONNECT` (https, WebSocket). Every
-host must pass `agentproto.HoteWebPermis` (private literal address, no
-name, no loopback, no link-local, no Internet), then is reached by a `tcp`
+host must pass `agentproto.HoteWebPermis` (literal address, private or
+public; no name, no loopback, no link-local, no multicast), then is reached by a `tcp`
 stream opened on the session's box, and on no other. The box applies its
 own rule on top (never loopback nor its tunnels; its own LAN addresses on a lite host only). Answers: `403`
-when the hub or the box refuses the host, `502` when the device does not
+when the hub or the box refuses the host (an agent older than 1.7.0
+refuses a public address), `502` when the device does not
 answer. An unknown token gets the connection closed. Ending the session
 cuts all its connections.
 

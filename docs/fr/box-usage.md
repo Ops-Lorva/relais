@@ -31,7 +31,7 @@ Un technicien ne voit que les boîtiers de ses sites. Ouvrir un terminal et les 
 - **SSH vers un équipement** : vers une **adresse déclarée** du boîtier. Le client SSH tourne dans le hub ; ses octets passent par le boîtier. Identifiant : un identifiant du site (ses secrets ne quittent pas le hub), ou saisi à la main.
 - **Clé d'hôte** : retenue à la première connexion. Une clé changée est refusée avant toute authentification. Les deux empreintes s'affichent, et il faut le droit « Adresses déclarées » pour accepter la nouvelle. Les algorithmes anciens des vieux IOS sont acceptés en dernier recours, et notés au journal.
 
-Déclarer une adresse SSH demande le droit « Déclarer une adresse SSH » (le groupe Technicien livré l'a) : Aperçu, Connexions, « Ajouter une adresse SSH », sous élévation. C'est une IPv4 privée (`10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`), jamais un nom ni une adresse publique.
+Déclarer une adresse SSH demande le droit « SSH et telnet » (le groupe Technicien livré l'a) : Aperçu, Connexions, « Ajouter une adresse SSH », sous élévation. C'est une IPv4 privée (`10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`), jamais un nom ni une adresse publique.
 
 ## Web
 
@@ -39,7 +39,7 @@ L'onglet Web ouvre l'interface web d'un équipement du site (switch, pare-feu, p
 
 La page ne se charge pas dans votre navigateur. Un Chromium tourne sur le boîtier, et le hub affiche son écran : vous cliquez et tapez comme sur place. « Précédent » et « Recharger » agissent sur ce navigateur.
 
-- **Adresses** : une adresse IP privée du site, en `http` ou `https`. Pas de nom, pas d'adresse publique. Le navigateur du boîtier ne joint rien d'autre, même si une page redirige ailleurs : ni Internet, ni le boîtier, ni le tunnel vers le hub.
+- **Adresses** : toute adresse IP que joint le boîtier, privée ou publique, en `http` ou `https` ; le routage du boîtier décide (une adresse publique demande l'agent 1.7.0 ou plus). Pas de nom, pas d'identifiants dans l'adresse. Le navigateur ne joint ni le boîtier lui-même, ni ses tunnels, ni la boucle locale, ni le lien-local. Les noms ne sont pas résolus : ce qu'une page charge par nom (polices, scripts d'un CDN) reste dehors.
 - **Certificats** : les certificats auto-signés des équipements sont acceptés sans avertissement.
 - **Rien n'est gardé** : le navigateur démarre sur un profil vide, jeté à la fermeture avec les mots de passe saisis, les cookies et les téléchargements.
 - **Pas de fichiers** quand l'écran est rendu à côté du hub : rien à envoyer à un équipement (firmware) ni à télécharger depuis lui.

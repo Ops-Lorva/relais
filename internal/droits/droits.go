@@ -7,7 +7,14 @@
 // separately (all sites, chosen sites, site groups). Elevation (second
 // factor asked again) does not depend on the rights.
 //
-// The codes are written to the database: never rename one.
+// A right opens a function (a tab, an action), it never narrows what the
+// function does once open: no right per destination.
+//
+// The codes are written to the database: never rename one, never reuse a
+// retired one. Retired: ssh.libre and web.libre (an entered address, the
+// declared ones being for ssh.declare and web.ouvrir), merged into the
+// right of their function by migration 999_web_ssh_rights_merged; their
+// rows stay in the database, ignored (Connu).
 package droits
 
 // Shipped groups.
@@ -19,10 +26,8 @@ const (
 // Field: what a technician does on the sites they see.
 const (
 	ConsoleOuvrir    = "console.ouvrir"    // box serial console and shell
-	SSHDeclare       = "ssh.declare"       // SSH to a declared address of the site
-	SSHLibre         = "ssh.libre"         // SSH to an entered address
-	WebOuvrir        = "web.ouvrir"        // Web tab to a declared address
-	WebLibre         = "web.libre"         // Web tab to an entered address
+	SSHDeclare       = "ssh.declare"       // SSH and telnet: connect, declare an address
+	WebOuvrir        = "web.ouvrir"        // Web tab, any address
 	ScriptsLancer    = "scripts.lancer"    // run a script, prepare an operation
 	OutilsLancer     = "outils.lancer"     // network tools and captures
 	ReseauProfil     = "reseau.profil"     // apply a network profile to the box
@@ -62,7 +67,7 @@ type Section struct {
 
 // Sections is the catalog, in screen order.
 var Sections = []Section{
-	{"rights.section.field", []string{ConsoleOuvrir, SSHDeclare, SSHLibre, WebOuvrir, WebLibre, ScriptsLancer,
+	{"rights.section.field", []string{ConsoleOuvrir, SSHDeclare, WebOuvrir, ScriptsLancer,
 		OutilsLancer, ReseauProfil, FichiersSite, IdentifiantsVoir, SessionsSiennes, SiteDocumenter, APICles}},
 	{"rights.section.management", []string{SessionsToutes, SitesGerer, IdentifiantsGerer, AdressesGerer,
 		BoitiersGerer, ScriptsGerer, BibliothequeGerer, JournalVoir}},

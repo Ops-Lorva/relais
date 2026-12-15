@@ -358,7 +358,8 @@ func EcrireGroupeDroits(ctx context.Context, d *app.Deps, u *app.Utilisateur, id
 		return 0, errGroupeAuDela
 	}
 	for c := range avant {
-		if !apres[c] {
+		// A retired code (droits.Connu) is left as it is.
+		if droits.Connu(c) && !apres[c] {
 			if _, err := tx.ExecContext(ctx, `UPDATE groupe_droits SET retire_le = ? WHERE groupe_id = ? AND droit = ? AND retire_le IS NULL`, maintenant, id, c); err != nil {
 				return 0, err
 			}

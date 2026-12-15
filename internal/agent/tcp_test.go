@@ -191,22 +191,33 @@ func TestTCPRefuseBoucleEtTunnel(t *testing.T) {
 	}
 }
 
-// TestTCPRefuseInternet: a box never relays to a public address, even
-// valid and outside its networks (C1, v1 audit); nothing is dialled.
-func TestTCPRefuseInternet(t *testing.T) {
+// TestTCPAdresseInternet: the box reaches any literal address its
+// routing leads to, public ones included (web screen of a site's public
+// address, owner's decision overriding C1 of the v1 audit); it still
+// refuses link-local, multicast and its tunnels' networks, without
+// dialling.
+func TestTCPAdresseInternet(t *testing.T) {
 	ecoute := ecouteEcho(t)
 	f, c := fournisseurTCP(t, ecoute, "192.168.1.2/32")
-	for _, cible := range []string{
-		"8.8.8.8:53", "1.1.1.1:443", "192.0.2.10:22", "198.51.100.21:2222", "203.0.113.31:22",
-		"100.64.0.1:22", "172.32.0.1:22", "[2001:db8::10]:22", "[2606:4700::1111]:443",
-		"169.254.10.1:22", "[fe80::1]:22",
-	} {
+	publiques := []string{"74.95.233.166:80", "8.8.8.8:53", "192.0.2.10:22", "172.32.0.1:22", "[2606:4700::1111]:443"}
+	for i, cible := range publiques {
+		fl, err := f.Ouvrir(context.Background(), agentproto.OuvrirFlux{Canal: uint32(30 + i), Type: agentproto.TypeTCP, Cible: cible})
+		if err != nil {
+			t.Fatalf("%s : %v", cible, err)
+		}
+		fl.Close()
+		if c.composees[i] != cible {
+			t.Fatalf("composé %q pour %q", c.composees[i], cible)
+		}
+	}
+	for _, cible := range []string{"169.254.10.1:22", "169.254.169.254:80", "[fe80::1]:22", "224.0.0.1:22",
+		"255.255.255.255:80", "100.64.0.1:22"} {
 		_, err := f.Ouvrir(context.Background(), agentproto.OuvrirFlux{Canal: 9, Type: agentproto.TypeTCP, Cible: cible})
 		if !errors.Is(err, ErrCibleRefusee) {
 			t.Errorf("cible %q : %v", cible, err)
 		}
 	}
-	if len(c.composees) != 0 {
+	if len(c.composees) != len(publiques) {
 		t.Fatalf("composé : %v", c.composees)
 	}
 }

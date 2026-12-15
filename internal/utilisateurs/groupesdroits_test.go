@@ -40,6 +40,12 @@ func TestGroupesLivres(t *testing.T) {
 			t.Errorf("le groupe Technicien livré n'a pas %s", c)
 		}
 	}
+	// Retired codes (web.libre, ssh.libre) stay in the database, ignored.
+	for c := range x {
+		if !droits.Connu(c) {
+			delete(x, c)
+		}
+	}
 	if len(x) != len(droits.Technicien()) || x[droits.APICles] {
 		t.Errorf("droits du technicien : %v", x)
 	}
@@ -162,6 +168,50 @@ func TestGroupeDeDroits(t *testing.T) {
 	}
 	if n := entier(t, d, `SELECT COUNT(*) FROM groupes_droits WHERE nom = 'Sans élévation'`); n != 0 {
 		t.Error("groupe écrit sans élévation")
+	}
+}
+
+// TestRetiredRights: web.libre and ssh.libre, retired from the catalog,
+// stay in the database (the shipped Technician group has them since
+// migration 850): the screens show neither, the count ignores them, and
+// saving the group leaves their rows as they are.
+func TestRetiredRights(t *testing.T) {
+	d, h := hub(t)
+	ctx := context.Background()
+	adminID, admin := compte(t, d, "Ada", "admin")
+	u := &app.Utilisateur{ID: adminID, Nom: "Ada", Role: "admin"}
+	for _, c := range []string{"web.libre", "ssh.libre"} {
+		if droits.Connu(c) {
+			t.Errorf("%s still in the catalog", c)
+		}
+		if n := entier(t, d, `SELECT COUNT(*) FROM groupe_droits_en_cours WHERE groupe_id = 2 AND droit = ?`, c); n != 1 {
+			t.Fatalf("%s: %d rows", c, n)
+		}
+	}
+	for _, p := range []string{"/settings/rights", "/settings/rights/2"} {
+		w := requete(h, "GET", p, nil, admin)
+		if w.Code != http.StatusOK || strings.Contains(w.Body.String(), "web.libre") || strings.Contains(w.Body.String(), "ssh.libre") {
+			t.Errorf("GET %s: %d", p, w.Code)
+		}
+	}
+	g, ok, err := lireGroupe(ctx, d.DB, droits.GroupeTechnicien)
+	if err != nil || !ok {
+		t.Fatal(ok, err)
+	}
+	if n := g.NbDroits(); n != len(droits.Technicien()) {
+		t.Errorf("NbDroits %d, want %d", n, len(droits.Technicien()))
+	}
+	var garder []string
+	for c := range droits.Technicien() {
+		garder = append(garder, c)
+	}
+	if _, err := EcrireGroupeDroits(ctx, d, u, droits.GroupeTechnicien, g.Nom, garder); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []string{"web.libre", "ssh.libre"} {
+		if n := entier(t, d, `SELECT COUNT(*) FROM groupe_droits WHERE groupe_id = 2 AND droit = ? AND retire_le IS NULL`, c); n != 1 {
+			t.Errorf("%s after saving: %d rows", c, n)
+		}
 	}
 }
 

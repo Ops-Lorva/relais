@@ -265,7 +265,6 @@ func (e *ecrans) trouver(user, box int64, tab string) *ecran {
 // navOut is a message of the navigation channel to the tab.
 type navOut struct {
 	State   *screenproto.State `json:"state,omitempty"`
-	Reopen  string             `json:"reopen,omitempty"`
 	Refused bool               `json:"refused,omitempty"`
 }
 
@@ -278,8 +277,7 @@ type navIn struct {
 // servirNav serves GET /ws/web/nav?device=<id>&screen=<tab>: the
 // navigation channel of the screen this account opened on the box from
 // this tab, as JSON text messages. Out: the state of the page in front
-// (address, history, loading, unverified certificate), reopen (an address
-// this account may only open in a new screen), refused. In: back,
+// (address, history, loading, unverified certificate), refused. In: back,
 // forward, reload, stop, navigate (an address under the opening's rules).
 // 404 for a screen without a channel (rendered by the box, older
 // relais-screen). It ends with the screen.
@@ -369,17 +367,13 @@ func (e *ecrans) servirNav(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// naviguer applies a typed address to screen x under the opening's rules:
-// refused, sent to the page, or to be opened in a new screen when the
-// screen is bound to other hosts (an account without web.libre). A host
-// other than the page's is journaled.
+// naviguer applies a typed address to screen x under the opening's rule
+// (agentproto.CibleWeb): refused, or sent to the page. A host other than
+// the page's is journaled.
 func (e *ecrans) naviguer(ctx context.Context, u *app.Utilisateur, x *ecran, address string) (navOut, error) {
 	c, ok := agentproto.CibleWeb(address)
-	if !ok || !u.Peut(droits.WebLibre) && !declaree(ctx, e.d, x.boitierID, c) {
+	if !ok {
 		return navOut{Refused: true}, nil
-	}
-	if x.seuls != nil && !slices.Contains(x.seuls, hotesDe(c)[0]) {
-		return navOut{Reopen: c}, nil
 	}
 	p, _ := url.Parse(c)
 	if x.nav.host() != p.Host {
