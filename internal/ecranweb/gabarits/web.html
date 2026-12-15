@@ -11,7 +11,7 @@
 <span class="badge ko" data-unverified hidden>{{t "web.unverified"}}</span></span>
 <datalist id="web-adresses">{{range .Propositions}}<option value="{{.}}">{{end}}</datalist>
 <button class="btn pri" type="submit"{{if not .Pret}} disabled{{end}}>{{t "web.open"}}</button>
-<details class="menu" data-favoris data-site="{{with .Tete.SiteID}}{{.}}{{end}}"><summary class="btn"{{if not .Pret}} aria-disabled="true" tabindex="-1"{{end}}>{{t "web.bookmarks"}} <span aria-hidden="true">▾</span></summary><div class="card"><div class="plist">
+<details class="menu" data-favoris data-site="{{with .Tete.SiteID}}{{.}}{{end}}"{{if not .Pret}} inert{{end}}><summary class="btn"{{if not .Pret}} aria-disabled="true"{{end}}>{{t "web.bookmarks"}} <span aria-hidden="true">▾</span></summary><div class="card"><div class="plist">
 {{- if .Marquer}}<span class="prow" data-bookmark-add data-remove-label="{{t "web.bookmarks.remove"}}"><input class="in" type="text" name="bookmark_name" maxlength="100" placeholder="{{t "web.bookmarks.name"}}" aria-label="{{t "web.bookmarks.name"}}" autocomplete="off" form="web-favori"><button class="btn sm" type="button" data-action="marquer">{{t "web.bookmarks.add"}}</button></span>{{end}}
 <strong class="muted">{{t "web.bookmarks.site"}}</strong>
 <div class="plist" data-bookmarks>{{range .Favoris}}<span class="prow"><button class="btn sm webfav" type="button" data-open="{{.URL}}" title="{{.URL}}">{{.Name}}</button>{{if $.Donnees.Marquer}}<button class="btn sm" type="button" data-bookmark-remove="{{.ID}}" title="{{t "web.bookmarks.remove"}}" aria-label="{{t "web.bookmarks.remove"}}">&#215;</button>{{end}}</span>{{end}}</div>
@@ -22,12 +22,12 @@
 {{- end}}
 </div></div></details>
 {{- if .Saisir}}
-<details class="menu" data-identifiants data-confirm="{{t "web.fill.confirm" "%s" "%s"}}" data-done="{{t "web.fill.done"}}" data-origin="{{t "web.fill.origin"}}" data-nofield="{{t "web.fill.nofield"}}" data-failed="{{t "web.fill.failed"}}" data-limit="{{t "web.fill.limit"}}"><summary class="btn" aria-disabled="true" tabindex="-1">{{t "web.credentials"}} <span aria-hidden="true">▾</span></summary><div class="card"><div class="plist" data-credentials>
+<details class="menu" data-identifiants inert data-confirm="{{t "web.fill.confirm" "%s" "%s"}}" data-done="{{t "web.fill.done"}}" data-origin="{{t "web.fill.origin"}}" data-nofield="{{t "web.fill.nofield"}}" data-failed="{{t "web.fill.failed"}}" data-limit="{{t "web.fill.limit"}}"><summary class="btn" aria-disabled="true">{{t "web.credentials"}} <span aria-hidden="true">▾</span></summary><div class="card"><div class="plist" data-credentials>
 {{- range .Identifiants}}<button class="btn sm webfav" type="button" data-credential="{{.ID}}" data-hosts="{{.Hotes}}" data-name="{{.Nom}}">{{.Nom}}</button>{{else}}<span class="muted">{{t "web.credentials.none"}}</span>{{end}}
 </div></div></details>
 {{- end}}
-<div class="r hold"><span data-etat></span>
-<button class="btn sm" type="button" data-action="fermer" disabled aria-disabled="true">{{t "web.close"}}</button></div>
+<div class="r hold"><button class="btn sm" type="button" data-action="fermer" disabled aria-disabled="true">{{t "web.close"}}</button></div>
+<div class="webetat"><span data-etat role="status" aria-live="polite"></span></div>
 </form>
 {{- if .Pret}}
 <div class="webecran" data-web data-boitier="{{.Tete.ID}}" data-opening="{{t "web.opening"}}" data-closed="{{t "web.end.closed"}}" data-failed="{{t "web.end.unavailable"}}" data-refused="{{t "web.refused"}}"></div>

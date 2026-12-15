@@ -57,6 +57,12 @@ func summaryOf(s, attr string) string {
 	return s[i : i+strings.Index(s[i:], ">")+1]
 }
 
+// inertMenu: the menu carrying attr in s can be neither focused nor
+// opened, and says it is disabled.
+func inertMenu(s, attr string) bool {
+	return strings.Contains(openingTag(s, attr), " inert") && strings.Contains(summaryOf(s, attr), `aria-disabled="true"`)
+}
+
 func inactive(tag string) bool {
 	return strings.Contains(tag, " disabled") && strings.Contains(tag, `aria-disabled="true"`)
 }
@@ -115,11 +121,10 @@ func TestWebBarBeforeOpening(t *testing.T) {
 			t.Errorf("%s not disabled: %s", a, tag)
 		}
 	}
-	s := summaryOf(bar, "data-identifiants")
-	if !strings.Contains(s, `aria-disabled="true"`) || !strings.Contains(s, `tabindex="-1"`) {
-		t.Errorf("credentials usable without a page: %s", s)
+	if !inertMenu(bar, "data-identifiants") {
+		t.Errorf("credentials usable without a page: %s %s", openingTag(bar, "data-identifiants"), summaryOf(bar, "data-identifiants"))
 	}
-	if s := summaryOf(bar, "data-favoris"); strings.Contains(s, "aria-disabled") || strings.Contains(s, "tabindex") {
+	if s := summaryOf(bar, "data-favoris"); strings.Contains(s, "aria-disabled") || strings.Contains(openingTag(bar, "data-favoris"), " inert") {
 		t.Errorf("bookmarks disabled before opening: %s", s)
 	}
 	if tag := openingTag(bar, `type="submit"`); strings.Contains(tag, "disabled") {
@@ -159,9 +164,30 @@ func TestWebBarOffline(t *testing.T) {
 		}
 	}
 	for _, m := range []string{"data-favoris", "data-identifiants"} {
-		if s := summaryOf(bar, m); !strings.Contains(s, `aria-disabled="true"`) || !strings.Contains(s, `tabindex="-1"`) {
-			t.Errorf("offline: %s usable: %s", m, s)
+		if !inertMenu(bar, m) {
+			t.Errorf("offline: %s usable: %s", m, openingTag(bar, m))
 		}
 	}
 	checkBar(t, "offline without identifiants.voir", webBar(t, b, lea, "5"), withoutCredentials())
+}
+
+// TestWebBarState: the state message has its own line under the bar's
+// buttons, announced to screen readers, so that a long one is read in
+// full without moving them.
+func TestWebBarState(t *testing.T) {
+	b := newHubBench(t, false)
+	bar := webBar(t, b, bruno, "1")
+	tag := openingTag(bar, "data-etat")
+	if !strings.Contains(tag, `role="status"`) || !strings.Contains(tag, `aria-live="polite"`) {
+		t.Errorf("state not announced: %s", tag)
+	}
+	if strings.Index(bar, "data-etat") < strings.Index(bar, `data-action="fermer"`) {
+		t.Errorf("state before the last button")
+	}
+	if line := openingTag(bar, `class="webetat"`); line == "" || strings.Index(bar, `class="webetat"`) > strings.Index(bar, "data-etat") {
+		t.Errorf("state not on its own line")
+	}
+	if i := strings.Index(bar, `class="r hold"`); strings.Contains(bar[i:i+strings.Index(bar[i:], "</div>")], "data-etat") {
+		t.Errorf("state among the buttons")
+	}
 }

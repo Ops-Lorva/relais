@@ -39,20 +39,24 @@ if (el && barre) {
   // nav: the navigation channel of the current screen; page: its state.
   let nav = null;
   let page = null;
+  // onglet: the id of the screen being opened or open, '' when none; an
+  // opening whose id is no longer onglet was replaced or cancelled.
   let onglet = '';
+  // mode: how the open screen is driven, known once its navigation channel
+  // opened ('nav') or failed ('touches'); '' until then.
+  let mode = '';
 
   // actif enables or disables a control of the bar; a disabled menu
-  // leaves the tab order and closes.
+  // closes and goes inert: no focus, no click, no key.
   const actif = (b, oui) => {
     if (!b) return;
     if (b.tagName === 'DETAILS') {
       const s = b.querySelector('summary');
+      b.inert = !oui;
       if (oui) {
         s.removeAttribute('aria-disabled');
-        s.removeAttribute('tabindex');
       } else {
         s.setAttribute('aria-disabled', 'true');
-        s.tabIndex = -1;
         b.open = false;
       }
       return;
@@ -62,10 +66,19 @@ if (el && barre) {
     else b.setAttribute('aria-disabled', 'true');
   };
 
-  // montrer sets the bar for a screen open (oui) or not. Without the
-  // navigation channel, back stays usable, forward unknown.
+  // dire shows a state message, in full on its own line under the bar.
+  const dire = (texte) => {
+    etat.textContent = texte;
+    etat.title = texte;
+  };
+
+  // montrer sets the bar for a screen open (oui) or not. Close also
+  // cancels an opening; the other buttons wait for the screen and its
+  // mode. Without the navigation channel, back stays usable, forward
+  // unknown.
   const montrer = (oui) => {
-    actif(boutons.fermer, oui);
+    actif(boutons.fermer, oui || onglet !== '');
+    oui = oui && mode !== '';
     actif(boutons.arriere, oui && (nav ? !!(page && page.back) : true));
     actif(boutons.avant, oui && !!nav && !!(page && page.forward));
     actif(boutons.actualiser, oui);
@@ -76,6 +89,11 @@ if (el && barre) {
     actif(identifiants, oui && !!nav);
     if (!(oui && nav)) nonVerifie.hidden = true;
   };
+
+  // A disabled menu does not open, even from a script.
+  [favoris, identifiants].forEach((d) => {
+    if (d) d.addEventListener('toggle', () => { if (d.inert && d.open) d.open = false; });
+  });
 
   const nouvelId = () => {
     const b = new Uint8Array(16);
@@ -92,6 +110,8 @@ if (el && barre) {
   }
 
   function fermer() {
+    onglet = '';
+    mode = '';
     fermerNav();
     if (!rfb) return;
     const r = rfb;
@@ -101,10 +121,12 @@ if (el && barre) {
 
   function fin(texte) {
     fermerNav();
+    onglet = '';
+    mode = '';
     rfb = null;
     connecte = false;
     montrer(false);
-    etat.textContent = texte;
+    dire(texte);
     el.replaceChildren();
   }
 
@@ -132,6 +154,7 @@ if (el && barre) {
     ws.addEventListener('open', () => {
       if (onglet !== id || !rfb) { ws.close(); return; }
       nav = ws;
+      mode = 'nav';
       montrer(true);
     });
     ws.addEventListener('message', (e) => {
@@ -140,24 +163,38 @@ if (el && barre) {
       try { m = JSON.parse(e.data); } catch (err) { return; }
       if (m.state) afficher(m.state);
       if (m.reopen) ouvrir(m.reopen);
-      if (m.refused) etat.textContent = el.dataset.refused;
+      if (m.refused) dire(el.dataset.refused);
     });
     ws.addEventListener('close', () => {
-      if (nav !== ws) return;
+      // Never opened: the screen has no channel, its buttons send keys.
+      if (nav !== ws) {
+        if (onglet === id && rfb && mode === '') {
+          mode = 'touches';
+          montrer(true);
+        }
+        return;
+      }
       nav = null;
       page = null;
+      mode = 'touches';
       if (rfb) montrer(true);
     });
   }
 
+  // ouvrir opens a screen on adresse, replacing the current one or the
+  // opening in progress.
   function ouvrir(adresse) {
     fermer();
+    connecte = false;
     el.replaceChildren();
-    etat.textContent = el.dataset.opening;
+    dire(el.dataset.opening);
     onglet = nouvelId();
     const id = onglet;
+    montrer(false);
     const elevation = window.RelaisElevation ? window.RelaisElevation.obtenir() : Promise.resolve('');
     elevation.then((jeton) => {
+      // Replaced or cancelled meanwhile.
+      if (onglet !== id) return;
       const r = el.getBoundingClientRect();
       const url = (location.protocol === 'https:' ? 'wss:' : 'ws:') + '//' + location.host + '/ws/web?device=' +
         encodeURIComponent(el.dataset.boitier) + '&url=' + encodeURIComponent(adresse) +
@@ -173,7 +210,7 @@ if (el && barre) {
       moi.addEventListener('connect', () => {
         if (rfb !== moi) return;
         connecte = true;
-        etat.textContent = '';
+        dire('');
         montrer(true);
         brancher(id);
         moi.focus();
@@ -187,14 +224,19 @@ if (el && barre) {
       const q = new URLSearchParams(location.search);
       q.set('url', adresse);
       history.replaceState(null, '', location.pathname + '?' + q.toString());
-    }, () => { etat.textContent = ''; });
+    }, () => {
+      if (onglet !== id) return;
+      onglet = '';
+      montrer(false);
+      dire('');
+    });
   }
 
   // aller goes to an address: in the screen when it has its channel,
   // otherwise in a new screen.
   function aller(a) {
     if (nav && rfb) {
-      etat.textContent = '';
+      dire('');
       envoyer({ op: 'navigate', url: a });
       if (rfb) rfb.focus();
     } else {
@@ -212,7 +254,11 @@ if (el && barre) {
   champ.addEventListener('keydown', (e) => {
     if (e.key === 'Escape' && page) { champ.value = page.url || ''; champ.blur(); }
   });
-  boutons.fermer.addEventListener('click', () => { fermer(); fin(el.dataset.closed); });
+  boutons.fermer.addEventListener('click', () => {
+    fermer();
+    fin(el.dataset.closed);
+    champ.focus();
+  });
   // Without the navigation channel, Alt+Left and F5: the shortcuts of the
   // box's browser.
   const touches = {
@@ -289,7 +335,7 @@ if (el && barre) {
       if (!adresse) return;
       const nom = ajout.querySelector('input');
       poster(base, { name: nom.value.trim(), url: adresse }).then((r) => r.json().catch(() => ({})).then((j) => {
-        if (!r.ok || !j.id) { etat.textContent = j.error || el.dataset.refused; return; }
+        if (!r.ok || !j.id) { dire(j.error || el.dataset.refused); return; }
         liste.append(ligne(j));
         aucun.hidden = true;
         nom.value = '';
@@ -323,7 +369,7 @@ if (el && barre) {
         const u = new URL(page.url);
         if (u.protocol === 'http:' || u.protocol === 'https:') origine = u.origin;
       } catch (err) { /* not an address */ }
-      if (!origine) { etat.textContent = identifiants.dataset.nofield; return; }
+      if (!origine) { dire(identifiants.dataset.nofield); return; }
       const morceaux = identifiants.dataset.confirm.split('%s');
       // The target in full; an http page's scheme stands out.
       const question = dialogue.querySelector('[data-fill-question]');
@@ -353,9 +399,9 @@ if (el && barre) {
           .then((r) => r.json().catch(() => ({})))
           .then((j) => {
             const textes = { done: identifiants.dataset.done, origin: identifiants.dataset.origin, nofield: identifiants.dataset.nofield, limit: identifiants.dataset.limit };
-            etat.textContent = textes[j.fill] || identifiants.dataset.failed;
+            dire(textes[j.fill] || identifiants.dataset.failed);
             if (rfb) rfb.focus();
-          }, () => { etat.textContent = identifiants.dataset.failed; });
+          }, () => { dire(identifiants.dataset.failed); });
       }, { once: true });
       dialogue.showModal();
     });

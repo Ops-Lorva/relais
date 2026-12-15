@@ -392,8 +392,10 @@ a.cn.on:hover{background:var(--cable);color:var(--cable-ink)}
 .webbar{gap:8px}.webbar .webnav{display:inline-flex;gap:4px}.webbar .webnav .btn{min-width:30px;justify-content:center}
 .webmain .webbar>.webadr{position:relative;display:flex;flex:2 1 420px;min-width:0}.webmain .webbar .webadr>.in{flex:1 1 auto}
 .webbar .webadr>[data-unverified]{position:absolute;right:6px;top:50%;transform:translateY(-50%);pointer-events:none}.webbar .webadr:has(>[data-unverified]:not([hidden]))>.in{padding-right:13em}
-.webbar summary[aria-disabled=true]{pointer-events:none}
-.webbar>.hold{flex:1 0 auto;justify-content:flex-end}.webbar>.hold>[data-etat]{flex:1 1 0;width:0;min-width:0;overflow:hidden;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-height:1.2;text-align:right}
+.webbar{row-gap:4px}.webbar>.hold{flex:none}
+.webbar details.menu[inert]>.card{display:none}
+.webbar>.webetat{flex:1 0 100%;position:relative;height:1.4em;font-size:13px;line-height:1.4;color:var(--muted)}
+.webbar>.webetat>[data-etat]{position:absolute;inset:0 auto auto 0;max-width:100%;z-index:4;overflow-wrap:anywhere}.webbar>.webetat>[data-etat]:not(:empty){background:var(--bg);padding-right:6px}
 .webbar details.menu>.card{max-height:60vh;overflow:auto;min-width:320px}.webbar details.menu .prow{border:0;padding:0;gap:6px}
 .webbar details.menu .prow .in{flex:1 1 auto;min-width:0}.webbar details.menu .prow>.btn:not(.webfav){flex:none;width:auto}
 [data-fill-question] b.ko{color:var(--ko)}
