@@ -113,20 +113,28 @@ func adresseTerminal(id int64, c string, autres ...string) string {
 	return s
 }
 
-// choixDe returns the box's connections, consoles then declared
-// addresses, then the shell.
+// choixDe returns the box's connections the account may open, consoles
+// then declared addresses, then the shell: the consoles and the shell
+// with console.ouvrir, the SSH and telnet addresses with ssh.declare.
 func choixDe(r *http.Request, d *app.Deps, id int64) ([]choix, error) {
 	l, err := connexions.Liste(r.Context(), d, id)
 	if err != nil {
 		return nil, err
 	}
+	u := app.UtilisateurDe(r.Context())
+	console, ssh := u.Peut(droits.ConsoleOuvrir), u.Peut(droits.SSHDeclare)
 	cs := make([]choix, 0, len(l)+1)
 	for _, c := range l {
 		x := choix{Connexion: c, C: c.Valeur}
 		if c.Type == "console" {
 			x.C = strings.TrimPrefix(c.Valeur, "console:")
 		}
-		cs = append(cs, x)
+		if x.Console() && console || !x.Console() && ssh {
+			cs = append(cs, x)
+		}
+	}
+	if !console {
+		return cs, nil
 	}
 	shell := connexions.Connexion{Valeur: cShell, Type: cShell, Nom: i18n.TC(r.Context(), "console.terminal.shell"), Etat: "on"}
 	return append(cs, choix{Connexion: shell, C: cShell}), nil
@@ -135,8 +143,11 @@ func choixDe(r *http.Request, d *app.Deps, id int64) ([]choix, error) {
 // choisir returns the connection requested by c if it belongs to the box,
 // otherwise the default connection: first console that answers, otherwise
 // first declared address, otherwise the first connection (the shell at
-// worst).
+// worst); none when cs is empty.
 func choisir(cs []choix, c string) choix {
+	if len(cs) == 0 {
+		return choix{}
+	}
 	for _, x := range cs {
 		if x.C == c {
 			return x
@@ -215,7 +226,7 @@ func lireTerminal(w http.ResponseWriter, r *http.Request, d *app.Deps, s *Salles
 		v.Segments = append(v.Segments, segment{URL: adresseTerminal(id, x.C), Libelle: x.Nom, Icone: icone, On: x.C == v.Choisie.C})
 	}
 	x := v.Choisie
-	v.Renommer = t.PeutAgir && !x.Shell()
+	v.Renommer = t.PeutAgir && !x.Shell() && x.C != ""
 	// A lite box runs no script: no maintenance actions on its terminal.
 	lite := t.Lite || d.Agents.Lite(id)
 	if v.Actions, err = actionsDuTerminal(r, d, id, x.C, lite); err != nil {
@@ -226,6 +237,8 @@ func lireTerminal(w http.ResponseWriter, r *http.Request, d *app.Deps, s *Salles
 	switch {
 	case !t.EnLigne:
 		v.HorsLigne = true
+	case x.C == "":
+		// Nothing the account may open: ssh.declare alone, no address yet.
 	case x.Console() && x.Etat == "none":
 		v.Badge, v.Attention = i18n.TC(ctx, "console.terminal.no_adapter", x.Numero), true
 	case x.Shell() && agentproto.AgentTropAncien(t.Version):
