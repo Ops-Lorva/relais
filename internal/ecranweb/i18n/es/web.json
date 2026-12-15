@@ -48,5 +48,9 @@
   "journal.web_navigated": "Escribe una dirección en la pantalla web de una caja",
   "journal.web_credential_filled": "Hace escribir una credencial en la pantalla web de una caja",
   "journal.web_closed_moved": "Cierra la pantalla web de una caja que cambió de sitio",
-  "web.fill.limit": "Demasiadas credenciales introducidas en esta pantalla: vuelva a abrirla"
+  "web.fill.limit": "Demasiadas credenciales introducidas en esta pantalla: vuelva a abrirla",
+  "journal.web_credential_http_auth": "Hace responder una credencial a la autenticación HTTP de la pantalla web de una caja",
+  "web.credentials.all": "Todas",
+  "web.auth.done": "Credencial enviada a la autenticación",
+  "web.auth.origin": "La página ya no pide autenticación: no se envió nada"
 }

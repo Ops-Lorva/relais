@@ -27,7 +27,9 @@ function E(tag, init) {
     click() { if (!e.disabled) e.fire('click'); },
     blur() { if (document.activeElement === e) document.activeElement = null; },
     focus() { document.activeElement = e; },
-    replaceChildren() {}, append(...x) { e.kids = (e.kids || []).concat(x); }, querySelectorAll: () => [],
+    replaceChildren() {}, append(...x) { e.kids = (e.kids || []).concat(x); }, querySelectorAll: () => e.items || [],
+    classList: { toggle(c, on) { const l = (a.class || '').split(' ').filter((x) => x && x !== c); if (on) l.push(c); a.class = l.join(' '); },
+      contains: (c) => (a.class || '').split(' ').includes(c) },
     getBoundingClientRect: () => ({ width: 800, height: 600 }),
   };
   for (const [k, v] of Object.entries(init || {})) {
@@ -42,7 +44,8 @@ b.arreter = E('BUTTON', { hidden: true });
 const summary = E('SUMMARY', { attrs: { 'aria-disabled': 'true' } });
 const credentials = E('DETAILS', { inert: true, dataset: {} });
 const creds = E('DIV');
-credentials.querySelector = (s) => ({ summary, '[data-credentials]': creds }[s] || E('DIV'));
+const all = E('BUTTON', { hidden: true });
+credentials.querySelector = (s) => ({ summary, '[data-credentials]': creds, '[data-credentials-all]': all }[s] || E('DIV'));
 const question = E('P');
 const dialog = E('DIALOG', { showModal() { dialog.open = true; } });
 dialog.querySelector = (s) => (s === '[data-fill-question]' ? question : null);
@@ -300,5 +303,99 @@ func TestWebFillNamesHost(t *testing.T) {
 		"Type “Pare-feu” into https://74.95.233.166:8443? http-marked:false",
 		"/devices/1/web/fill credential=10 origin=https://74.95.233.166:8443",
 		"Type “Pare-feu” into http://[2001:db8::1]? http-marked:true",
+	)
+}
+
+// openNav is the scenario's start: a screen open with its navigation
+// channel, n, on the page of url.
+const openNav = `
+  const ouvrirNav = async (url) => {
+    submit('192.0.2.1');
+    await elevate();
+    screens[0].ev.connect();
+    const n = navs()[0];
+    n.readyState = 1;
+    n.fire('open');
+    n.fire('message', { data: JSON.stringify({ state: { url } }) });
+    return n;
+  };
+  const cred = (id, name, hosts) => E('BUTTON', { dataset: { credential: id, name, hosts } });
+  const shown = () => creds.items.filter((x) => !x.hidden).map((x) => x.dataset.name).join(',') + (all.hidden ? '' : ' +all');
+  const menu = () => { credentials.open = true; credentials.fire('toggle'); };
+`
+
+// TestWebCredentialsOfPage: the menu shows the credentials attached to the
+// page's host (its port when the entry names one), with "All" to show the
+// others; all of them when none is attached.
+func TestWebCredentialsOfPage(t *testing.T) {
+	runWeb(t, openNav+`
+  creds.items = [cred('1', 'Pare-feu', '192.0.2.10 10.0.0.1'), cred('2', 'Switch', '192.0.2.20'), cred('3', 'NAS', '[2001:db8::1]:5001'),
+    cred('4', 'Admin', ''), cred('5', 'Web', '192.0.2.10:8443')];
+  const n = await ouvrirNav('https://192.0.2.10/login');
+  menu();
+  out.push('host ' + shown());
+  all.click();
+  out.push('all ' + shown());
+  menu();
+  out.push('reopened ' + shown());
+  n.fire('message', { data: JSON.stringify({ state: { url: 'https://192.0.2.10:8443/' } }) });
+  menu();
+  out.push('port ' + shown());
+  n.fire('message', { data: JSON.stringify({ state: { url: 'https://[2001:db8::1]:5001/' } }) });
+  menu();
+  out.push('v6 ' + shown());
+  n.fire('message', { data: JSON.stringify({ state: { url: 'https://[2001:db8::1]/' } }) });
+  menu();
+  out.push('v6 other port ' + shown());
+  n.fire('message', { data: JSON.stringify({ state: { url: 'http://192.0.2.99/' } }) });
+  menu();
+  out.push('none attached ' + shown());`,
+		"host Pare-feu +all",
+		"all Pare-feu,Switch,NAS,Admin,Web",
+		"reopened Pare-feu +all",
+		"port Pare-feu,Web +all",
+		"v6 NAS +all",
+		"v6 other port Pare-feu,Switch,NAS,Admin,Web",
+		"none attached Pare-feu,Switch,NAS,Admin,Web",
+	)
+}
+
+// TestWebHTTPAuth: a page that asks for an HTTP authentication puts the
+// credentials forward, its origin and realm as their title; the
+// confirmation names that origin, the request goes to /web/auth; the
+// menu shows the credentials of that origin's host.
+func TestWebHTTPAuth(t *testing.T) {
+	runWeb(t, openNav+`
+  credentials.dataset.confirm = 'Type “%s” into %s?';
+  credentials.dataset.authDone = 'sent';
+  creds.items = [cred('1', 'Pare-feu', '192.0.2.10'), cred('2', 'Transmission', '192.0.2.30')];
+  const n = await ouvrirNav('http://192.0.2.10/');
+  out.push('plain pri:' + summary.classList.contains('pri') + ' title:' + summary.title);
+  n.fire('message', { data: JSON.stringify({ state: { url: 'http://192.0.2.30:9091/transmission/web/', auth: 'http://192.0.2.30:9091', realm: 'Transmission' } }) });
+  out.push('asked pri:' + summary.classList.contains('pri') + ' title:' + summary.title);
+  menu();
+  out.push('menu ' + shown());
+  let sent = '';
+  ctx.window.RelaisElevation.fetch = (u, o) => {
+    const p = new URLSearchParams(o.body);
+    sent = u + ' credential=' + p.get('credential') + ' origin=' + p.get('origin');
+    return Promise.resolve({ json: () => Promise.resolve({ fill: 'done' }) });
+  };
+  question.textContent = '';
+  question.kids = [];
+  creds.fire('click', { target: { closest: () => creds.items[1] } });
+  out.push(text(question));
+  dialog.returnValue = 'oui';
+  dialog.fire('close');
+  await tick();
+  out.push(sent + ' etat:' + etat.textContent);
+  n.fire('message', { data: JSON.stringify({ state: { url: 'http://192.0.2.30:9091/transmission/web/' } }) });
+  out.push('signed in pri:' + summary.classList.contains('pri') + ' title:' + summary.title);`,
+		"plain pri:false title:",
+		"asked pri:true title:http://192.0.2.30:9091 · Transmission",
+		"menu Transmission +all",
+		"Type “Transmission” into http://192.0.2.30:9091?",
+		"/devices/1/web/auth credential=2 origin=http://192.0.2.30:9091 etat:sent",
+		"signed in pri:false title:",
 	)
 }

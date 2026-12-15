@@ -199,11 +199,13 @@ func (n *navigation) send(c screenproto.Command) error {
 	return screenproto.WriteCommand(n.conn, c)
 }
 
-// fill types user and password into the page in front, if its origin is
-// still origin; relais-screen's answer (screenproto.Fill*), or fillLimit
-// without typing when the screen masks maxMasks other passwords already:
-// none is ever forgotten while the screen lives.
-func (n *navigation) fill(ctx context.Context, origin, user, password string) (string, error) {
+// fill types user and password into the page in front (op
+// screenproto.OpFill), or answers its HTTP authentication with them
+// (OpAuth), if its origin, or the authentication's, is still origin;
+// relais-screen's answer (screenproto.Fill*), or fillLimit without typing
+// when the screen masks maxMasks other passwords already: none is ever
+// forgotten while the screen lives.
+func (n *navigation) fill(ctx context.Context, op, origin, user, password string) (string, error) {
 	n.fmu.Lock()
 	defer n.fmu.Unlock()
 	n.mu.Lock()
@@ -223,7 +225,7 @@ func (n *navigation) fill(ctx context.Context, origin, user, password string) (s
 	case <-n.fills:
 	default:
 	}
-	if err := n.send(screenproto.Command{Op: screenproto.OpFill, Origin: origin, User: user, Password: password}); err != nil {
+	if err := n.send(screenproto.Command{Op: op, Origin: origin, User: user, Password: password}); err != nil {
 		return "", err
 	}
 	select {
@@ -413,12 +415,14 @@ func (e *ecrans) boitierVu(h http.HandlerFunc) http.HandlerFunc {
 	}
 }
 
-// remplir serves POST /devices/{id}/web/fill (screen, credential,
-// origin), for whoever may reveal the credentials (identifiants.voir,
-// under elevation, like a reveal) and open the Web tab: it types a
-// credential of the box's site into the page of the screen this account
-// opened from this tab, if that page is still of origin, the host the
-// tab confirmed. The hub sends the values from the vault to relais-screen
+// remplir serves POST /devices/{id}/web/fill (op screenproto.OpFill) and
+// /devices/{id}/web/auth (OpAuth) (screen, credential, origin), for whoever
+// may reveal the credentials (identifiants.voir, under elevation, like a
+// reveal) and open the Web tab: it types a credential of the box's site
+// into the page of the screen this account opened from this tab, if that
+// page is still of origin, the host the tab confirmed; or answers with it
+// the HTTP authentication the page asks for, if its origin is origin
+// (State.Auth). The hub sends the values from the vault to relais-screen
 // and into the page only: never to the tab, nor to the journal, whose line
 // (who, which credential, which site, which origin, on which box) is
 // written before. The page itself may still show the password (a "show
@@ -427,7 +431,11 @@ func (e *ecrans) boitierVu(h http.HandlerFunc) http.HandlerFunc {
 // guarantee. Answers {"fill": screenproto.Fill*}; 409 {"fill":"closed"} for
 // a screen gone or of another site, {"fill":"origin"} for a page of
 // another origin.
-func (e *ecrans) remplir(w http.ResponseWriter, r *http.Request) {
+func (e *ecrans) remplir(op string) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) { e.saisir(w, r, op) }
+}
+
+func (e *ecrans) saisir(w http.ResponseWriter, r *http.Request, op string) {
 	ctx := r.Context()
 	u := app.UtilisateurDe(ctx)
 	id, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
@@ -454,9 +462,18 @@ func (e *ecrans) remplir(w http.ResponseWriter, r *http.Request) {
 		repondre(w, http.StatusConflict, "closed")
 		return
 	}
-	if _, ok := x.nav.current(); !ok || origin == "" || x.nav.origin() != origin {
+	s, ok := x.nav.current()
+	target, action := x.nav.origin(), "journal.web_credential_filled"
+	if op == screenproto.OpAuth {
+		target, action = s.Auth, "journal.web_credential_http_auth"
+	}
+	if !ok || origin == "" || target != origin {
 		repondre(w, http.StatusConflict, screenproto.FillOrigin)
 		return
+	}
+	detail := origin
+	if op == screenproto.OpAuth && s.Realm != "" {
+		detail += " · " + s.Realm
 	}
 	name, user, password, err := identifiants.ForWebFill(ctx, e.d, u, *site, credential)
 	if errors.Is(err, identifiants.ErrIntrouvable) {
@@ -469,7 +486,7 @@ func (e *ecrans) remplir(w http.ResponseWriter, r *http.Request) {
 	}
 	if err == nil {
 		// No typing without a trace.
-		err = journal.Ecrire(ctx, e.d.DB, &u.ID, u.Nom, &id, "journal.web_credential_filled", name+" · "+siteName+" · "+origin)
+		err = journal.Ecrire(ctx, e.d.DB, &u.ID, u.Nom, &id, action, name+" · "+siteName+" · "+detail)
 	}
 	if err != nil {
 		log.Printf("ecranweb: %s : %v", r.URL.Path, err)
@@ -478,7 +495,7 @@ func (e *ecrans) remplir(w http.ResponseWriter, r *http.Request) {
 	}
 	fctx, cancel := context.WithTimeout(ctx, fillTimeout)
 	defer cancel()
-	res, err := x.nav.fill(fctx, origin, user, password)
+	res, err := x.nav.fill(fctx, op, origin, user, password)
 	if err != nil {
 		repondre(w, http.StatusConflict, "closed")
 		return

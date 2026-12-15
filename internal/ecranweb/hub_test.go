@@ -142,7 +142,7 @@ func (f *fakeScreen) serveControl(c net.Conn, r *bufio.Reader, token string) {
 		switch cmd.Op {
 		case screenproto.OpNavigate:
 			f.state(token, screenproto.State{URL: cmd.URL, Back: true})
-		case screenproto.OpFill:
+		case screenproto.OpFill, screenproto.OpAuth:
 			if fill == "" {
 				fill = screenproto.FillDone
 			}

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"log"
 	"net/http"
+	"net/netip"
 	"slices"
 	"strconv"
 	"strings"
@@ -43,8 +44,9 @@ type vuePage struct {
 }
 
 // choixIdentifiant is a credential the screen can type: its name, and the
-// addresses of the device sheets it is attached to, offered first on
-// their pages.
+// addresses of the device sheets and of the boxes' declared connections it
+// is attached to (host, or [host]:port), the only ones offered on their
+// pages.
 type choixIdentifiant struct {
 	ID    int64
 	Nom   string
@@ -142,6 +144,25 @@ func (e *ecrans) site(ctx context.Context, u *app.Utilisateur, id int64, v *vueP
 				}
 			}
 		}
+	}
+	// The declared connections of the site's boxes: their host only, their
+	// port being the console's.
+	rows, err := e.d.DB.QueryContext(ctx, `SELECT c.credential_id, c.adresse FROM connexions_declarees c JOIN boitiers b ON b.id = c.boitier_id
+		WHERE b.site_id = ? AND b.revoque_le IS NULL AND c.retiree_le IS NULL AND c.credential_id IS NOT NULL ORDER BY c.id`, id)
+	if err == nil {
+		defer rows.Close()
+		for rows.Next() {
+			var cred int64
+			var adresse string
+			if rows.Scan(&cred, &adresse) != nil {
+				continue
+			}
+			if a, err := netip.ParseAddr(adresse); err == nil && !slices.Contains(hotes[cred], a.String()) {
+				hotes[cred] = append(hotes[cred], a.String())
+			}
+		}
+	} else {
+		log.Printf("ecranweb: connections of site %d: %v", id, err)
 	}
 	v.Saisir = true
 	for _, c := range choix {

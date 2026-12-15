@@ -241,7 +241,14 @@ func TestNavAnyAddress(t *testing.T) {
 // header when not empty.
 func fill(t *testing.T, srv *httptest.Server, id int64, f url.Values, elevation string) (int, string) {
 	t.Helper()
-	req, _ := http.NewRequest("POST", srv.URL+fmt.Sprintf("/devices/%d/web/fill", id), strings.NewReader(f.Encode()))
+	return post(t, srv, fmt.Sprintf("/devices/%d/web/fill", id), f, elevation)
+}
+
+// post posts f to path as the server's account, elevation token in its
+// header when not empty.
+func post(t *testing.T, srv *httptest.Server, path string, f url.Values, elevation string) (int, string) {
+	t.Helper()
+	req, _ := http.NewRequest("POST", srv.URL+path, strings.NewReader(f.Encode()))
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	req.Header.Set("Accept", "application/json")
 	if elevation != "" {
@@ -362,6 +369,82 @@ func TestFill(t *testing.T) {
 	}
 }
 
+// TestHTTPAuth: the page asks for an HTTP authentication: the tab sees its
+// origin and realm; the reveal's right and elevation send a credential of
+// the box's site to relais-screen for that origin only, journaled without
+// its values; none goes for a page that asks nothing, or for another
+// origin.
+func TestHTTPAuth(t *testing.T) {
+	b := newNavBench(t)
+	srv, session := b.serverFactor(t, leaFill, "totp")
+	elevation := b.elevate(t, session)
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	ws, _, err := websocket.Dial(ctx, "ws"+strings.TrimPrefix(srv.URL, "http")+"/ws/web?device=2&url=http://192.168.1.10:9091/&screen="+nonce,
+		&websocket.DialOptions{Subprotocols: []string{auth.ProtocoleRelais, auth.ProtocoleElevation + elevation}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ws.CloseNow()
+	readUntil(t, ws, "RFB 003.008\n")
+	nav, _ := navOf(t, srv, 2, nonce)
+	token := b.screen.sessions()[0].Token
+	navUntil(t, nav, "first state", func(m navMessage) bool { return m.State != nil })
+	ok := url.Values{"screen": {nonce}, "credential": {"10"}, "origin": {"http://192.168.1.10:9091"}}
+	path := "/devices/2/web/auth"
+	if code, body := post(t, srv, path, ok, elevation); code != http.StatusConflict || !strings.Contains(body, `"fill":"origin"`) {
+		t.Fatalf("nothing asked: %d %s", code, body)
+	}
+
+	b.screen.state(token, screenproto.State{URL: "http://192.168.1.10:9091/transmission/web/", Auth: "http://192.168.1.10:9091", Realm: "Transmission"})
+	m := navUntil(t, nav, "auth asked", func(m navMessage) bool { return m.State != nil && m.State.Auth != "" })
+	if m.State.Auth != "http://192.168.1.10:9091" || m.State.Realm != "Transmission" {
+		t.Fatalf("state %+v", m.State)
+	}
+	if code, body := post(t, srv, path, ok, ""); code != http.StatusForbidden || !strings.Contains(body, "elevation") {
+		t.Fatalf("without elevation: %d %s", code, body)
+	}
+	sent := len(b.screen.received())
+	for what, c := range map[string]struct {
+		f    url.Values
+		code int
+	}{
+		"another origin": {url.Values{"screen": {nonce}, "credential": {"10"}, "origin": {"http://192.168.1.10"}}, http.StatusConflict},
+		"another site":   {url.Values{"screen": {nonce}, "credential": {"12"}, "origin": {"http://192.168.1.10:9091"}}, http.StatusNotFound},
+		"another tab":    {url.Values{"screen": {"another-tab-0123456789"}, "credential": {"10"}, "origin": {"http://192.168.1.10:9091"}}, http.StatusConflict},
+	} {
+		if code, body := post(t, srv, path, c.f, elevation); code != c.code {
+			t.Errorf("%s: %d %s", what, code, body)
+		}
+	}
+	if n := len(b.screen.received()); n != sent {
+		t.Errorf("%d commands sent by refused answers", n-sent)
+	}
+	code, body := post(t, srv, path, ok, elevation)
+	if code != http.StatusOK || !strings.Contains(body, `"fill":"done"`) || strings.Contains(body, "Tr0ub4dor") {
+		t.Fatalf("auth: %d %s", code, body)
+	}
+	b.waitCommand(t, func(c screenproto.Command) bool {
+		return c.Op == screenproto.OpAuth && c.Origin == "http://192.168.1.10:9091" && c.User == "admin" && c.Password == "Tr0ub4dor&3"
+	})
+	if n := b.count(t, `SELECT COUNT(*) FROM journal WHERE action = 'journal.web_credential_http_auth' AND boitier_id = 2 AND acteur_id = 2
+		AND detail = 'Pare-feu · Clinique Nord · http://192.168.1.10:9091 · Transmission'`); n != 1 {
+		t.Errorf("%d journal lines", n)
+	}
+	if n := b.count(t, `SELECT COUNT(*) FROM journal WHERE instr(detail, 'Tr0ub4dor') > 0`); n != 0 {
+		t.Error("password in the journal")
+	}
+	srvLea, sLea := b.serverFactor(t, lea, "totp")
+	if code, _ := post(t, srvLea, path, ok, b.elevate(t, sLea)); code != http.StatusForbidden {
+		t.Errorf("without identifiants.voir: %d", code)
+	}
+	other := &app.Utilisateur{ID: 2, Nom: "Lea", Role: "technicien", Droits: leaFill.Droits, Sites: []int64{2}}
+	srvOther, sOther := b.serverFactor(t, other, "totp")
+	if code, _ := post(t, srvOther, path, ok, b.elevate(t, sOther)); code != http.StatusNotFound {
+		t.Errorf("unseen box: %d", code)
+	}
+}
+
 // TestFillAfterMove: once the box is on another site, the screen is gone
 // and nothing is typed.
 func TestFillAfterMove(t *testing.T) {
@@ -444,6 +527,18 @@ func TestPageBrowser(t *testing.T) {
 			t.Errorf("page with %s", not)
 		}
 	}
+	// A declared connection carrying the credential: its host too, its
+	// port being the console's.
+	if _, err := b.d.DB.Exec(`INSERT INTO connexions_declarees (boitier_id, type, adresse, port, credential_id) VALUES (2, 'ssh', '192.168.1.2', 22, 10),
+		(2, 'ssh', '192.168.1.3', 22, NULL)`); err != nil {
+		t.Fatal(err)
+	}
+	page = b.get(bruno, "/devices/2/web").Body.String()
+	for _, want := range []string{`data-hosts="192.168.1.1 192.168.1.2"`, `data-credentials-all hidden>All<`} {
+		if !strings.Contains(page, want) {
+			t.Errorf("page without %s", want)
+		}
+	}
 	page = b.get(lea, "/devices/2/web").Body.String()
 	if !strings.Contains(page, "Enregistreur") || strings.Contains(page, "data-credential") || strings.Contains(page, "data-bookmark-add") {
 		t.Error("Lea: bookmarks to read only, no credential")
@@ -480,7 +575,7 @@ func TestNavMaskLimit(t *testing.T) {
 	if n.canMask("another") || !n.canMask("secret-0") {
 		t.Fatal("canMask")
 	}
-	res, err := n.fill(context.Background(), "https://192.168.1.10", "admin", "another")
+	res, err := n.fill(context.Background(), screenproto.OpFill, "https://192.168.1.10", "admin", "another")
 	if err != nil || res != fillLimit || len(n.masks) != maxMasks || n.masks[0] != "secret-0" {
 		t.Errorf("%q %v %d", res, err, len(n.masks))
 	}

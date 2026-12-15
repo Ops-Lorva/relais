@@ -49,7 +49,7 @@ older relais-screen answers `{}`; an older hub ignores the field.
 The hub opens a second connection to `screen.sock` whose request line
 is `{"control": "<token>", "long_url": true}`, the token of a running
 session (an older relais-screen ignores `long_url`). Answer:
-`{"features": ["long-url"]}`, or `{"error": "invalid request"}` for an
+`{"features": ["long-url", "http-auth"]}`, or `{"error": "invalid request"}` for an
 unknown token. Then JSON lines both ways (16 KiB at most from the hub,
 64 KiB from relais-screen) until either end closes; the channel ends
 with its session.
@@ -63,14 +63,18 @@ relais-screen to hub:
   `url` is cut to 2048 bytes, or 8 KiB for a hub whose control request
   carried `"long_url": true` (an event line is then 64 KiB at most);
   `cut`: it was cut; `unverified`: an https page whose certificate failed
-  verification (accepted, see `--ignore-certificate-errors`).
-- `{"fill": "done" | "origin" | "nofield"}`: result of the last fill.
+  verification (accepted, see `--ignore-certificate-errors`); `auth`,
+  `realm` (feature `http-auth`): the origin and the realm (256 bytes at
+  most) of the HTTP authentication (Basic, Digest) the page asks for.
+- `{"fill": "done" | "origin" | "nofield"}`: result of the last fill or
+  auth.
 
 Hub to relais-screen: `{"op": "back" | "forward" | "reload" | "stop"}`,
 `{"op": "navigate", "url": "..."}` (canonical `agentproto.CibleWeb`
 address), `{"op": "fill", "origin": "https://192.168.1.1", "user":
-"...", "password": "..."}`. A malformed or refused command ends the
-channel.
+"...", "password": "..."}`, `{"op": "auth", "origin":
+"http://192.168.1.1:9091", "user": "...", "password": "..."}`. A
+malformed or refused command ends the channel.
 
 relais-screen drives Chromium through `--remote-debugging-pipe`
 (descriptors 3 and 4, held by relais-screen only: no port, nothing a
@@ -79,6 +83,20 @@ the page in front: it checks `location.origin` against `origin`, then
 types into the focused or first visible password field and the text
 field before it, of the page or of a frame of the same origin.
 
+HTTP authentication: relais-screen enables the `Fetch` domain on each
+page for documents only (`resourceType: Document`, request stage,
+`handleAuthRequests`): a document waits for one round trip on the pipe,
+no other request is paused, and the proxy filters every request as
+before. A server challenge (`Fetch.authRequired`, source `Server`) is
+answered `Default`: Chromium shows its own sign-in box, which the
+technician may fill or cancel (the 401 page then shows); the state
+carries `auth` and `realm` until the page is of another origin, or of
+that origin with a status other than 401. `auth` keeps the credential
+for that origin 30 seconds, asks the page again (its address, or a
+reload for a frame's challenge) and answers the next challenge of that
+origin with it, once (`ProvideCredentials`); `origin` when the page no
+longer asks for that origin. A proxy's challenge never gets one.
+
 On the hub, the Web tab names each screen with a random id (`?screen=`
 of `/ws/web`) and opens `/ws/web/nav?device=<id>&screen=<id>` (same
 account, same tab), which relays the states and the buttons; a typed
@@ -86,7 +104,13 @@ address follows the opening's rules. `POST /devices/{id}/web/fill`
 (`identifiants.voir`, `web.ouvrir`, elevation) types a credential of the
 box's site into the page, if its origin is still the one the technician
 confirmed; journal `journal.web_credential_filled` (credential, site,
-origin, box), never the value.
+origin, box), never the value. `POST /devices/{id}/web/auth` (same
+rights) answers the HTTP authentication the page asks for, if its origin
+is the one confirmed; journal `journal.web_credential_http_auth`
+(credential, site, origin, realm, box). The Credentials menu shows the
+credentials attached to the page's host (device sheet addresses, the
+boxes' declared connections), with All for the others; all of them when
+none is attached.
 
 What is guaranteed: the hub never sends the password to the technician's
 browser, nor writes it to the journal or the logs. The page itself may

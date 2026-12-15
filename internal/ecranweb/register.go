@@ -19,6 +19,7 @@ import (
 	"github.com/Ops-Lorva/relais/internal/auth"
 	"github.com/Ops-Lorva/relais/internal/droits"
 	"github.com/Ops-Lorva/relais/internal/i18n"
+	"github.com/Ops-Lorva/relais/internal/screenproto"
 	"github.com/Ops-Lorva/relais/internal/ui"
 )
 
@@ -41,7 +42,9 @@ func register(mux *http.ServeMux, d *app.Deps, hub *hubScreen) {
 	mux.HandleFunc("GET /devices/{id}/web", e.page)
 	mux.HandleFunc("GET /ws/web", e.servir())
 	mux.HandleFunc("GET /ws/web/nav", e.servirNav)
-	mux.HandleFunc("POST /devices/{id}/web/fill", e.boitierVu(auth.Droit(auth.Droit(auth.ExigerElevation(d, e.remplir),
+	mux.HandleFunc("POST /devices/{id}/web/fill", e.boitierVu(auth.Droit(auth.Droit(auth.ExigerElevation(d, e.remplir(screenproto.OpFill)),
+		droits.IdentifiantsVoir), droits.WebOuvrir)))
+	mux.HandleFunc("POST /devices/{id}/web/auth", e.boitierVu(auth.Droit(auth.Droit(auth.ExigerElevation(d, e.remplir(screenproto.OpAuth)),
 		droits.IdentifiantsVoir), droits.WebOuvrir)))
 }
 

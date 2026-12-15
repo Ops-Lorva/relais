@@ -16,7 +16,11 @@
 // included, follows every navigation; [data-nav] (back, forward, reload,
 // stop) follows the page and [data-identifiants] (the site's credentials,
 // typed by the hub after a confirmation that names the target host) is
-// enabled. Without it (screen of the box, older relais-screen), back and
+// enabled: it shows those attached to the page's host, all of them on
+// [data-credentials-all] or when none is. A page that asks for an HTTP
+// authentication (Basic, Digest) puts it forward, the authentication's
+// origin and realm as its title: the credential chosen answers it
+// (/web/auth) instead of being typed into the page. Without it (screen of the box, older relais-screen), back and
 // reload send the box browser's shortcuts. [data-favoris] opens the site's
 // bookmarks and the addresses of its devices, and adds the page in front.
 import RFB from '../vendor/novnc/core/rfb.js';
@@ -34,6 +38,7 @@ if (el && barre) {
   const favoris = barre.querySelector('[data-favoris]');
   const identifiants = barre.querySelector('[data-identifiants]');
   const dialogue = document.querySelector('[data-fill-dialog]');
+  const resume = identifiants ? identifiants.querySelector('summary') : null;
   let rfb = null;
   let connecte = false;
   // nav: the navigation channel of the current screen; page: its state.
@@ -87,8 +92,20 @@ if (el && barre) {
       boutons.actualiser.hidden = false;
     }
     actif(identifiants, oui && !!nav);
-    if (!(oui && nav)) nonVerifie.hidden = true;
+    if (!(oui && nav)) {
+      nonVerifie.hidden = true;
+      demande(null);
+    }
   };
+
+  // demande puts the credentials forward while the page asks for an HTTP
+  // authentication (s.auth), its origin and realm as their title.
+  function demande(s) {
+    if (!resume) return;
+    const a = s && s.auth ? s.auth + (s.realm ? ' · ' + s.realm : '') : '';
+    resume.classList.toggle('pri', !!a);
+    resume.title = a;
+  }
 
   // A disabled menu does not open, even from a script.
   [favoris, identifiants].forEach((d) => {
@@ -140,6 +157,7 @@ if (el && barre) {
     boutons.arreter.hidden = !s.loading;
     boutons.actualiser.hidden = !!s.loading;
     nonVerifie.hidden = !s.unverified;
+    demande(s);
   }
 
   function envoyer(m) {
@@ -347,27 +365,55 @@ if (el && barre) {
     }
   }
 
-  // Credentials: those of the device of the page first.
+  // Credentials: those attached to the host of the page, or of the HTTP
+  // authentication it asks for.
   if (identifiants && dialogue) {
     const liste = identifiants.querySelector('[data-credentials]');
+    const tout = identifiants.querySelector('[data-credentials-all]');
+    // destination: the origin a credential goes to, '' for none.
+    const destination = () => {
+      if (!page) return '';
+      if (page.auth) return page.auth;
+      try {
+        const u = new URL(page.url);
+        if (u.protocol === 'http:' || u.protocol === 'https:') return u.origin;
+      } catch (err) { /* not an address */ }
+      return '';
+    };
+    // couvre: an entry of data-hosts (host, host:port, [host]:port) names
+    // the host of u, and its port when it has one.
+    const couvre = (entree, u) => {
+      let h = entree;
+      let p = '';
+      const m = /^\[(.*)\](?::(\d+))?$/.exec(entree);
+      if (m) {
+        h = m[1];
+        p = m[2] || '';
+      } else if (entree.split(':').length === 2) {
+        [h, p] = entree.split(':');
+      }
+      const port = u.port || (u.protocol === 'https:' ? '443' : '80');
+      return h === u.hostname.replace(/^\[|\]$/g, '') && (!p || p === port);
+    };
+    const filtrer = (tous) => {
+      let u = null;
+      try { u = new URL(destination()); } catch (err) { /* not an address */ }
+      const l = Array.from(liste.querySelectorAll('[data-credential]'));
+      const lies = u ? l.filter((b) => (b.dataset.hosts || '').split(' ').some((h) => h && couvre(h, u))) : [];
+      const garder = !tous && lies.length > 0;
+      l.forEach((b) => { b.hidden = garder && !lies.includes(b); });
+      if (tout) tout.hidden = !garder || lies.length === l.length;
+    };
     identifiants.addEventListener('toggle', () => {
-      if (!identifiants.open || !page) return;
-      let hote = '';
-      try { hote = new URL(page.url).hostname.replace(/^\[|\]$/g, ''); } catch (err) { /* not an address */ }
-      const tous = Array.from(liste.querySelectorAll('[data-credential]'));
-      tous.forEach((b) => { b.classList.toggle('pri', !!hote && b.dataset.hosts.split(' ').includes(hote)); });
-      tous.sort((a, b) => Number(b.classList.contains('pri')) - Number(a.classList.contains('pri')));
-      liste.append(...tous);
+      if (identifiants.open && page) filtrer(false);
     });
+    if (tout) tout.addEventListener('click', () => filtrer(true));
     liste.addEventListener('click', (e) => {
       const b = e.target.closest('[data-credential]');
       if (!b || !page || !nav) return;
       identifiants.open = false;
-      let origine = '';
-      try {
-        const u = new URL(page.url);
-        if (u.protocol === 'http:' || u.protocol === 'https:') origine = u.origin;
-      } catch (err) { /* not an address */ }
+      const origine = destination();
+      const auth = !!page.auth;
       if (!origine) { dire(identifiants.dataset.nofield); return; }
       const morceaux = identifiants.dataset.confirm.split('%s');
       // The target in full; an http page's scheme stands out.
@@ -394,10 +440,11 @@ if (el && barre) {
           headers: { 'Content-Type': 'application/x-www-form-urlencoded', Accept: 'application/json' },
         };
         const f = window.RelaisElevation ? window.RelaisElevation.fetch : fetch;
-        f('/devices/' + encodeURIComponent(el.dataset.boitier) + '/web/fill', options)
+        f('/devices/' + encodeURIComponent(el.dataset.boitier) + (auth ? '/web/auth' : '/web/fill'), options)
           .then((r) => r.json().catch(() => ({})))
           .then((j) => {
-            const textes = { done: identifiants.dataset.done, origin: identifiants.dataset.origin, nofield: identifiants.dataset.nofield, limit: identifiants.dataset.limit };
+            const d = identifiants.dataset;
+            const textes = { done: auth ? d.authDone : d.done, origin: auth ? d.authOrigin : d.origin, nofield: d.nofield, limit: d.limit };
             dire(textes[j.fill] || identifiants.dataset.failed);
             if (rfb) rfb.focus();
           }, () => { dire(identifiants.dataset.failed); });

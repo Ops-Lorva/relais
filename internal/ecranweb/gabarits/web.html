@@ -22,9 +22,9 @@
 {{- end}}
 </div></div></details>
 {{- if .Saisir}}
-<details class="menu" data-identifiants inert data-confirm="{{t "web.fill.confirm" "%s" "%s"}}" data-done="{{t "web.fill.done"}}" data-origin="{{t "web.fill.origin"}}" data-nofield="{{t "web.fill.nofield"}}" data-failed="{{t "web.fill.failed"}}" data-limit="{{t "web.fill.limit"}}"><summary class="btn" aria-disabled="true">{{t "web.credentials"}} <span aria-hidden="true">▾</span></summary><div class="card"><div class="plist" data-credentials>
+<details class="menu" data-identifiants inert data-confirm="{{t "web.fill.confirm" "%s" "%s"}}" data-done="{{t "web.fill.done"}}" data-origin="{{t "web.fill.origin"}}" data-nofield="{{t "web.fill.nofield"}}" data-failed="{{t "web.fill.failed"}}" data-limit="{{t "web.fill.limit"}}" data-auth-done="{{t "web.auth.done"}}" data-auth-origin="{{t "web.auth.origin"}}"><summary class="btn" aria-disabled="true">{{t "web.credentials"}} <span aria-hidden="true">▾</span></summary><div class="card"><div class="plist" data-credentials>
 {{- range .Identifiants}}<button class="btn sm webfav" type="button" data-credential="{{.ID}}" data-hosts="{{.Hotes}}" data-name="{{.Nom}}">{{.Nom}}</button>{{else}}<span class="muted">{{t "web.credentials.none"}}</span>{{end}}
-</div></div></details>
+</div>{{if .Identifiants}}<button class="btn sm" type="button" data-credentials-all hidden>{{t "web.credentials.all"}}</button>{{end}}</div></details>
 {{- end}}
 <div class="r hold"><button class="btn sm" type="button" data-action="fermer" disabled aria-disabled="true">{{t "web.close"}}</button></div>
 <div class="webetat"><span data-etat role="status" aria-live="polite"></span></div>
