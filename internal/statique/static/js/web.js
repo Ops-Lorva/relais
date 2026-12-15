@@ -299,8 +299,20 @@ if (el && barre) {
       } catch (err) { /* not an address */ }
       if (!origine) { etat.textContent = identifiants.dataset.nofield; return; }
       const morceaux = identifiants.dataset.confirm.split('%s');
-      dialogue.querySelector('[data-fill-question]').textContent =
-        morceaux[0] + b.dataset.name + (morceaux[1] || '') + origine + (morceaux[2] || '');
+      // The target in full; an http page's scheme stands out.
+      const question = dialogue.querySelector('[data-fill-question]');
+      question.textContent = morceaux[0] + b.dataset.name + (morceaux[1] || '');
+      const cible = document.createElement('span');
+      cible.className = 'mono';
+      if (origine.startsWith('http://')) {
+        const schema = document.createElement('b');
+        schema.className = 'ko';
+        schema.textContent = 'http://';
+        cible.append(schema, origine.slice('http://'.length));
+      } else {
+        cible.textContent = origine;
+      }
+      question.append(cible, morceaux[2] || '');
       const id = onglet;
       dialogue.returnValue = '';
       dialogue.addEventListener('close', () => {

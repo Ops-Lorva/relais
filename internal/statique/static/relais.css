@@ -393,6 +393,7 @@ a.cn.on:hover{background:var(--cable);color:var(--cable-ink)}
 .webmain .webbar>.in{flex:1 1 420px}
 .webbar details.menu>.card{max-height:60vh;overflow:auto;min-width:320px}.webbar details.menu .prow{border:0;padding:0;gap:6px}
 .webbar details.menu .prow .in{flex:1 1 auto;min-width:0}.webbar details.menu .prow>.btn:not(.webfav){flex:none;width:auto}
+[data-fill-question] b.ko{color:var(--ko)}
 .webbar .webfav{justify-content:flex-start;min-width:0;max-width:100%;overflow:hidden;text-overflow:ellipsis;flex:1 1 auto}
 .side{background:var(--paper);border:1px solid var(--line);border-radius:8px;padding:14px 16px}
 .sideh{display:flex;align-items:flex-start;gap:8px;margin-bottom:12px}
