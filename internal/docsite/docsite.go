@@ -2,7 +2,7 @@
 // networks (VLAN, subnet, gateway, DHCP range), its Wi-Fi networks and
 // its devices (generic sheet, ports and what is plugged into them, NAT
 // rules of a router or firewall), from which the topology of its
-// infrastructure is deduced. Nothing is surveyed automatically. Anyone
+// infrastructure is deduced, and the web bookmarks of its boxes' Web tab. Nothing is surveyed automatically. Anyone
 // who sees the site reads it; the right "Documenter le site"
 // (droits.SiteDocumenter) writes it. The pages live
 // under /sites/{id}/networks, /wifi, /equipment, /topology and /racks.
@@ -113,5 +113,8 @@ func Register(mux *http.ServeMux, d *app.Deps) {
 	mux.HandleFunc("POST /sites/{id}/wifi/{oid}", ecrire(wifiEnregistrer))
 	mux.HandleFunc("POST /sites/{id}/wifi/{oid}/retire", ecrire(wifiRetirer))
 	// Reveal of a Wi-Fi password: the right and elevation of a credential's reveal.
+	// Web bookmarks, from the Web tab of a box of the site.
+	mux.HandleFunc("POST /sites/{id}/web-bookmarks", ecrire(webBookmarkAdd))
+	mux.HandleFunc("POST /sites/{id}/web-bookmarks/{oid}/retire", ecrire(webBookmarkRetire))
 	mux.HandleFunc("POST /sites/{id}/wifi/{oid}/reveal", auth.Droit(siteVu(auth.ExigerElevation(d, avec(revelerWifi))), droits.IdentifiantsVoir))
 }

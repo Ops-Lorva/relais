@@ -313,5 +313,13 @@
   "sitedoc.error.nat_type": "Este equipo tiene reglas NAT: solo router o cortafuegos",
   "journal.site_nat_rule_created": "Crea la regla NAT",
   "journal.site_nat_rule_updated": "Modifica la regla NAT",
-  "journal.site_nat_rule_retired": "Retira la regla NAT"
+  "journal.site_nat_rule_retired": "Retira la regla NAT",
+  "sitedoc.bookmark.error.name": "Nombre demasiado largo (100 caracteres como máximo)",
+  "sitedoc.bookmark.error.url": "Dirección rechazada: se espera una dirección IP privada del sitio",
+  "sitedoc.bookmark.error.limit": "Demasiados favoritos en este sitio",
+  "sitedoc.bookmark.sheet": "Favoritos web",
+  "sitedoc.bookmark.name": "Nombre",
+  "sitedoc.bookmark.url": "Dirección",
+  "journal.site_web_bookmark_added": "Añade un favorito web",
+  "journal.site_web_bookmark_retired": "Retira un favorito web"
 }
