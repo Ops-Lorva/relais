@@ -42,6 +42,7 @@ La page ne se charge pas dans votre navigateur. Un Chromium tourne sur le boîti
 - **Adresses** : une adresse IP privée du site, en `http` ou `https`. Pas de nom, pas d'adresse publique. Le navigateur du boîtier ne joint rien d'autre, même si une page redirige ailleurs : ni Internet, ni le boîtier, ni le tunnel vers le hub.
 - **Certificats** : les certificats auto-signés des équipements sont acceptés sans avertissement.
 - **Rien n'est gardé** : le navigateur démarre sur un profil vide, jeté à la fermeture avec les mots de passe saisis, les cookies et les téléchargements.
+- **Pas de fichiers** quand l'écran est rendu à côté du hub : rien à envoyer à un équipement (firmware) ni à télécharger depuis lui.
 - **Un écran à la fois** par boîtier. Il se ferme après 30 minutes sans clavier ni souris, et au plus tard après 8 heures.
 - **Boîtier déplacé** : quand le boîtier passe sur un autre site (ou revient au bureau), son écran se ferme aussitôt, avec ses cookies, son stockage et son historique.
 

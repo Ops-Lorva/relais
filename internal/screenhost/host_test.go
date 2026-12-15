@@ -338,6 +338,34 @@ func TestMemoryLimitEndsSession(t *testing.T) {
 	})
 }
 
+// TestBrowserExitEndsSession: the browser quitting (its last tab closed)
+// ends the session at once, instead of a black screen until idle.
+func TestBrowserExitEndsSession(t *testing.T) {
+	f := newHostFixture(t, nil)
+	c, r, reason := f.open(request(t, "http://10.0.0.1/", 0, 0))
+	if reason != "" {
+		t.Fatal(reason)
+	}
+	var ch *fakeChrome
+	eventually(t, "no browser", func() bool {
+		f.exec.mu.Lock()
+		defer f.exec.mu.Unlock()
+		if len(f.exec.chromes) > 0 {
+			ch = f.exec.chromes[0]
+		}
+		return ch != nil
+	})
+	ch.out.Close()
+	c.SetReadDeadline(time.Now().Add(5 * time.Second))
+	if _, err := io.ReadAll(r); err != nil {
+		t.Fatalf("session survived its browser: %v", err)
+	}
+	eventually(t, "session not cleaned", func() bool {
+		_, _, killed := f.exec.snapshot()
+		return slices.Contains(killed, os.Getuid())
+	})
+}
+
 func TestHostCloseEndsSessions(t *testing.T) {
 	f := newHostFixture(t, nil)
 	c, r, reason := f.open(request(t, "http://10.0.0.1/", 0, 0))

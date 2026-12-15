@@ -230,13 +230,32 @@ func TestScreenImageDisablesDevTools(t *testing.T) {
 	if v, ok := p["DeveloperToolsAvailability"]; ok && v != float64(1) {
 		t.Errorf("DeveloperToolsAvailability %v cuts the DevTools pipe", v)
 	}
+	// The browser's own pages (history, downloads, bookmarks, settings),
+	// the page sources and the container's files stay out of reach.
 	blocked, _ := p["URLBlocklist"].([]any)
-	if !slices.Contains(blocked, any("devtools://*")) {
-		t.Errorf("URLBlocklist %v", blocked)
+	for _, u := range []string{"devtools://*", "chrome-devtools://*", "chrome://*", "chrome-untrusted://*", "view-source:*", "file://*"} {
+		if !slices.Contains(blocked, any(u)) {
+			t.Errorf("URLBlocklist %v without %s", blocked, u)
+		}
 	}
-	for _, k := range []string{"PasswordManagerEnabled", "AutofillAddressEnabled", "AutofillCreditCardEnabled"} {
-		if p[k] != false {
-			t.Errorf("%s %v", k, p[k])
+	// No file chooser on the container's disk, no download, no printing,
+	// nothing kept, no other profile or window kind.
+	for k, want := range map[string]any{
+		"PasswordManagerEnabled":       false,
+		"AutofillAddressEnabled":       false,
+		"AutofillCreditCardEnabled":    false,
+		"AllowFileSelectionDialogs":    false,
+		"DownloadRestrictions":         float64(3),
+		"PrintingEnabled":              false,
+		"SavingBrowserHistoryDisabled": true,
+		"EditBookmarksEnabled":         false,
+		"BookmarkBarEnabled":           false,
+		"IncognitoModeAvailability":    float64(1),
+		"BrowserGuestModeEnabled":      false,
+		"BrowserAddPersonEnabled":      false,
+	} {
+		if p[k] != want {
+			t.Errorf("%s %v, want %v", k, p[k], want)
 		}
 	}
 	d, err := os.ReadFile("../../Dockerfile.screen")

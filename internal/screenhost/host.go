@@ -321,6 +321,17 @@ func (h *Host) session(conn net.Conn) error {
 	ctx, cancel := context.WithCancel(context.Background())
 	s.closers = append(s.closers, closerFunc(func() error { cancel(); return nil }))
 	go watchMemory(ctx, h.cfg.ProcRoot, uid, h.cfg.MemoryLimit, h.cfg.MemoryEvery, func() { conn.Close() })
+	// The browser quitting (its last tab closed) ends the session: its
+	// channel closes with it.
+	if s.browser != nil {
+		go func() {
+			select {
+			case <-s.browser.c.done:
+				conn.Close()
+			case <-ctx.Done():
+			}
+		}()
+	}
 
 	done := make(chan struct{}, 2)
 	go func() { io.Copy(rfb, r); done <- struct{}{} }()

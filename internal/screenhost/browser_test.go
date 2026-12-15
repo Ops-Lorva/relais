@@ -291,6 +291,21 @@ func TestControlFollowsPage(t *testing.T) {
 		_, _, closed, _ := chrome.snapshot()
 		return slices.Contains(closed, "D1")
 	})
+	// So are the browser's own pages a shortcut opens (Ctrl+T, Ctrl+N,
+	// Ctrl+H…), at once or once the page turns into one; a page a page
+	// opened stays.
+	chrome.send(map[string]any{"method": "Target.targetCreated", "params": map[string]any{"targetInfo": map[string]any{"targetId": "N1", "type": "page", "url": "chrome://new-tab-page/"}}})
+	chrome.send(map[string]any{"method": "Target.targetCreated", "params": map[string]any{"targetInfo": map[string]any{"targetId": "N2", "type": "page", "url": "about:blank"}}})
+	chrome.send(map[string]any{"method": "Target.targetInfoChanged", "params": map[string]any{"targetInfo": map[string]any{"targetId": "N2", "type": "page", "url": "chrome://history/"}}})
+	chrome.send(map[string]any{"method": "Target.targetCreated", "params": map[string]any{"targetInfo": map[string]any{"targetId": "P1", "type": "page", "url": "https://10.0.0.3/popup", "openerId": "T1"}}})
+	eventually(t, "browser pages left open", func() bool {
+		_, _, closed, _ := chrome.snapshot()
+		return slices.Contains(closed, "N1") && slices.Contains(closed, "N2")
+	})
+	time.Sleep(50 * time.Millisecond)
+	if _, _, closed, _ := chrome.snapshot(); slices.Contains(closed, "P1") {
+		t.Error("a page's popup closed")
+	}
 }
 
 // TestControlFillResults: the page's answer comes back as is, anything

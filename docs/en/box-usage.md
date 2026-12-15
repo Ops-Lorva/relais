@@ -42,6 +42,7 @@ The page is not loaded in your browser. A Chromium runs on the box, and the hub 
 - **Addresses**: a private IP address of the site, over `http` or `https`. No name, no public address. The box's browser reaches nothing else, even if a page redirects elsewhere: not the Internet, not the box, not the tunnel to the hub.
 - **Certificates**: self-signed device certificates are accepted without a warning.
 - **Nothing is kept**: the browser starts on an empty profile, discarded on close along with typed passwords, cookies and downloads.
+- **No files** when the screen is rendered next to the hub: nothing to upload to a device (firmware) and nothing to download from it.
 - **One screen at a time** per box. It closes after 30 minutes without keyboard or mouse, and after 8 hours at the latest.
 - **Moved box**: when the box goes to another site (or back to the office), its screen closes at once, with its cookies, storage and history.
 

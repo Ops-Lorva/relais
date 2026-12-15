@@ -143,9 +143,18 @@ cuts all its connections.
   nothing persists from one screen to the next (cookies, storage,
   history, tabs). Its `Preferences` and the image's managed policy turn
   the password manager and autofill off.
-- The managed policy blocks `devtools://` pages, and relais-screen closes
-  any developer tools window. `DeveloperToolsAvailability: 2` is not used:
-  it also refuses the DevTools pipe.
+- The managed policy (`deploy/hub/screen-chromium-policy.json`) blocks
+  the browser's own pages (`chrome://`, `chrome-untrusted://`), the
+  developer tools (`devtools://`), page sources (`view-source:`) and the
+  container's files (`file://`); it refuses file choosers
+  (`AllowFileSelectionDialogs`, so no upload and no Ctrl+O or Ctrl+S),
+  downloads, printing, incognito and guest windows, other profiles,
+  bookmarks and a saved history. relais-screen closes any developer tools
+  window and any browser page a shortcut opens (new tab or window,
+  history, downloads…): no policy stops those shortcuts.
+  `DeveloperToolsAvailability: 2` is not used: it also refuses the
+  DevTools pipe.
+- The browser quitting (its last tab closed) ends the session at once.
 - A box moved to another site ends its screen at once (`web.end.moved`).
 - A session whose processes use more than 768 MiB of anonymous and shared
   memory (`RssAnon` + `RssShmem`) is killed. File-backed pages are not

@@ -93,6 +93,13 @@ func (b *browser) event(m cdpMessage) {
 			b.callAsync("", "Target.closeTarget", map[string]any{"targetId": t.TargetID})
 			return
 		}
+		if t.Type == "page" && (strings.HasPrefix(t.URL, "chrome:") || strings.HasPrefix(t.URL, "chrome-untrusted:")) {
+			// A browser page a shortcut opened (new tab or window,
+			// history, downloads…): the policy blocks it, and its window
+			// would have an address bar of its own.
+			b.callAsync("", "Target.closeTarget", map[string]any{"targetId": t.TargetID})
+			return
+		}
 		if m.Method == "Target.targetCreated" && t.Type == "page" {
 			b.attach(t.TargetID)
 		}

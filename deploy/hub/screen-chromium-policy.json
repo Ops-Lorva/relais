@@ -1,6 +1,15 @@
 {
-  "URLBlocklist": ["devtools://*", "chrome-devtools://*"],
+  "URLBlocklist": ["devtools://*", "chrome-devtools://*", "chrome://*", "chrome-untrusted://*", "view-source:*", "file://*"],
   "PasswordManagerEnabled": false,
   "AutofillAddressEnabled": false,
-  "AutofillCreditCardEnabled": false
+  "AutofillCreditCardEnabled": false,
+  "AllowFileSelectionDialogs": false,
+  "DownloadRestrictions": 3,
+  "PrintingEnabled": false,
+  "SavingBrowserHistoryDisabled": true,
+  "EditBookmarksEnabled": false,
+  "BookmarkBarEnabled": false,
+  "IncognitoModeAvailability": 1,
+  "BrowserGuestModeEnabled": false,
+  "BrowserAddPersonEnabled": false
 }
