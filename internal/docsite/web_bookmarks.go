@@ -84,7 +84,13 @@ func WebSuggestions(ctx context.Context, d *app.Deps, siteID int64) ([]WebBookma
 // its address without the scheme.
 func webBookmarkName(name, address string) (string, error) {
 	name = strings.TrimSpace(name)
-	if !utf8.ValidString(name) || strings.ContainsFunc(name, func(r rune) bool { return unicode.IsControl(r) || unicode.Is(unicode.Bidi_Control, r) }) {
+	if !utf8.ValidString(name) {
+		return "", ErrSaisie{"sitedoc.bookmark.error.name_utf8"}
+	}
+	// Control characters, line and paragraph separators, and the
+	// invisible format characters: zero widths, bidirectional marks, BOM,
+	// soft hyphen.
+	if strings.ContainsFunc(name, func(r rune) bool { return unicode.IsControl(r) || unicode.In(r, unicode.Cf, unicode.Zl, unicode.Zp) }) {
 		return "", ErrSaisie{"sitedoc.bookmark.error.name_chars"}
 	}
 	if utf8.RuneCountInString(name) > maxWebBookmarkName {

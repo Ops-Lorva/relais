@@ -46,5 +46,6 @@
   "web.end.moved": "Écran fermé : le boîtier a changé de site",
   "journal.web_navigated": "Saisit une adresse dans l'écran web d'un boîtier",
   "journal.web_credential_filled": "Fait saisir un identifiant dans l'écran web d'un boîtier",
-  "journal.web_closed_moved": "Ferme l'écran web d'un boîtier changé de site"
+  "journal.web_closed_moved": "Ferme l'écran web d'un boîtier changé de site",
+  "web.fill.limit": "Trop d'identifiants saisis dans cet écran : rouvrez-le"
 }

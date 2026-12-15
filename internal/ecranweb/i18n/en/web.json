@@ -46,5 +46,6 @@
   "web.end.moved": "Screen closed: the box moved to another site",
   "journal.web_navigated": "Typed an address into a box's web screen",
   "journal.web_credential_filled": "Had a credential typed into a box's web screen",
-  "journal.web_closed_moved": "Closed the web screen of a box moved to another site"
+  "journal.web_closed_moved": "Closed the web screen of a box moved to another site",
+  "web.fill.limit": "Too many credentials typed in this screen: reopen it"
 }

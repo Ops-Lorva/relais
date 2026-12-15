@@ -156,19 +156,65 @@ func (f *hostFixture) openScreen(url string) (string, []string, net.Conn) {
 
 // control opens the control channel of the session of token.
 func (f *hostFixture) control(token string) (net.Conn, *bufio.Reader, error) {
+	c, r, _, err := f.controlLong(token, false)
+	return c, r, err
+}
+
+// controlLong opens the control channel, asking for long addresses or
+// not; the features announced.
+func (f *hostFixture) controlLong(token string, long bool) (net.Conn, *bufio.Reader, []string, error) {
 	f.t.Helper()
 	c, err := net.Dial("unix", f.socket)
 	if err != nil {
 		f.t.Fatal(err)
 	}
 	f.t.Cleanup(func() { c.Close() })
-	screenproto.WriteRequest(c, screenproto.Request{Control: token})
+	screenproto.WriteRequest(c, screenproto.Request{Control: token, LongURL: long})
 	c.SetReadDeadline(time.Now().Add(5 * time.Second))
 	r := bufio.NewReader(c)
-	if _, err := screenproto.ReadReady(r); err != nil {
-		return c, r, err
+	features, err := screenproto.ReadReady(r)
+	return c, r, features, err
+}
+
+// TestControlLongURL: a hub that asks gets the address up to MaxLongURL,
+// Cut beyond; another gets MaxURL at most, Cut beyond.
+func TestControlLongURL(t *testing.T) {
+	for _, long := range []bool{true, false} {
+		f := newHostFixture(t, nil)
+		tok, _, _ := f.openScreen("https://10.0.0.1/")
+		chrome := f.exec.chrome(t)
+		_, r, features, err := f.controlLong(tok, long)
+		if err != nil || !slices.Contains(features, screenproto.FeatureLongURL) {
+			t.Fatalf("%v %v", features, err)
+		}
+		stateUntil(t, r, "first state", func(s screenproto.State) bool { return s.URL != "" })
+		limit := screenproto.MaxURL
+		if long {
+			limit = screenproto.MaxLongURL
+		}
+		for _, n := range []int{3000, 10000} {
+			u := "https://10.0.0.1/?" + strings.Repeat("a", n)
+			chrome.mu.Lock()
+			chrome.history = append(chrome.history, u)
+			chrome.cur = len(chrome.history) - 1
+			chrome.mu.Unlock()
+			chrome.navigated()
+			s := stateUntil(t, r, "long page", func(s screenproto.State) bool { return strings.HasPrefix(s.URL, "https://10.0.0.1/?a") })
+			want, cut := u, false
+			if len(u) > limit {
+				want, cut = u[:limit], true
+			}
+			if s.URL != want || s.Cut != cut {
+				t.Errorf("long %v, %d bytes: %d bytes, cut %v", long, len(u), len(s.URL), s.Cut)
+			}
+			chrome.mu.Lock()
+			chrome.history = chrome.history[:1]
+			chrome.cur = 0
+			chrome.mu.Unlock()
+			chrome.navigated()
+			stateUntil(t, r, "back", func(s screenproto.State) bool { return s.URL == "https://10.0.0.1/" })
+		}
 	}
-	return c, r, nil
 }
 
 // stateUntil reads the events until a state satisfies ok.

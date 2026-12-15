@@ -154,7 +154,8 @@ func TestWebBookmarkNames(t *testing.T) {
 		json.Unmarshal(w.Body.Bytes(), &e)
 		return w.Code, e.Error
 	}
-	for _, name := range []string{"Pare\nfeu", "Pare\rfeu", "Pare\x00feu", "Pare\tfeu", "Pare‮feu", "Pare‏feu", "Pare⁦feu", "Pare\x7ffeu"} {
+	for _, name := range []string{"Pare\nfeu", "Pare\rfeu", "Pare\x00feu", "Pare\tfeu", "Pare\u202efeu", "Pare\u200ffeu", "Pare\u2066feu", "Pare\x7ffeu",
+		"Pare\u200bfeu", "Pare\u200cfeu", "Pare\u200dfeu", "Pare\u2060feu", "Pare\ufefffeu", "Pare\u2028feu", "Pare\u2029feu", "Pare\u00adfeu"} {
 		code, msg := erreur(name)
 		if code != http.StatusBadRequest || msg == "" || strings.Contains(msg, "100") {
 			t.Errorf("%q: %d %q", name, code, msg)
@@ -162,6 +163,11 @@ func TestWebBookmarkNames(t *testing.T) {
 	}
 	if code, msg := erreur(strings.Repeat("n", 101)); code != http.StatusBadRequest || !strings.Contains(msg, "100") {
 		t.Errorf("long: %d %q", code, msg)
+	}
+	// Invalid UTF-8 is said so, neither long nor invisible.
+	_, invisible := erreur("Pare\nfeu")
+	if code, msg := erreur("Pare\xfffeu"); code != http.StatusBadRequest || msg == "" || msg == invisible || strings.Contains(msg, "100") {
+		t.Errorf("invalid UTF-8: %d %q", code, msg)
 	}
 	if code, _ := erreur("Pare-feu · étage 2 (أ)"); code != http.StatusOK {
 		t.Errorf("plain name: %d", code)

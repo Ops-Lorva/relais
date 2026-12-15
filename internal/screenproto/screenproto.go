@@ -92,6 +92,9 @@ type Request struct {
 	// whose control channel this connection opens (FeatureControl); the
 	// other fields are then empty.
 	Control string `json:"control,omitempty"`
+	// LongURL: with Control, the hub takes addresses up to MaxLongURL
+	// (FeatureLongURL). An older relais-screen ignores it.
+	LongURL bool `json:"long_url,omitempty"`
 }
 
 // Response is the line returned by relais-screen before the RFB stream.
@@ -162,10 +165,13 @@ func ReadRequest(r *bufio.Reader) (Request, error) {
 		return d, err
 	}
 	if d.Control != "" {
-		if !ValidToken(d.Control) || d != (Request{Control: d.Control}) {
+		if !ValidToken(d.Control) || d != (Request{Control: d.Control, LongURL: d.LongURL}) {
 			return d, errBadToken
 		}
 		return d, nil
+	}
+	if d.LongURL {
+		return d, errors.New("screenproto: long_url without control")
 	}
 	if c, ok := agentproto.CibleWeb(d.URL); !ok || c != d.URL {
 		return d, fmt.Errorf("screenproto: refused address %q", d.URL)

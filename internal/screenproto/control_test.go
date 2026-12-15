@@ -2,6 +2,7 @@ package screenproto
 
 import (
 	"bytes"
+	"encoding/json"
 	"strings"
 	"testing"
 )
@@ -22,10 +23,47 @@ func TestControlRequest(t *testing.T) {
 		`{"control":"short"}`,
 		`{"control":"` + tok + `","url":"http://10.0.0.1/"}`,
 		`{"control":"` + tok + `","token":"` + tok + `"}`,
+		`{"url":"http://10.0.0.1/","token":"` + tok + `","long_url":true}`,
 	} {
 		if _, err := ReadRequest(reader(line + "\n")); err == nil {
 			t.Errorf("%s accepted", line)
 		}
+	}
+}
+
+// TestControlRequestLongURL: a hub asks for addresses beyond MaxURL; an
+// older relais-screen, which ignores the field, still reads the request.
+func TestControlRequestLongURL(t *testing.T) {
+	tok, _ := NewToken()
+	var b bytes.Buffer
+	WriteRequest(&b, Request{Control: tok, LongURL: true})
+	d, err := ReadRequest(reader(b.String()))
+	if err != nil || d.Control != tok || !d.LongURL {
+		t.Fatalf("%+v %v", d, err)
+	}
+	var old struct {
+		Control string `json:"control"`
+	}
+	if err := json.Unmarshal(bytes.TrimSpace(b.Bytes()), &old); err != nil || old.Control != tok {
+		t.Errorf("older reader: %+v %v", old, err)
+	}
+}
+
+// TestEventLongURL: an address up to MaxLongURL, cut or not, passes even
+// when its JSON escapes it six times over.
+func TestEventLongURL(t *testing.T) {
+	for _, u := range []string{"https://192.168.1.1/?" + strings.Repeat("&", MaxLongURL-21), "https://192.168.1.1/" + strings.Repeat("a", MaxLongURL-20)} {
+		var b bytes.Buffer
+		WriteEvent(&b, Event{State: &State{URL: u, Cut: true}})
+		got, err := ReadEvent(reader(b.String()))
+		if err != nil || got.State.URL != u || !got.State.Cut {
+			t.Errorf("%d bytes: %v", len(u), err)
+		}
+	}
+	var b bytes.Buffer
+	WriteEvent(&b, Event{State: &State{URL: strings.Repeat("a", MaxLongURL+1)}})
+	if _, err := ReadEvent(reader(b.String())); err == nil {
+		t.Error("beyond MaxLongURL accepted")
 	}
 }
 
@@ -108,7 +146,7 @@ func TestEventRoundTrip(t *testing.T) {
 			t.Errorf("%+v: %+v %v", e, got, err)
 		}
 	}
-	for _, line := range []string{`{}`, `{"fill":"maybe"}`, `{"state":{"url":"` + strings.Repeat("a", MaxURL+1) + `"}}`} {
+	for _, line := range []string{`{}`, `{"fill":"maybe"}`, `{"state":{"url":"` + strings.Repeat("a", MaxLongURL+1) + `"}}`} {
 		if _, err := ReadEvent(reader(line + "\n")); err == nil {
 			t.Errorf("%.60s accepted", line)
 		}

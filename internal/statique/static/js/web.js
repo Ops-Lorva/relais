@@ -326,7 +326,7 @@ if (el && barre) {
         f('/devices/' + encodeURIComponent(el.dataset.boitier) + '/web/fill', options)
           .then((r) => r.json().catch(() => ({})))
           .then((j) => {
-            const textes = { done: identifiants.dataset.done, origin: identifiants.dataset.origin, nofield: identifiants.dataset.nofield };
+            const textes = { done: identifiants.dataset.done, origin: identifiants.dataset.origin, nofield: identifiants.dataset.nofield, limit: identifiants.dataset.limit };
             etat.textContent = textes[j.fill] || identifiants.dataset.failed;
             if (rfb) rfb.focus();
           }, () => { etat.textContent = identifiants.dataset.failed; });

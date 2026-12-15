@@ -47,18 +47,22 @@ older relais-screen answers `{}`; an older hub ignores the field.
 ## Control channel (feature `control`)
 
 The hub opens a second connection to `screen.sock` whose request line
-is `{"control": "<token>"}`, the token of a running session. Answer:
-`{}`, or `{"error": "invalid request"}` for an unknown token. Then JSON
-lines both ways (16 KiB at most each) until either end closes; the
-channel ends with its session.
+is `{"control": "<token>", "long_url": true}`, the token of a running
+session (an older relais-screen ignores `long_url`). Answer:
+`{"features": ["long-url"]}`, or `{"error": "invalid request"}` for an
+unknown token. Then JSON lines both ways (16 KiB at most from the hub,
+64 KiB from relais-screen) until either end closes; the channel ends
+with its session.
 
 relais-screen to hub:
 
-- `{"state": {"url": "...", "back": true, "forward": false, "loading":
-  false, "unverified": true}}`: the page in front (the last tab opened
-  that is still there), sent at once and at each change: navigation,
-  redirection, history API, anchor, loading, certificate. `url` is cut to
-  2048 bytes; `unverified`: an https page whose certificate failed
+- `{"state": {"url": "...", "cut": false, "back": true, "forward": false,
+  "loading": false, "unverified": true}}`: the page in front (the last
+  tab opened that is still there), sent at once and at each change:
+  navigation, redirection, history API, anchor, loading, certificate.
+  `url` is cut to 2048 bytes, or 8 KiB for a hub whose control request
+  carried `"long_url": true` (an event line is then 64 KiB at most);
+  `cut`: it was cut; `unverified`: an https page whose certificate failed
   verification (accepted, see `--ignore-certificate-errors`).
 - `{"fill": "done" | "origin" | "nofield"}`: result of the last fill.
 
@@ -89,11 +93,20 @@ browser, nor writes it to the journal or the logs. The page itself may
 show it (a "show password" toggle, an echo of a form), and the screen
 then shows it. As defence in depth, the hub masks the passwords typed in a
 screen in the addresses it reports: raw, percent-encoded (any case, a
-space as `+` or `%20`) up to three times, anywhere in the address, or in
-standard or URL base64 at any alignment (passwords of 6 bytes or more).
-Not masked: any other transformation by the page (hash, encryption,
-other encodings, a password in pieces); a space and a `+` are taken for
-one another, which may mask a little more. A screen without the feature (box
+space as `+` or `%20`) once, twice or three times, anywhere in the
+address, in the host whatever its case, or, from 6 bytes, in standard or
+URL base64 at any alignment. A password under 8 bytes is not looked for
+in the scheme nor in the host:port, where a few characters turn up by
+chance. Not masked: any other transformation by the page (hash,
+encryption, other encodings, a password in pieces, a name in punycode);
+a space and a `+` are taken for one another, which may mask a little
+more. The hub asks for addresses up to 8 KiB (`long_url`, feature
+`long-url`), masks them, then cuts them to 2048 bytes for the bar; an
+address that was cut before the masking (beyond 8 KiB, or an older
+relais-screen) ends before its last parameter or path segment. A screen
+keeps every password typed in it masked until it ends: past 64, a fill
+is refused (`{"fill": "limit"}`). The origin a fill is checked against
+comes from the real address, never from the masked one. A screen without the feature (box
 engine, older relais-screen) keeps the plain bar.
 
 A connection closed before its request line gets no answer and leaves no

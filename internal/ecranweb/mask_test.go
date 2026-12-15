@@ -128,3 +128,77 @@ func TestMaskBounded(t *testing.T) {
 		t.Errorf("%v", d)
 	}
 }
+
+// TestMaskShortSecrets: a short password is never looked for in the
+// scheme nor in the host:port shown; the user info, the path and the
+// query stay masked.
+func TestMaskShortSecrets(t *testing.T) {
+	for _, c := range []struct{ secret, address, want string }{
+		{"e", "https://10.0.0.1/echo?user=admin", "https://10.0.0.1/" + masked + "cho?us" + masked + "r=admin"},
+		{"10", "https://10.0.0.1:8443/x?p=10", "https://10.0.0.1:8443/x?p=" + masked},
+		{"10", "https://admin:10@10.0.0.1/", "https://admin:" + masked + "@10.0.0.1/"},
+		{"ttp", "http://10.0.0.1/ttp", "http://10.0.0.1/" + masked},
+	} {
+		if got := maskIn(c.address, []string{c.secret}); got != c.want {
+			t.Errorf("%q in %s: %s", c.secret, c.address, got)
+		}
+	}
+	// A long one is, in any case: the browser lowers the host.
+	if got := maskIn("https://tr0ub4dorx.example/", []string{"Tr0ub4dorX"}); got != "https://"+masked+".example/" {
+		t.Error(got)
+	}
+}
+
+// TestMaskBase64Short: a 6-byte password, at the three alignments.
+func TestMaskBase64Short(t *testing.T) {
+	secret := "Tr0ub4"
+	for prefix := 0; prefix < 3; prefix++ {
+		blob := base64.StdEncoding.EncodeToString([]byte(strings.Repeat("u", 5+prefix) + ":" + secret + ";x"))
+		if got := maskIn("https://192.168.1.1/?t="+blob, []string{secret}); !strings.Contains(got, masked) {
+			t.Errorf("alignment %d: %s", prefix, got)
+		}
+	}
+}
+
+// TestMaskTriple: encoded three times, still found.
+func TestMaskTriple(t *testing.T) {
+	e := url.QueryEscape(url.QueryEscape(url.QueryEscape(reviewSecret)))
+	if got := maskIn("https://192.168.1.1/?p="+e, []string{reviewSecret}); got != "https://192.168.1.1/?p="+masked {
+		t.Error(got)
+	}
+}
+
+// TestDisplayCut: the review's case, a long hidden field before the
+// password, at lengths around the cut: never a piece of the value, from a
+// relais-screen that gives the whole address or from an older one that
+// cut it to MaxURL before the hub could mask it.
+func TestDisplayCut(t *testing.T) {
+	for _, n := range []int{1960, 1985, 1990, 2047, 2048, 2049} {
+		raw := "https://192.168.1.1/echo?hidden=" + strings.Repeat("a", n) + "&username=admin&password=" + url.QueryEscape(reviewSecret)
+		older := raw
+		if len(older) > 2048 {
+			older = older[:2048]
+		}
+		for name, d := range map[string]string{
+			"whole":     displayURL(raw, false, true, []string{reviewSecret}),
+			"older cut": displayURL(older, false, false, []string{reviewSecret}),
+			"long cut":  displayURL(raw[:len(raw)-7], true, true, []string{reviewSecret}),
+		} {
+			if len(d) > 2048 || !strings.HasPrefix(d, "https://192.168.1.1/echo") {
+				t.Errorf("%d %s: %d bytes %.40s", n, name, len(d), d)
+			}
+			if i := strings.Index(d, "password="); i >= 0 {
+				if rest := d[i+len("password="):]; rest != "" && !strings.HasPrefix(rest, masked) {
+					t.Errorf("%d %s: …%s", n, name, d[i:])
+				}
+			}
+			if strings.Contains(d, "%C") || strings.Contains(d, "Aa") {
+				t.Errorf("%d %s: …%s", n, name, d[max(0, len(d)-60):])
+			}
+		}
+	}
+	// A short address goes as it is.
+	if d := displayURL("https://192.168.1.1/a?b=c", false, true, nil); d != "https://192.168.1.1/a?b=c" {
+		t.Error(d)
+	}
+}

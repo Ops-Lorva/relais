@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -322,6 +323,13 @@ func TestFill(t *testing.T) {
 	if strings.Contains(m.State.URL, "Tr0ub4dor") || !strings.Contains(m.State.URL, "user=admin") {
 		t.Errorf("address %q", m.State.URL)
 	}
+	// A form whose hidden field brings the password over MaxURL: no piece
+	// of it in the bar.
+	b.screen.state(token, screenproto.State{URL: "https://192.168.1.10/echo?hidden=" + strings.Repeat("a", 1990) + "&username=admin&password=Tr0ub4dor%263"})
+	m = navUntil(t, nav, "long form", func(m navMessage) bool { return m.State != nil && strings.Contains(m.State.URL, "echo") })
+	if strings.Contains(m.State.URL, "password=T") || strings.Contains(m.State.URL, "Tr0") || len(m.State.URL) > screenproto.MaxURL {
+		t.Errorf("long form: …%s", m.State.URL[max(0, len(m.State.URL)-60):])
+	}
 
 	sent := len(b.screen.received())
 	for what, c := range map[string]struct {
@@ -449,5 +457,37 @@ func TestPageBrowser(t *testing.T) {
 	page = b.get(leaFill, "/devices/2/web").Body.String()
 	if !strings.Contains(page, `data-credential="10"`) {
 		t.Error("Lea with identifiants.voir: no credential")
+	}
+}
+
+// TestNavOriginOfRealAddress: the origin a fill is checked against comes
+// from the address of the page, never from the masked one shown.
+func TestNavOriginOfRealAddress(t *testing.T) {
+	n := &navigation{subs: map[chan struct{}]struct{}{}, long: true, masks: []string{"192.168.1.10"}}
+	n.update(screenproto.State{URL: "https://192.168.1.10/x"})
+	if s, _ := n.current(); strings.Contains(s.URL, "192.168.1.10") {
+		t.Errorf("shown %s", s.URL)
+	}
+	if o := n.origin(); o != "https://192.168.1.10" {
+		t.Errorf("origin %q", o)
+	}
+}
+
+// TestNavMaskLimit: past maxMasks passwords, a new one is refused rather
+// than an old one forgotten.
+func TestNavMaskLimit(t *testing.T) {
+	a, b := net.Pipe()
+	defer a.Close()
+	defer b.Close()
+	n := &navigation{conn: a, subs: map[chan struct{}]struct{}{}, fills: make(chan string, 1), done: make(chan struct{})}
+	for i := range maxMasks {
+		n.masks = append(n.masks, fmt.Sprint("secret-", i))
+	}
+	if n.canMask("another") || !n.canMask("secret-0") {
+		t.Fatal("canMask")
+	}
+	res, err := n.fill(context.Background(), "https://192.168.1.10", "admin", "another")
+	if err != nil || res != fillLimit || len(n.masks) != maxMasks || n.masks[0] != "secret-0" {
+		t.Errorf("%q %v %d", res, err, len(n.masks))
 	}
 }

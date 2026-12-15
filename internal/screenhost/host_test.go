@@ -277,8 +277,26 @@ func TestInvalidRequestRefused(t *testing.T) {
 
 // TestProbeIgnored: a connection closed before any byte is the hub
 // checking that relais-screen answers: nothing is logged nor started.
+// syncBuffer is a log output read while sessions may write to it.
+type syncBuffer struct {
+	mu sync.Mutex
+	b  bytes.Buffer
+}
+
+func (s *syncBuffer) Write(p []byte) (int, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.b.Write(p)
+}
+
+func (s *syncBuffer) String() string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.b.String()
+}
+
 func TestProbeIgnored(t *testing.T) {
-	var logs bytes.Buffer
+	var logs syncBuffer
 	log.SetOutput(&logs)
 	defer log.SetOutput(os.Stderr)
 	f := newHostFixture(t, nil)
@@ -291,6 +309,8 @@ func TestProbeIgnored(t *testing.T) {
 	if _, _, reason := f.open(request(t, "http://10.0.0.1/", 0, 0)); reason != "" {
 		t.Fatalf("after a probe: %q", reason)
 	}
+	// Every session over, nothing more to log.
+	f.host.Close()
 	if strings.Contains(logs.String(), "EOF") {
 		t.Errorf("probe logged: %s", logs.String())
 	}

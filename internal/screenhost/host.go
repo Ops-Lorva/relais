@@ -292,7 +292,7 @@ func (h *Host) session(conn net.Conn) error {
 		return err
 	}
 	if req.Control != "" {
-		return h.control(conn, r, req.Control)
+		return h.control(conn, r, req)
 	}
 	if h.cfg.Browser == "" || h.cfg.XServer == "" {
 		respond(conn, screenproto.ReasonUnavailable)
@@ -342,21 +342,21 @@ func (h *Host) session(conn net.Conn) error {
 
 // control serves the control channel of the running session of token;
 // an unknown token is refused.
-func (h *Host) control(conn net.Conn, r *bufio.Reader, token string) error {
+func (h *Host) control(conn net.Conn, r *bufio.Reader, req screenproto.Request) error {
 	h.mu.Lock()
-	s := h.live[token]
+	s := h.live[req.Control]
 	h.mu.Unlock()
 	if s == nil || s.browser == nil {
 		respond(conn, screenproto.ReasonInvalid)
 		return nil
 	}
 	conn.SetWriteDeadline(time.Now().Add(requestTimeout))
-	err := screenproto.WriteReady(conn)
+	err := screenproto.WriteReady(conn, screenproto.FeatureLongURL)
 	conn.SetWriteDeadline(time.Time{})
 	if err != nil {
 		return nil
 	}
-	s.browser.serve(conn, r)
+	s.browser.serve(conn, r, req.LongURL)
 	return nil
 }
 

@@ -23,7 +23,7 @@
 {{- end}}
 </div></div></details>
 {{- if .Saisir}}
-<details class="menu" data-identifiants hidden data-confirm="{{t "web.fill.confirm" "%s" "%s"}}" data-done="{{t "web.fill.done"}}" data-origin="{{t "web.fill.origin"}}" data-nofield="{{t "web.fill.nofield"}}" data-failed="{{t "web.fill.failed"}}"><summary class="btn">{{t "web.credentials"}} <span aria-hidden="true">▾</span></summary><div class="card"><div class="plist" data-credentials>
+<details class="menu" data-identifiants hidden data-confirm="{{t "web.fill.confirm" "%s" "%s"}}" data-done="{{t "web.fill.done"}}" data-origin="{{t "web.fill.origin"}}" data-nofield="{{t "web.fill.nofield"}}" data-failed="{{t "web.fill.failed"}}" data-limit="{{t "web.fill.limit"}}"><summary class="btn">{{t "web.credentials"}} <span aria-hidden="true">▾</span></summary><div class="card"><div class="plist" data-credentials>
 {{- range .Identifiants}}<button class="btn sm webfav" type="button" data-credential="{{.ID}}" data-hosts="{{.Hotes}}" data-name="{{.Nom}}">{{.Nom}}</button>{{else}}<span class="muted">{{t "web.credentials.none"}}</span>{{end}}
 </div></div></details>
 {{- end}}

@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"context"
 	"encoding/json"
+	"errors"
 	"log"
 	"net"
 	"strings"
@@ -24,6 +25,8 @@ type page struct {
 	loading         bool
 	unverified      bool
 	state           screenproto.State
+	// cut: state.URL was cut to MaxLongURL.
+	cut bool
 	// seq: the last reading of the history asked for; an older one that
 	// answers late is dropped.
 	seq int
@@ -39,15 +42,22 @@ type browser struct {
 	mu    sync.Mutex
 	pages []*page
 	// out: the hub's control connection, nil when none; one at a time.
-	out     net.Conn
+	out net.Conn
+	// long: the hub of out takes addresses up to MaxLongURL.
+	long    bool
 	wmu     sync.Mutex
 	last    screenproto.State
 	started bool
+	// stopped: run has returned.
+	stopped chan struct{}
 }
 
 func newBrowser(c *cdp) *browser {
-	b := &browser{c: c}
-	go b.run()
+	b := &browser{c: c, stopped: make(chan struct{})}
+	go func() {
+		defer close(b.stopped)
+		b.run()
+	}()
 	return b
 }
 
@@ -57,7 +67,10 @@ func (b *browser) run() {
 	err := b.c.call(ctx, "", "Target.setDiscoverTargets", map[string]any{"discover": true}, nil)
 	cancel()
 	if err != nil {
-		log.Printf("screen: browser control: %v", err)
+		// A channel closed with its session is no failure.
+		if !errors.Is(err, errCDPClosed) {
+			log.Printf("screen: browser control: %v", err)
+		}
 		return
 	}
 	for {
@@ -258,8 +271,10 @@ func (b *browser) refresh(session string) {
 		}
 		b.mu.Lock()
 		if pg.seq == seq {
-			pg.state = screenproto.State{URL: cut(h.Entries[h.CurrentIndex].URL, screenproto.MaxURL),
+			u := h.Entries[h.CurrentIndex].URL
+			pg.state = screenproto.State{URL: cut(u, screenproto.MaxLongURL),
 				Back: h.CurrentIndex > 0, Forward: h.CurrentIndex < len(h.Entries)-1}
+			pg.cut = len(pg.state.URL) < len(u)
 		}
 		b.mu.Unlock()
 		b.publish()
@@ -287,6 +302,12 @@ func (b *browser) state() screenproto.State {
 	}
 	pg := b.pages[len(b.pages)-1]
 	s := pg.state
+	// The hub masks a typed password before cutting the address: one
+	// that does not ask for long addresses gets MaxURL at most.
+	s.Cut = pg.cut
+	if limit := screenproto.MaxURL; !b.long && len(s.URL) > limit {
+		s.URL, s.Cut = cut(s.URL, limit), true
+	}
 	s.Loading = pg.loading
 	// Only an https page has a certificate to speak of.
 	s.Unverified = pg.unverified && strings.HasPrefix(s.URL, "https:")
@@ -315,12 +336,12 @@ func (b *browser) publish() {
 // serve is the hub's control connection: the current state at once, then
 // the commands, until conn or the browser's channel closes. A new
 // connection replaces the previous one.
-func (b *browser) serve(conn net.Conn, r *bufio.Reader) {
+func (b *browser) serve(conn net.Conn, r *bufio.Reader, long bool) {
 	b.mu.Lock()
 	if b.out != nil {
 		b.out.Close()
 	}
-	b.out = conn
+	b.out, b.long = conn, long
 	b.mu.Unlock()
 	b.wmu.Lock()
 	b.started = false
@@ -429,6 +450,7 @@ func (b *browser) fill(ctx context.Context, pg *page, cmd screenproto.Command) s
 }
 
 // close ends the browser's channel and the hub's connection.
+// close ends the control of the browser, once run has returned.
 func (b *browser) close() {
 	b.c.close()
 	b.mu.Lock()
@@ -436,6 +458,7 @@ func (b *browser) close() {
 		b.out.Close()
 	}
 	b.mu.Unlock()
+	<-b.stopped
 }
 
 // fillScript types the user name and the password into the page: the

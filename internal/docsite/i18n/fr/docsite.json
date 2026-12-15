@@ -323,5 +323,6 @@
   "sitedoc.bookmark.url": "Adresse",
   "journal.site_web_bookmark_added": "Ajoute un favori web",
   "journal.site_web_bookmark_retired": "Retire un favori web",
-  "sitedoc.bookmark.error.name_chars": "Nom refusé : saut de ligne ou caractère invisible"
+  "sitedoc.bookmark.error.name_chars": "Nom refusé : saut de ligne ou caractère invisible",
+  "sitedoc.bookmark.error.name_utf8": "Nom refusé : caractères illisibles"
 }

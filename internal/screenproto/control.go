@@ -20,10 +20,22 @@ import (
 // the session.
 const FeatureControl = "control"
 
+// FeatureLongURL: relais-screen gives the addresses up to MaxLongURL
+// (State.Cut beyond) to a hub that asks for it (Request.LongURL), so that
+// the hub masks a typed password before cutting the address to MaxURL
+// itself. A hub that does not ask gets MaxURL at most, as before.
+const FeatureLongURL = "long-url"
+
 // Bounds of the control channel.
 const (
-	// MaxControlLine bounds a Command or Event line, in bytes.
+	// MaxControlLine bounds a Command line, in bytes.
 	MaxControlLine = 16 << 10
+	// MaxEventLine bounds an Event line: an address of MaxLongURL whose
+	// JSON escapes each byte (\u0026 for &) fits.
+	MaxEventLine = 64 << 10
+	// MaxLongURL bounds the address of a page given to a hub that asked
+	// for long addresses (FeatureLongURL).
+	MaxLongURL = 8 << 10
 	// MaxURL bounds the address of a page, as agentproto.CibleWeb does for
 	// an opening.
 	MaxURL = 2048
@@ -57,8 +69,11 @@ type Command struct {
 
 // State is what the address bar of the screen shows: the page in front.
 type State struct {
-	// URL: the address of the page, cut to MaxURL.
+	// URL: the address of the page, cut to MaxURL, or to MaxLongURL for a
+	// hub that asked for long addresses.
 	URL string `json:"url"`
+	// Cut: URL was cut.
+	Cut bool `json:"cut,omitempty"`
 	// Back, Forward: its history allows them.
 	Back    bool `json:"back,omitempty"`
 	Forward bool `json:"forward,omitempty"`
@@ -139,7 +154,7 @@ func WriteEvent(w io.Writer, e Event) error { return writeLine(w, e) }
 // ReadEvent reads and checks an event.
 func ReadEvent(r *bufio.Reader) (Event, error) {
 	var e Event
-	line, err := readLine(r, MaxControlLine)
+	line, err := readLine(r, MaxEventLine)
 	if err != nil {
 		return e, err
 	}
@@ -148,7 +163,7 @@ func ReadEvent(r *bufio.Reader) (Event, error) {
 	}
 	switch {
 	case e.State != nil && e.Fill == "":
-		if len(e.State.URL) > MaxURL || !utf8.ValidString(e.State.URL) {
+		if len(e.State.URL) > MaxLongURL || !utf8.ValidString(e.State.URL) {
 			return e, errors.New("screenproto: bad state")
 		}
 	case e.State == nil && (e.Fill == FillDone || e.Fill == FillOrigin || e.Fill == FillNoField):

@@ -40,6 +40,9 @@ const (
 	fillTimeout = 15 * time.Second
 	// masked replaces a typed password in an address.
 	masked = "••••"
+	// fillLimit: the screen already masks maxMasks passwords; nothing
+	// typed.
+	fillLimit = "limit"
 )
 
 // tabID is the id a tab gives its screen (?screen=), which its navigation
@@ -58,10 +61,16 @@ type navigation struct {
 	fmu   sync.Mutex
 	fills chan string
 
-	mu    sync.Mutex
-	state screenproto.State
-	have  bool
-	subs  map[chan struct{}]struct{}
+	mu sync.Mutex
+	// state: shown to the tab, its address masked and cut (displayURL);
+	// raw, rawCut: the address as relais-screen gave it, for the hub only.
+	state  screenproto.State
+	raw    string
+	rawCut bool
+	have   bool
+	// long: relais-screen gives the addresses up to MaxLongURL.
+	long bool
+	subs map[chan struct{}]struct{}
 	// masks: the passwords typed in this screen, never shown in an
 	// address; forgotten with the screen.
 	masks []string
@@ -81,16 +90,20 @@ func openNavigation(ctx context.Context, socket, token string) (*navigation, err
 	}
 	c.SetDeadline(time.Now().Add(screenDial))
 	r := bufio.NewReader(c)
-	err = screenproto.WriteRequest(c, screenproto.Request{Control: token})
+	// Long addresses, so that a password is masked before the cut. An
+	// older relais-screen ignores the asking and gives MaxURL at most.
+	err = screenproto.WriteRequest(c, screenproto.Request{Control: token, LongURL: true})
+	var features []string
 	if err == nil {
-		_, err = screenproto.ReadReady(r)
+		features, err = screenproto.ReadReady(r)
 	}
 	if err != nil {
 		c.Close()
 		return nil, err
 	}
 	c.SetDeadline(time.Time{})
-	n := &navigation{conn: c, r: r, fills: make(chan string, 1), subs: map[chan struct{}]struct{}{}, done: make(chan struct{})}
+	n := &navigation{conn: c, r: r, fills: make(chan string, 1), subs: map[chan struct{}]struct{}{}, done: make(chan struct{}),
+		long: slices.Contains(features, screenproto.FeatureLongURL)}
 	go n.run()
 	return n, nil
 }
@@ -110,18 +123,52 @@ func (n *navigation) run() {
 			}
 			continue
 		}
-		n.mu.Lock()
-		s := *ev.State
-		s.URL = maskIn(s.URL, n.masks)
-		n.state, n.have = s, true
-		for ch := range n.subs {
-			select {
-			case ch <- struct{}{}:
-			default:
-			}
-		}
-		n.mu.Unlock()
+		n.update(*ev.State)
 	}
+}
+
+// update takes a state of relais-screen: its address kept for the hub,
+// masked and cut for the tab.
+func (n *navigation) update(s screenproto.State) {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	n.raw, n.rawCut = s.URL, s.Cut
+	s.URL, s.Cut = displayURL(n.raw, n.rawCut, n.long, n.masks), false
+	n.state, n.have = s, true
+	n.notify()
+}
+
+// notify signals the subscribers; n.mu held.
+func (n *navigation) notify() {
+	for ch := range n.subs {
+		select {
+		case ch <- struct{}{}:
+		default:
+		}
+	}
+}
+
+// origin is the origin of the page in front, from its real address: the
+// masked one may hide its host.
+func (n *navigation) origin() string {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	return screenproto.Origin(n.raw)
+}
+
+// host is the host:port of the page in front, from its real address.
+func (n *navigation) host() string {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	return hostOf(n.raw)
+}
+
+// canMask tells whether password can be typed: already masked, or room
+// for it.
+func (n *navigation) canMask(password string) bool {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	return slices.Contains(n.masks, password) || len(n.masks) < maxMasks
 }
 
 // current returns the state of the page in front; false before the
@@ -153,16 +200,23 @@ func (n *navigation) send(c screenproto.Command) error {
 }
 
 // fill types user and password into the page in front, if its origin is
-// still origin; relais-screen's answer (screenproto.Fill*).
+// still origin; relais-screen's answer (screenproto.Fill*), or fillLimit
+// without typing when the screen masks maxMasks other passwords already:
+// none is ever forgotten while the screen lives.
 func (n *navigation) fill(ctx context.Context, origin, user, password string) (string, error) {
 	n.fmu.Lock()
 	defer n.fmu.Unlock()
 	n.mu.Lock()
 	if !slices.Contains(n.masks, password) {
-		if len(n.masks) == maxMasks {
-			n.masks = n.masks[1:]
+		if len(n.masks) >= maxMasks {
+			n.mu.Unlock()
+			return fillLimit, nil
 		}
 		n.masks = append(n.masks, password)
+		if n.have {
+			n.state.URL = displayURL(n.raw, n.rawCut, n.long, n.masks)
+			n.notify()
+		}
 	}
 	n.mu.Unlock()
 	select {
@@ -328,7 +382,7 @@ func (e *ecrans) naviguer(ctx context.Context, u *app.Utilisateur, x *ecran, add
 		return navOut{Reopen: c}, nil
 	}
 	p, _ := url.Parse(c)
-	if s, _ := x.nav.current(); hostOf(s.URL) != p.Host {
+	if x.nav.host() != p.Host {
 		if err := journal.Ecrire(context.Background(), e.d.DB, &u.ID, u.Nom, &x.boitierID, "journal.web_navigated", p.Host); err != nil {
 			log.Printf("ecranweb: journal : %v", err)
 		}
@@ -406,13 +460,17 @@ func (e *ecrans) remplir(w http.ResponseWriter, r *http.Request) {
 		repondre(w, http.StatusConflict, "closed")
 		return
 	}
-	if s, ok := x.nav.current(); !ok || origin == "" || screenproto.Origin(s.URL) != origin {
+	if _, ok := x.nav.current(); !ok || origin == "" || x.nav.origin() != origin {
 		repondre(w, http.StatusConflict, screenproto.FillOrigin)
 		return
 	}
 	name, user, password, err := identifiants.ForWebFill(ctx, e.d, u, *site, credential)
 	if errors.Is(err, identifiants.ErrIntrouvable) {
 		ui.Erreur(w, r, http.StatusNotFound, i18n.TC(ctx, "web.error.not_found"))
+		return
+	}
+	if err == nil && !x.nav.canMask(password) {
+		repondre(w, http.StatusConflict, fillLimit)
 		return
 	}
 	if err == nil {

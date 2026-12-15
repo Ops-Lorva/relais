@@ -46,5 +46,6 @@
   "web.end.moved": "Pantalla cerrada: la caja cambió de sitio",
   "journal.web_navigated": "Escribe una dirección en la pantalla web de una caja",
   "journal.web_credential_filled": "Hace escribir una credencial en la pantalla web de una caja",
-  "journal.web_closed_moved": "Cierra la pantalla web de una caja que cambió de sitio"
+  "journal.web_closed_moved": "Cierra la pantalla web de una caja que cambió de sitio",
+  "web.fill.limit": "Demasiadas credenciales introducidas en esta pantalla: vuelva a abrirla"
 }
