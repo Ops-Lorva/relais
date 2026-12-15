@@ -10,7 +10,8 @@ import (
 )
 
 // qaBench: site 1 (marc and zoe, zoe read-only) and site 2 (nobody but
-// the admin bruno), each with a firewall, a camera at 10.20.0.21; a
+// the admin bruno), each with a firewall (WAN 203.0.113.5 and
+// 2001:db8::5), a camera at 10.20.0.21; a
 // client account (id 4) granted site 1 only, another (id 5) site 2 only.
 func qaBench(t *testing.T) (func(m, c string, f url.Values, qui string) (int, string), func(q string, a ...any) int) {
 	t.Helper()
@@ -32,7 +33,8 @@ func qaBench(t *testing.T) (func(m, c string, f url.Values, qui string) (int, st
 	}
 	for _, s := range []string{"1", "2"} {
 		for _, f := range []url.Values{
-			{"fenetre": {"1"}, "nom": {"FW-" + s}, "type": {"pare-feu"}, "adresse": {"10.20.0.1"}},
+			{"fenetre": {"1"}, "nom": {"FW-" + s}, "type": {"pare-feu"}, "adresse": {"10.20.0.1"},
+				"if_nom": {"WAN", "WAN6", "LAN"}, "if_adresse": {"203.0.113.5", "2001:db8::5", "10.20.0.1"}},
 			{"fenetre": {"1"}, "nom": {"cam-" + s}, "type": {"camera"}, "adresse": {"10.20.0.21"}},
 		} {
 			if c, _ := do("POST", "/sites/"+s+"/equipment/new", f, "bruno"); c != http.StatusSeeOther {
@@ -95,10 +97,10 @@ func TestQACloisonnement(t *testing.T) {
 	}
 	// An address shared by both sites: the site 2 rule never exposes cam-1, nor the other way round.
 	_, cam1 := do("GET", "/sites/1/equipment/2", nil, "marc")
-	if strings.Contains(cam1, "TCP/22") {
+	if strings.Contains(cam1, ":22</span> (TCP)") {
 		t.Error("cam-1 exposée par une règle du site 2")
 	}
-	if !strings.Contains(cam1, "TCP/443") {
+	if !strings.Contains(cam1, "203.0.113.5:443</span> (TCP)") {
 		t.Error("cam-1 devrait être exposée par FW-1")
 	}
 	_, x := do("GET", "/sites/1/export.xlsx", nil, "marc")
@@ -143,9 +145,13 @@ func TestQACloisonnement(t *testing.T) {
 func TestQAInjection(t *testing.T) {
 	do, _ := qaBench(t)
 	xss := `"><script>alert(1)</script><img src=x onerror=alert(2)>`
-	// Equipment name too: it appears in "Exposé par".
+	// Equipment name too: it appears in "Exposé par"; an interface's name,
+	// offered as the outside end.
 	if c, _ := do("POST", "/sites/1/equipment/1", url.Values{"nom": {`FW<b>x</b>"'`}, "type": {"pare-feu"}, "adresse": {"10.20.0.1"}}, "marc"); c != 303 {
 		t.Fatal(c)
+	}
+	if c, b := do("POST", "/sites/1/equipment/1/ports", url.Values{"interfaces": {"1"}, "inom_0": {xss}, "iadr_0": {""}}, "marc"); c != 303 {
+		t.Fatalf("%d %s", c, b)
 	}
 	f := url.Values{"name": {`=cmd|'/c calc'!A1 ` + xss}, "kind": {"port-forward"}, "protocol": {"tcp"}, "outside": {xss}, "external_port": {"443"},
 		"internal_address": {"10.20.0.21"}, "enabled": {"1"}, "note": {`=HYPERLINK("http://x","y") ` + xss}}
@@ -270,7 +276,7 @@ func TestQAValidation(t *testing.T) {
 	post(func(f url.Values) {
 		f.Set("name", "Mix")
 		f.Set("kind", "one-to-one")
-		f.Set("outside", "203.0.113.9")
+		f.Set("outside", "203.0.113.5")
 		f.Set("source_network", "10.0.0.0/8")
 		f.Set("translated_address", "1.1.1.1")
 		f.Set("external_port", "80")

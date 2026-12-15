@@ -304,6 +304,7 @@
   "sitedoc.error.nat_kind": "Type de règle inconnu",
   "sitedoc.error.nat_protocol": "Protocole : TCP, UDP ou TCP+UDP pour une redirection de port",
   "sitedoc.error.nat_outside": "Interface ou adresse publique : obligatoire, 60 caractères au plus",
+  "sitedoc.error.nat_outside_choice": "Interface ou adresse publique : absente de la fiche",
   "sitedoc.error.nat_public": "NAT 1:1 : une adresse publique",
   "sitedoc.error.nat_port": "Port : de 1 à 65535, ou une plage comme 8000-8010 de même taille des deux côtés",
   "sitedoc.error.nat_inside": "Adresse interne : une adresse IP",

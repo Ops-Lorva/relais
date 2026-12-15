@@ -13,13 +13,14 @@ import (
 	"github.com/Ops-Lorva/relais/internal/app"
 )
 
-// natBench documents site 1 with a firewall (1), a camera (2), a server
-// (3) and a switch (4).
+// natBench documents site 1 with a firewall (1) whose WAN is 203.0.113.10,
+// a camera (2), a server (3) and a switch (4).
 func natBench(t *testing.T) (func(methode, chemin string, f url.Values, qui string) string, func(q string, args ...any) int, func(chemin string, f url.Values, qui string, code int) string) {
 	t.Helper()
 	d, envoyer := hub(t)
 	for _, f := range []url.Values{
-		{"fenetre": {"1"}, "nom": {"FW-01"}, "type": {"pare-feu"}, "adresse": {"10.20.0.1"}, "ports": {"4"}},
+		{"fenetre": {"1"}, "nom": {"FW-01"}, "type": {"pare-feu"}, "adresse": {"10.20.0.1"}, "ports": {"4"},
+			"if_nom": {"WAN", "LAN"}, "if_adresse": {"203.0.113.10", "10.20.0.1"}},
 		{"fenetre": {"1"}, "nom": {"cam-0001"}, "type": {"camera"}, "adresse": {"10.20.0.21"}},
 		{"fenetre": {"1"}, "nom": {"SRV-01"}, "type": {"serveur"}, "adresse": {"10.20.0.10"}},
 		{"fenetre": {"1"}, "nom": {"SW-01"}, "type": {"switch"}, "adresse": {"10.20.0.2"}, "ports": {"8"}},
@@ -99,14 +100,14 @@ func TestNATRules(t *testing.T) {
 
 	regles := lire("GET", "/sites/1/equipment/1?vue=rules", nil, "marc")
 	contient(t, "règles", regles, `<span class="badge mono">3</span>`,
-		`>Caméra hall</a>`, `Redirection de port · TCP`, `<span class="mono">WAN:8443</span>`, `<a class="mono" href="/sites/1/equipment/2">10.20.0.21:443</a>`,
-		`NAT 1:1`, `<span class="mono">203.0.113.10</span>`, `<a class="mono" href="/sites/1/equipment/3">10.20.0.10</a>`,
+		`>Caméra hall</a>`, `Redirection de port · TCP`, `<span class="mono">WAN:8443</span>`, `<span class="mono">10.20.0.21:443</span> (<a href="/sites/1/equipment/2">cam-0001</a>)`,
+		`NAT 1:1`, `<span class="mono">203.0.113.10</span>`, `<span class="mono">10.20.0.10</span> (<a href="/sites/1/equipment/3">SRV-01</a>)`,
 		`NAT sortant`, `<span class="mono">10.20.0.0/24</span>`, `Adresse de l&#39;interface`,
 		`<span class="badge ok">Active</span>`, `<span class="badge">Inactive</span>`,
 		`<dialog class="dlg" id="nat-1" data-fenetre>`, `name="external_port" value="8443"`)
 	// The camera's sheet says who exposes it; the server's rule is disabled.
 	cam := lire("GET", "/sites/1/equipment/2", nil, "zoe")
-	contient(t, "caméra", cam, `Exposé par <a href="/sites/1/equipment/1?vue=rules#rules">FW-01</a> sur <span class="mono">TCP/8443</span>`)
+	contient(t, "caméra", cam, `Exposé par <a href="/sites/1/equipment/1?vue=rules#rules">FW-01</a> : <span class="mono">203.0.113.10:8443</span> (TCP)`)
 	exclut(t, "serveur", lire("GET", "/sites/1/equipment/3", nil, "marc"), "Exposé par")
 
 	// Refused inputs: the rules tab, its window open with the input, 400.
@@ -138,7 +139,7 @@ func TestNATRules(t *testing.T) {
 	if n := compter(`SELECT COUNT(*) FROM site_nat_rules WHERE id = 1 AND protocol = 'tcp-udp' AND external_port = '8000-8010' AND internal_port = '9000-9010' AND allowed_source = ''`); n != 1 {
 		t.Error("modification")
 	}
-	contient(t, "caméra", lire("GET", "/sites/1/equipment/2", nil, "marc"), `<span class="mono">TCP&#43;UDP/8000-8010</span>`)
+	contient(t, "caméra", lire("GET", "/sites/1/equipment/2", nil, "marc"), `<span class="mono">203.0.113.10:8000-8010</span> (TCP&#43;UDP)`)
 	poster("/sites/1/equipment/4/nat/1", url.Values{"name": {"x"}, "kind": {"outbound"}, "source_network": {"10.0.0.0/8"}}, "marc", http.StatusNotFound)
 	poster("/sites/1/equipment/4/nat/new", url.Values{"name": {"x"}, "kind": {"outbound"}, "source_network": {"10.0.0.0/8"}}, "marc", http.StatusNotFound)
 	// Without a script, the window opens from the URL.
@@ -146,7 +147,7 @@ func TestNATRules(t *testing.T) {
 
 	// Read-only: the rules, neither window nor form.
 	lecture := lire("GET", "/sites/1/equipment/1?vue=rules", nil, "zoe")
-	contient(t, "lecture", lecture, `>Caméra hall<`, `<a class="mono" href="/sites/1/equipment/2">`)
+	contient(t, "lecture", lecture, `>Caméra hall<`, `(<a href="/sites/1/equipment/2">cam-0001</a>)`)
 	exclut(t, "lecture", lecture, `<dialog class="dlg" id="nat-`, `data-ouvre="nat-`)
 	for _, c := range []string{base + "/new", base + "/1", base + "/1/retire"} {
 		poster(c, url.Values{"name": {"x"}, "kind": {"outbound"}, "source_network": {"10.0.0.0/8"}}, "zoe", http.StatusForbidden)
@@ -172,7 +173,7 @@ func TestNATRules(t *testing.T) {
 
 	// The device removed: its rules no longer expose anything.
 	poster(base+"/2", url.Values{"name": {"Serveur"}, "kind": {"one-to-one"}, "outside": {"203.0.113.10"}, "internal_address": {"10.20.0.10"}, "enabled": {"1"}}, "marc", http.StatusSeeOther)
-	contient(t, "serveur", lire("GET", "/sites/1/equipment/3", nil, "marc"), `sur <span class="mono">203.0.113.10</span>`)
+	contient(t, "serveur", lire("GET", "/sites/1/equipment/3", nil, "marc"), `: <span class="mono">203.0.113.10</span> (NAT 1:1)`)
 	poster("/sites/1/equipment/1/retire", nil, "marc", http.StatusSeeOther)
 	exclut(t, "serveur", lire("GET", "/sites/1/equipment/3", nil, "marc"), "Exposé par")
 }

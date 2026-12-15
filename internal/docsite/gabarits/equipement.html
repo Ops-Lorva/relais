@@ -34,7 +34,7 @@
 {{- /* Read-only: the rules of the site's routers and firewalls that lead
      to this device. */}}
 {{- if .Exposures}}
-<section class="exposee">{{range .Exposures}}<div>{{t "sitedoc.nat.exposed_by"}} <a href="{{$base}}/{{.EquipmentID}}?vue=rules#rules">{{.By}}</a> {{t "sitedoc.nat.on"}} <span class="mono">{{.Exposed}}</span></div>{{end}}</section>{{end}}
+<section class="exposee">{{range .Exposures}}<div>{{t "sitedoc.nat.exposed_by"}} <a href="{{$base}}/{{.EquipmentID}}?vue=rules#rules">{{.By}}</a> : <span class="mono">{{.Public}}</span> ({{if eq .Kind "one-to-one"}}{{t "sitedoc.nat.kind.one-to-one"}}{{else}}{{t (print "sitedoc.nat.protocol." .Protocol)}}{{end}})</div>{{end}}</section>{{end}}
 {{- if .Vu.Existe}}
 <details open><summary>{{t "sitedoc.survey"}} <span class="r mono"><a href="{{.Vu.Chemin}}">{{date .Vu.Le}}</a></span></summary><dl class="kv g"><dt>{{t "sitedoc.field.address"}}</dt><dd class="mono">{{$x.Adresse}}</dd>{{with .Vu.MAC}}<dt>{{t "sitedoc.field.mac"}}</dt><dd class="mono">{{.}}</dd>{{end}}</dl></details>
 {{- if .Vu.PortsLe}}
@@ -151,7 +151,7 @@
 {{- range .Rules}}
 <tr><td>{{if $d.NATWindows}}<a class="rl" href="{{$p}}?vue=rules&amp;rule={{.ID}}#rules" data-ouvre="nat-{{.ID}}">{{.Name}}</a>{{else}}{{.Name}}{{end}}</td>
 <td>{{t (print "sitedoc.nat.kind." .Kind)}}{{if ne .Protocol "any"}} · {{t (print "sitedoc.nat.protocol." .Protocol)}}{{end}}</td>
-<td><span class="mono">{{.Outer}}</span> → {{if eq .Kind "outbound"}}{{with .Outside}}<span class="mono">{{.}}</span> · {{end}}{{with .TranslatedAddress}}<span class="mono">{{.}}</span>{{else}}<span class="muted">{{t "sitedoc.nat.interface_address"}}</span>{{end}}{{else if .Target}}<a class="mono" href="{{$base}}/{{.Target}}">{{.Inner}}</a>{{else}}<span class="mono">{{.Inner}}</span>{{end}}</td>
+<td><span class="mono">{{.Outer}}</span> → {{if eq .Kind "outbound"}}{{with .Outside}}<span class="mono">{{.}}</span> · {{end}}{{with .TranslatedAddress}}<span class="mono">{{.}}</span>{{else}}<span class="muted">{{t "sitedoc.nat.interface_address"}}</span>{{end}}{{else}}<span class="mono">{{.Inner}}</span>{{if .Target}} (<a href="{{$base}}/{{.Target}}">{{.TargetName}}</a>){{end}}{{end}}</td>
 <td>{{if .Enabled}}<span class="badge ok">{{t "sitedoc.nat.enabled"}}</span>{{else}}<span class="badge">{{t "sitedoc.nat.disabled"}}</span>{{end}}</td></tr>
 {{- end}}
 </tbody></table></div>
@@ -163,7 +163,7 @@
 <label class="lt"><span>{{t "sitedoc.field.name"}}</span><input class="in" type="text" name="name" value="{{$r.Name}}" required></label>
 <label><span>{{t "sitedoc.field.type"}}</span><select class="sel" name="kind">{{range $d.Kinds}}<option value="{{.}}"{{if eq . $r.Kind}} selected{{end}}>{{t (print "sitedoc.nat.kind." .)}}</option>{{end}}</select></label>
 <label data-k="port-forward outbound"><span>{{t "sitedoc.nat.protocol"}}</span><select class="sel" name="protocol">{{range $d.Protocols}}<option value="{{.}}"{{if eq . $r.Protocol}} selected{{end}}>{{t (print "sitedoc.nat.protocol." .)}}</option>{{end}}</select></label>
-<label class="lt"><span>{{t "sitedoc.nat.outside"}}</span><input class="in mono" type="text" name="outside" value="{{$r.Outside}}" placeholder="WAN" spellcheck="false"></label>
+<label class="lt"><span>{{t "sitedoc.nat.outside"}}</span>{{with $d.E.OutsideChoices $r.Outside}}<select class="sel mono" name="outside"><option value=""></option>{{range .}}<option value="{{.Value}}"{{if .Selected}} selected{{end}}>{{.Label}}</option>{{end}}</select>{{else}}<input class="in mono" type="text" name="outside" value="{{$r.Outside}}" placeholder="WAN" spellcheck="false">{{end}}</label>
 <label data-k="port-forward"><span>{{t "sitedoc.nat.external_port"}}</span><input class="in mono" type="text" name="external_port" value="{{$r.ExternalPort}}" placeholder="443" spellcheck="false"></label>
 <label data-k="port-forward"><span>{{t "sitedoc.nat.internal_port"}}</span><input class="in mono" type="text" name="internal_port" value="{{$r.InternalPort}}" placeholder="{{$r.PortHint}}" spellcheck="false"></label>
 <label class="lt" data-k="port-forward one-to-one"><span>{{t "sitedoc.nat.internal_address"}}</span><input class="in mono" type="text" name="internal_address" value="{{$r.InternalAddress}}"{{if $d.Addresses}} list="nat-adresses"{{end}} spellcheck="false"></label>

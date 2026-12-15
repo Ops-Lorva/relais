@@ -62,6 +62,72 @@ type NATRule struct {
 	TargetName                                  string
 }
 
+// natChoice is an option of a rule's outside end: one of the firewall's
+// lines.
+type natChoice struct {
+	Value, Label string
+	Selected     bool
+}
+
+// OutsideChoices returns the values offered as a rule's outside end: the
+// device's lines (interfaces, then ports' addresses), by address, by name
+// for an interface without one. current, the rule's value: selected; the
+// interface's name kept if the rule names it; first if no longer
+// documented. Nil without any line: the field stays free.
+func (e Equipement) OutsideChoices(current string) []natChoice {
+	var l []natChoice
+	add := func(name, address string) {
+		c := natChoice{Value: cmp.Or(address, name), Label: name}
+		switch {
+		case name != "" && address != "":
+			c.Label = name + " — " + address
+		case name == "":
+			c.Label = address
+		}
+		if current != "" && current == name {
+			c.Value = name
+		}
+		if slices.ContainsFunc(l, func(x natChoice) bool { return x.Value == c.Value }) {
+			return
+		}
+		c.Selected = current != "" && c.Value == current
+		l = append(l, c)
+	}
+	for _, i := range e.Interfaces {
+		add(i.Nom, i.Adresse)
+	}
+	for _, i := range e.AdressesPorts {
+		add("", i.Adresse)
+	}
+	if e.Adresse != "" {
+		add("", e.Adresse)
+	}
+	if len(l) > 0 && current != "" && !slices.ContainsFunc(l, func(x natChoice) bool { return x.Selected }) {
+		l = append([]natChoice{{current, current, true}}, l...)
+	}
+	return l
+}
+
+// documentsOutside says whether value is one of the device's lines: an
+// address it holds or an interface's name.
+func (e Equipement) documentsOutside(value string) bool {
+	return slices.Contains(e.Adresses(), value) || slices.ContainsFunc(e.Interfaces, func(i Interface) bool { return i.Nom != "" && i.Nom == value })
+}
+
+// PublicAddress returns a rule's outside end as an address: the address of
+// the device's interface it names, if it has one; as is otherwise.
+func (e Equipement) PublicAddress(outside string) string {
+	if _, err := netip.ParseAddr(outside); err == nil {
+		return outside
+	}
+	for _, i := range e.Interfaces {
+		if i.Adresse != "" && strings.EqualFold(i.Nom, outside) {
+			return i.Adresse
+		}
+	}
+	return outside
+}
+
 // hostPort returns address a followed by port p, IPv6 in brackets.
 func hostPort(a, p string) string {
 	if p == "" {
@@ -312,10 +378,22 @@ func SiteNATRules(ctx context.Context, d *app.Deps, siteID int64, l []Equipement
 }
 
 // Exposure is an enabled rule of another router or firewall of the site
-// that leads to the device: By, its device.
+// that leads to the device: By, its device; Address, its outside end as an
+// address (see PublicAddress).
 type Exposure struct {
 	NATRule
-	By string
+	By      string
+	Address string
+}
+
+// Public returns where the device is reached from outside: the public
+// address and the external port of a port forward, the address of a 1:1
+// NAT.
+func (x Exposure) Public() string {
+	if x.Kind == NATOneToOne {
+		return x.Address
+	}
+	return hostPort(x.Address, x.ExternalPort)
 }
 
 // Exposures returns the enabled port forwards and 1:1 NAT rules of the
@@ -330,11 +408,11 @@ func Exposures(ctx context.Context, d *app.Deps, e Equipement, l []Equipement) (
 		if r.Target != e.ID || r.EquipmentID == e.ID || !r.Enabled || r.Kind == NATOutbound {
 			continue
 		}
-		by := ""
+		by, address := "", r.Outside
 		if k := slices.IndexFunc(l, func(a Equipement) bool { return a.ID == r.EquipmentID }); k >= 0 {
-			by = l[k].Nom
+			by, address = l[k].Nom, l[k].PublicAddress(r.Outside)
 		}
-		x = append(x, Exposure{r, by})
+		x = append(x, Exposure{r, by, address})
 	}
 	return x, nil
 }
@@ -364,6 +442,20 @@ func saveNATRule(ctx context.Context, d *app.Deps, u *app.Utilisateur, s site, e
 	}
 	if err != nil {
 		return 0, err
+	}
+	// The outside end is one of the device's lines, or the value the rule
+	// already has; free while the device documents none.
+	if r.Outside != "" && len(e.OutsideChoices("")) > 0 && !e.documentsOutside(r.Outside) {
+		var stored string
+		if r.ID != 0 {
+			err := tx.QueryRowContext(ctx, `SELECT outside FROM site_nat_rules WHERE id = ? AND equipment_id = ? AND retired_at IS NULL`, r.ID, e.ID).Scan(&stored)
+			if err != nil && !errors.Is(err, sql.ErrNoRows) {
+				return 0, err
+			}
+		}
+		if stored != r.Outside {
+			return 0, ErrSaisie{"sitedoc.error.nat_outside_choice"}
+		}
 	}
 	id, action := r.ID, "journal.site_nat_rule_updated"
 	if r.ID != 0 {

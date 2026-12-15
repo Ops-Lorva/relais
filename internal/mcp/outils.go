@@ -101,7 +101,7 @@ var catalogue = []outil{
 			"query": map[string]any{"type": "string", "maxLength": 100, "description": "Text to look for."}}, "site_id"),
 		faire: listerEquipements},
 	{Name: "get_equipment", Title: "Equipment details",
-		Description: "Details of one piece of equipment: identity, addresses, interfaces, rack position, the name of its linked credential (never its values) and its documented ports with label, mode, native and tagged networks, and what is connected on the other side. A router or firewall also lists its documented NAT rules; any equipment lists the enabled rules of the site's routers and firewalls that expose it (exposed_by).",
+		Description: "Details of one piece of equipment: identity, addresses, interfaces, rack position, the name of its linked credential (never its values) and its documented ports with label, mode, native and tagged networks, and what is connected on the other side. A router or firewall also lists its documented NAT rules; any equipment lists the enabled rules of the site's routers and firewalls that expose it (exposed_by), with the public address and port it is reached at (public).",
 		InputSchema: schema(map[string]any{"site_id": proprieteSite, "equipment_id": entierPositif("Equipment id, as returned by list_equipment.")}, "site_id", "equipment_id"),
 		faire:       lireEquipement},
 	{Name: "get_topology", Title: "Site topology",
@@ -594,6 +594,7 @@ func equipmentDetail(ctx context.Context, d *app.Deps, siteID, id int64) (any, e
 		RuleID      int64  `json:"rule_id"`
 		Rule        string `json:"rule"`
 		Exposed     string `json:"exposed"`
+		Public      string `json:"public"`
 	}
 	all, err := docsite.Equipements(ctx, d, siteID)
 	if err != nil {
@@ -616,7 +617,7 @@ func equipmentDetail(ctx context.Context, d *app.Deps, siteID, id int64) (any, e
 	}
 	var lx []exposure
 	for _, x := range exposures {
-		lx = append(lx, exposure{x.EquipmentID, x.By, x.ID, x.Name, x.Exposed()})
+		lx = append(lx, exposure{x.EquipmentID, x.By, x.ID, x.Name, x.Exposed(), x.Public()})
 	}
 	return struct {
 		ID           int64      `json:"id"`
