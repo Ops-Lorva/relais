@@ -32,9 +32,11 @@ type fakeChrome struct {
 	contexts  []float64
 	closed    []string
 	fill      string
-	// status: the HTTP status the page reports; params: the parameters of
-	// each method called, in order.
-	status float64
+	// protocol, status: the scheme ("https:" when empty) and the HTTP
+	// status the page reports; params: the parameters of each method
+	// called, in order.
+	protocol string
+	status   float64
 	params map[string][]map[string]any
 	wmu    sync.Mutex
 }
@@ -116,7 +118,11 @@ func (f *fakeChrome) run() {
 			result = map[string]any{"executionContextId": 5}
 		case "Runtime.evaluate":
 			if strings.Contains(m.Params["expression"].(string), "responseStatus") {
-				result = map[string]any{"result": map[string]any{"type": "number", "value": f.status}}
+				p := f.protocol
+				if p == "" {
+					p = "https:"
+				}
+				result = map[string]any{"result": map[string]any{"type": "string", "value": fmt.Sprint(p, " ", f.status)}}
 				break
 			}
 			f.evaluated = append(f.evaluated, m.Params["expression"].(string))
@@ -519,13 +525,18 @@ func TestControlHTTPAuth(t *testing.T) {
 	challenge("A3", "Proxy", "http://10.0.0.2:9091")
 	challenge("A4", "Server", "http://10.0.0.2:9091")
 	challenge("A5", "Server", "http://10.0.0.2:9091")
-	l := answers(6)
-	for i, want := range []string{"map[response:Default]", "map[response:Default]",
-		"map[password:secret response:ProvideCredentials username:admin]", "map[response:Default]"} {
-		if got := fmt.Sprint(l[2+i]["authChallengeResponse"]); got != want {
-			t.Errorf("A%d: %s, want %s", 2+i, got, want)
+	// The answers go out in any order; the challenges are taken in order.
+	got := map[string]string{}
+	for _, a := range answers(6) {
+		got[fmt.Sprint(a["requestId"])] = fmt.Sprint(a["authChallengeResponse"])
+	}
+	for id, want := range map[string]string{"A2": "map[response:Default]", "A3": "map[response:Default]",
+		"A4": "map[password:secret response:ProvideCredentials username:admin]", "A5": "map[response:Default]"} {
+		if got[id] != want {
+			t.Errorf("%s: %s, want %s", id, got[id], want)
 		}
 	}
+	stateUntil(t, r, "asked again after the credential", func(s screenproto.State) bool { return s.Auth != "" })
 
 	// The sign-in box over an error page: still asked.
 	chrome.event("Page.frameNavigated", map[string]any{"frame": map[string]any{"id": "T1", "url": "chrome-error://chromewebdata/", "unreachableUrl": "http://10.0.0.2:9091/transmission/web/"}})
@@ -542,11 +553,64 @@ func TestControlHTTPAuth(t *testing.T) {
 	if s.Realm != "" {
 		t.Errorf("realm kept: %+v", s)
 	}
-	if n := len(chrome.called("Runtime.evaluate")); n != 2 {
-		t.Errorf("%d status readings, want 2", n)
+	// One at the attachment, then one per navigation of the origin.
+	if n := len(chrome.called("Runtime.evaluate")); n != 3 {
+		t.Errorf("%d status readings, want 3", n)
+	}
+	if n := len(chrome.called("Page.navigate")); n != 1 {
+		t.Errorf("%d navigations, want the credential's only", n)
 	}
 	challenge("A6", "Server", "http://10.0.0.2:9091")
 	stateUntil(t, r, "auth asked again", func(s screenproto.State) bool { return s.Auth != "" })
 	chrome.event("Page.frameNavigated", map[string]any{"frame": map[string]any{"id": "T1", "url": "http://10.0.0.5/"}})
 	stateUntil(t, r, "other origin", func(s screenproto.State) bool { return s.Auth == "" })
+}
+
+// TestControlHTTPAuthBeforeFollowed: the first page may meet its
+// authentication before relais-screen follows it, the browser's sign-in
+// box then over an error page: the page is navigated to again once, so
+// that the challenge is seen; a page that loaded is not.
+func TestControlHTTPAuthBeforeFollowed(t *testing.T) {
+	for _, c := range []struct {
+		protocol string
+		status   float64
+		reload   bool
+	}{{"chrome-error:", 0, true}, {"http:", 401, true}, {"http:", 200, false}} {
+		f := newHostFixture(t, nil)
+		tok, _, _ := f.openScreen("http://10.0.0.2:9091/")
+		chrome := f.exec.chrome(t)
+		chrome.mu.Lock()
+		chrome.protocol, chrome.status = c.protocol, c.status
+		chrome.mu.Unlock()
+		_, r, _, err := f.controlLong(tok, true)
+		if err != nil {
+			t.Fatal(err)
+		}
+		stateUntil(t, r, "first state", func(s screenproto.State) bool { return s.URL != "" })
+		eventually(t, "status not read", func() bool { return len(chrome.called("Runtime.evaluate")) == 1 })
+		time.Sleep(50 * time.Millisecond)
+		l := chrome.called("Page.navigate")
+		if got := len(l) == 1 && l[0]["url"] == "http://10.0.0.2:9091/"; got != c.reload {
+			t.Errorf("%s %v: asked again %v (%v)", c.protocol, c.status, got, l)
+		}
+	}
+	// Still blank when followed: the first page it commits decides.
+	f := newHostFixture(t, nil)
+	tok, _, _ := f.openScreen("http://10.0.0.2:9091/")
+	chrome := f.exec.chrome(t)
+	chrome.mu.Lock()
+	chrome.protocol = "about:"
+	chrome.mu.Unlock()
+	f.controlLong(tok, true)
+	eventually(t, "status not read", func() bool { return len(chrome.called("Runtime.evaluate")) == 1 })
+	chrome.event("Page.frameNavigated", map[string]any{"frame": map[string]any{"id": "T1", "url": "chrome-error://chromewebdata/", "unreachableUrl": "http://10.0.0.2:9091/"}})
+	eventually(t, "not asked again", func() bool {
+		l := chrome.called("Page.navigate")
+		return len(l) == 1 && l[0]["url"] == "http://10.0.0.2:9091/"
+	})
+	chrome.event("Page.frameNavigated", map[string]any{"frame": map[string]any{"id": "T1", "url": "chrome-error://chromewebdata/", "unreachableUrl": "http://10.0.0.2:9091/"}})
+	time.Sleep(50 * time.Millisecond)
+	if n := len(chrome.called("Page.navigate")); n != 1 {
+		t.Errorf("asked again %d times, want 1", n)
+	}
 }

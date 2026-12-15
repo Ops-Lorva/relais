@@ -7,6 +7,7 @@ import (
 	"errors"
 	"log"
 	"net"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -38,6 +39,9 @@ type page struct {
 	// answer: the credential the hub sent for it, nil when none.
 	auth   *authAsked
 	answer *authAnswer
+	// settled: the first document the page shows since it is followed was
+	// checked for an authentication met before (settle).
+	settled bool
 }
 
 // authAsked is an HTTP authentication a document of the page met: the
@@ -281,6 +285,7 @@ func (b *browser) attach(target string) {
 			log.Printf("screen: http authentication: %v", err)
 		}
 		b.refresh(r.SessionID)
+		b.settle(ctx, r.SessionID)
 	}()
 }
 
@@ -505,49 +510,108 @@ func (b *browser) authRequired(m cdpMessage) {
 	b.publish()
 }
 
+// settle checks the document the page shows once it is followed: one
+// that met an HTTP authentication before (the browser's sign-in box over
+// an error page, or a 401 page) is asked again (navigated to: a reload
+// of an error page does not go through Fetch), so that the challenge goes
+// through relais-screen. A page still blank leaves it to the first
+// document it shows (authNavigated).
+func (b *browser) settle(ctx context.Context, session string) {
+	b.mu.Lock()
+	pg := b.find(session)
+	b.mu.Unlock()
+	if pg == nil {
+		return
+	}
+	protocol, status, ok := b.status(ctx, pg)
+	if !ok || protocol == "about:" {
+		return
+	}
+	b.mu.Lock()
+	first := !pg.settled
+	pg.settled = true
+	b.mu.Unlock()
+	var h history
+	if first && (protocol == "chrome-error:" || status == 401) && b.c.call(ctx, session, "Page.getNavigationHistory", nil, &h) == nil &&
+		h.CurrentIndex >= 0 && h.CurrentIndex < len(h.Entries) {
+		b.c.call(ctx, session, "Page.navigate", map[string]any{"url": h.Entries[h.CurrentIndex].URL}, nil)
+	}
+}
+
+// status reads the scheme of the document of pg and its HTTP status (0
+// when unknown), from a world of its own.
+func (b *browser) status(ctx context.Context, pg *page) (string, int, bool) {
+	var w struct {
+		ContextID int64 `json:"executionContextId"`
+	}
+	if b.c.call(ctx, pg.session, "Page.createIsolatedWorld", map[string]any{"frameId": pg.target, "worldName": "relais"}, &w) != nil {
+		return "", 0, false
+	}
+	var r struct {
+		Result struct {
+			Value string `json:"value"`
+		} `json:"result"`
+	}
+	if b.c.call(ctx, pg.session, "Runtime.evaluate", map[string]any{"expression": `location.protocol + " " + ((performance.getEntriesByType("navigation")[0] || {}).responseStatus || 0)`,
+		"contextId": w.ContextID, "returnByValue": true, "silent": true}, &r) != nil {
+		return "", 0, false
+	}
+	protocol, code, ok := strings.Cut(r.Result.Value, " ")
+	n, err := strconv.Atoi(code)
+	return protocol, n, ok && err == nil
+}
+
 // authNavigated follows the main frame of the page of session to address
 // (unreachable: an error page's, the sign-in box over it): the
 // authentication asked is forgotten once the page is of another origin,
-// or of its origin and no longer refused.
+// or of its origin and no longer refused. The first document shown since
+// the page is followed is checked as settle does.
 func (b *browser) authNavigated(session, address, unreachable string) {
 	b.mu.Lock()
 	pg := b.find(session)
-	if pg == nil || pg.auth == nil || unreachable != "" {
+	if pg == nil {
 		b.mu.Unlock()
+		return
+	}
+	first := !pg.settled
+	pg.settled = true
+	if unreachable != "" {
+		b.mu.Unlock()
+		if first {
+			b.callAsync(session, "Page.navigate", map[string]any{"url": unreachable})
+		}
 		return
 	}
 	asked := pg.auth
-	if screenproto.Origin(address) != asked.origin {
-		pg.auth = nil
-		b.mu.Unlock()
-		b.publish()
-		return
+	forgot := asked != nil && screenproto.Origin(address) != asked.origin
+	if forgot {
+		pg.auth, asked = nil, nil
 	}
 	b.mu.Unlock()
+	if forgot {
+		b.publish()
+	}
+	if asked == nil && !first {
+		return
+	}
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), callTimeout)
 		defer cancel()
-		var w struct {
-			ContextID int64 `json:"executionContextId"`
+		_, status, ok := b.status(ctx, pg)
+		switch {
+		case !ok:
+		case status == 401:
+			if first && asked == nil {
+				b.c.call(ctx, session, "Page.navigate", map[string]any{"url": address}, nil)
+			}
+		case asked != nil:
+			b.mu.Lock()
+			if pg.auth == asked {
+				pg.auth = nil
+			}
+			b.mu.Unlock()
+			b.publish()
 		}
-		if b.c.call(ctx, session, "Page.createIsolatedWorld", map[string]any{"frameId": pg.target, "worldName": "relais"}, &w) != nil {
-			return
-		}
-		var r struct {
-			Result struct {
-				Value float64 `json:"value"`
-			} `json:"result"`
-		}
-		if b.c.call(ctx, session, "Runtime.evaluate", map[string]any{"expression": `performance.getEntriesByType("navigation")[0].responseStatus`,
-			"contextId": w.ContextID, "returnByValue": true, "silent": true}, &r) != nil || r.Result.Value == 401 {
-			return
-		}
-		b.mu.Lock()
-		if pg.auth == asked {
-			pg.auth = nil
-		}
-		b.mu.Unlock()
-		b.publish()
 	}()
 }
 

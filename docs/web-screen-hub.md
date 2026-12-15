@@ -96,6 +96,10 @@ for that origin 30 seconds, asks the page again (its address, or a
 reload for a frame's challenge) and answers the next challenge of that
 origin with it, once (`ProvideCredentials`); `origin` when the page no
 longer asks for that origin. A proxy's challenge never gets one.
+The first page may meet its challenge before relais-screen follows it
+(the browser's sign-in box then over an error page, or a 401 page): that
+first document is navigated to once more, so that the challenge goes
+through `Fetch`.
 
 On the hub, the Web tab names each screen with a random id (`?screen=`
 of `/ws/web`) and opens `/ws/web/nav?device=<id>&screen=<id>` (same

@@ -16,10 +16,17 @@ import (
 )
 
 // TestChromiumHTTPAuth drives a real Chromium (RELAIS_CHROMIUM: its path;
-// skipped without) on a server that asks for Basic authentication: the
-// page's state names the challenge, the credential sent for its origin
-// opens the page, the server sees it once.
+// skipped without) on a server that asks for Basic authentication, opened
+// after relais-screen follows the page or at the browser's start (the
+// challenge met before): the page's state names the challenge, the
+// credential sent for its origin opens the page, the server sees it.
 func TestChromiumHTTPAuth(t *testing.T) {
+	for _, start := range []bool{false, true} {
+		t.Run(map[bool]string{false: "navigated", true: "at start"}[start], func(t *testing.T) { chromiumHTTPAuth(t, start) })
+	}
+}
+
+func chromiumHTTPAuth(t *testing.T, atStart bool) {
 	path := os.Getenv("RELAIS_CHROMIUM")
 	if path == "" {
 		t.Skip("RELAIS_CHROMIUM not set")
@@ -38,8 +45,13 @@ func TestChromiumHTTPAuth(t *testing.T) {
 	defer srv.Close()
 	toR, toW, _ := os.Pipe()
 	fromR, fromW, _ := os.Pipe()
+	address := srv.URL + "/transmission/web/"
+	first := "about:blank"
+	if atStart {
+		first = address
+	}
 	cmd := exec.Command(path, "--headless=new", "--remote-debugging-pipe", "--user-data-dir="+t.TempDir(),
-		"--no-first-run", "--disable-gpu", "--disable-dev-shm-usage", "about:blank")
+		"--no-first-run", "--disable-gpu", "--disable-dev-shm-usage", first)
 	cmd.ExtraFiles = []*os.File{toR, fromW}
 	if err := cmd.Start(); err != nil {
 		t.Fatal(err)
@@ -60,11 +72,12 @@ func TestChromiumHTTPAuth(t *testing.T) {
 			}
 		}
 	}
-	until("no page", func() bool { return b.state().URL == "about:blank" })
-	// Fetch is enabled right after the page is followed.
-	time.Sleep(time.Second)
-	address := srv.URL + "/transmission/web/"
-	b.apply(screenproto.Command{Op: screenproto.OpNavigate, URL: address})
+	if !atStart {
+		until("no page", func() bool { return b.state().URL == "about:blank" })
+		// Fetch is enabled right after the page is followed.
+		time.Sleep(time.Second)
+		b.apply(screenproto.Command{Op: screenproto.OpNavigate, URL: address})
+	}
 	until("challenge", func() bool { return b.state().Auth == srv.URL })
 	if s := b.state(); s.Realm != "Transmission" || authorized.Load() != 0 {
 		t.Fatalf("%+v, %d", s, authorized.Load())
