@@ -310,6 +310,12 @@ func (f *fluxSSH) executer() {
 	annuler()
 	if err != nil {
 		log.Printf("console: ssh %s (boîtier %d) : %v", adresse, f.cible.BoitierID, err)
+		// The box refuses the address (agent.ErrCibleRefusee): its own,
+		// or a public one for an agent before 1.7.0.
+		if strings.HasSuffix(err.Error(), "cible refusée") {
+			f.terminer("console.end.ssh_refused", adresse)
+			return
+		}
 		f.terminer("console.end.ssh_unreachable", adresse)
 		return
 	}

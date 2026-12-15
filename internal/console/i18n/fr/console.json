@@ -44,6 +44,7 @@
   "console.ssh.retry": "Accès refusé, réessayer.",
   "console.ssh.connecting": "Connexion SSH à {0}…",
   "console.end.ssh_unreachable": "Équipement injoignable : {0}",
+  "console.end.ssh_refused": "Adresse refusée par le boîtier (ses propres adresses ; une adresse publique demande un agent à jour) : {0}",
   "console.end.ssh_auth": "Authentification refusée par {0}",
   "console.end.ssh_host_key": "Clé d'hôte de {0} changée : connexion refusée",
   "console.end.ssh_algorithms": "Aucun algorithme commun avec {0}",

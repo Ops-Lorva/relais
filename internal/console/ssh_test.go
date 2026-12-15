@@ -987,6 +987,20 @@ func TestSSHInjoignable(t *testing.T) {
 	aucunSecret(t, b, n, journaux)
 }
 
+// TestSSHAdresseRefuseeParLeBoitier: a box that refuses the address (an
+// agent before 1.7.0 and a public address) says that the agent needs an
+// update, as the Web tab does.
+func TestSSHAdresseRefuseeParLeBoitier(t *testing.T) {
+	b, s := bancSSH(t)
+	brancherSSHD(t, b, s, errors.New("passerelle: flux refusé : cible refusée"))
+	srv := serveur(t, b, lea)
+	n := ouvrirNavSSH(t, srv, cheminSSH+"&credential=1")
+	if r := n.fin(); r != "Adresse refusée par le boîtier (ses propres adresses ; une adresse publique demande un agent à jour) : 192.0.2.10" {
+		t.Fatalf("raison %q", r)
+	}
+	fermeturesPropres(t, b, s)
+}
+
 // TestSSHCoupureAgent: cutting the link with the box mid-session closes
 // it cleanly, at the hub as at the device.
 func TestSSHCoupureAgent(t *testing.T) {

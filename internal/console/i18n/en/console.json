@@ -44,6 +44,7 @@
   "console.ssh.retry": "Access denied, try again.",
   "console.ssh.connecting": "SSH connection to {0}…",
   "console.end.ssh_unreachable": "Device unreachable: {0}",
+  "console.end.ssh_refused": "Address refused by the box (its own addresses; a public address needs an updated agent): {0}",
   "console.end.ssh_auth": "Authentication refused by {0}",
   "console.end.ssh_host_key": "Host key of {0} changed: connection refused",
   "console.end.ssh_algorithms": "No common algorithm with {0}",

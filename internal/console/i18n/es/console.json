@@ -44,6 +44,7 @@
   "console.ssh.retry": "Acceso denegado, inténtelo de nuevo.",
   "console.ssh.connecting": "Conexión SSH a {0}…",
   "console.end.ssh_unreachable": "Equipo inalcanzable: {0}",
+  "console.end.ssh_refused": "Dirección rechazada por el equipo (sus propias direcciones; una dirección pública requiere un agente actualizado): {0}",
   "console.end.ssh_auth": "Autenticación rechazada por {0}",
   "console.end.ssh_host_key": "Clave de host de {0} cambiada: conexión rechazada",
   "console.end.ssh_algorithms": "Ningún algoritmo común con {0}",
