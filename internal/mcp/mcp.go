@@ -299,7 +299,7 @@ func (s *serveur) traiter(w http.ResponseWriter, r *http.Request, a *appel, m me
 	case "ping":
 		repondre(w, m.ID, map[string]any{})
 	case "tools/list":
-		repondre(w, m.ID, map[string]any{"tools": catalogue})
+		repondre(w, m.ID, map[string]any{"tools": catalogueDe(a.u)})
 	case "tools/call":
 		s.appelerOutil(w, r, a, m)
 	default:
@@ -346,7 +346,7 @@ func (s *serveur) traiterModerne(w http.ResponseWriter, r *http.Request, a *appe
 			"_meta":             metaReponse(),
 		})
 	case "tools/list":
-		repondre(w, m.ID, map[string]any{"resultType": "complete", "tools": catalogue, "ttlMs": cacheOutils, "cacheScope": "private", "_meta": metaReponse()})
+		repondre(w, m.ID, map[string]any{"resultType": "complete", "tools": catalogueDe(a.u), "ttlMs": cacheOutils, "cacheScope": "private", "_meta": metaReponse()})
 	case "tools/call":
 		s.appelerOutil(w, r, a, m)
 	default:
@@ -417,7 +417,7 @@ func (s *serveur) appelerOutil(w http.ResponseWriter, r *http.Request, a *appel,
 		return
 	}
 	o, ok := outilsParNom[p.Name]
-	if !ok {
+	if !ok || !o.pour(a.u) {
 		repondreErreur(w, statutErreur(a, http.StatusOK), m.ID, errParametres, "unknown tool: "+p.Name, nil)
 		return
 	}

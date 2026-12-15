@@ -27,7 +27,7 @@ type teteBoitier struct {
 	Alertes                                  []struct{ Libelle, Detail string }
 	Signature                                string
 	PeutAgir                                 bool
-	Terminal, Web, Outils                    bool
+	Terminal, Web, Scripts, Outils, Reseau   bool
 	Lite                                     bool
 	Onglet                                   string
 }
@@ -150,7 +150,7 @@ func TestTeteBoitierComposant(t *testing.T) {
 	site := int64(1)
 	tb := teteBoitier{ID: 4, Nom: "Relais-04", SiteID: &site, Site: "Clinique Nord", EnLigne: true, ViaTunnel: true,
 		IPTunnel: "10.77.0.14", CoteClient: "192.0.2.3/24", Profil: "Siège", Version: "0.6.1", AMettreAJour: true,
-		Signature: "ui.device.trust.reconnue", PeutAgir: true, Terminal: true, Web: true, Outils: true, Onglet: "tools"}
+		Signature: "ui.device.trust.reconnue", PeutAgir: true, Terminal: true, Web: true, Scripts: true, Outils: true, Reseau: true, Onglet: "tools"}
 	html := composant(t, "boitier", "/", tb)
 	dansLOrdre(t, html, `<div class="crumb"><a href="/devices">Boîtiers</a> / <a href="/sites/1">Clinique Nord</a></div>`,
 		`<span class="tape">Relais-04</span>`, `<span class="dot ok"></span>En ligne · tunnel`,

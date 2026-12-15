@@ -305,7 +305,8 @@ func refusOuverture(id int64, hote, cle, user string) {
 	log.Printf("ecranweb: box %d, %q: opening refused: %s (%s)", id, hote, cle, user)
 }
 
-// cleRefus returns the i18n key of an opening refusal.
+// cleRefus returns the i18n key of an opening refusal: the agent's
+// reason when it names one, otherwise a failed opening.
 func cleRefus(err error) string {
 	s := err.Error()
 	for raison, cle := range raisons {
@@ -313,7 +314,7 @@ func cleRefus(err error) string {
 			return cle
 		}
 	}
-	return "web.end.unavailable"
+	return "web.end.failed"
 }
 
 // finir closes the websocket with code 4000 and the reason, cut to what a

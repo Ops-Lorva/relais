@@ -329,8 +329,9 @@ func ecrireClasseur(w http.ResponseWriter, r *http.Request, d *app.Deps, s site,
 		}
 	}
 
-	// The web bookmarks of the site go with the devices too.
-	if choix["equipements"] {
+	// The web bookmarks of the site go with the devices too, for an
+	// account with the Web tab's right.
+	if choix["equipements"] && app.UtilisateurDe(ctx).Peut(droits.WebOuvrir) {
 		l, err := WebBookmarks(ctx, d, s.ID)
 		if err != nil {
 			erreurInterne(w, r, err)

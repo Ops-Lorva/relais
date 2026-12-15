@@ -11,7 +11,7 @@ Il **ne change rien à son hôte**, hors les outils réseau qu'il lance : l'inst
 | Agent lite | Boîtier complet |
 |---|---|
 | un seul lien HTTPS sortant vers le hub, pas d'interface WireGuard | tunnel WireGuard `relais0`, HTTPS en secours |
-| SSH et telnet vers les équipements du site (adresses privées) | pareil, plus le rebond SSH vers le boîtier lui-même |
+| SSH et telnet vers les équipements du site (toute adresse que joint le boîtier, agent 1.7.0) | pareil, plus le rebond SSH vers le boîtier lui-même |
 | shell du navigateur, sous un compte sans aucun droit (`relais-shell`) | shell du navigateur |
 | ping, traceroute, DNS, scans et captures, outils installés par le script | pareil, outils installés par le paquet |
 | voisins CDP/LLDP sur l'interface de la route par défaut | voisins sur `eth0` |

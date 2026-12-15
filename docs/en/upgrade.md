@@ -4,6 +4,7 @@
 
 The hub is upgraded first, the boxes afterwards. A hub accepts agents older than itself: a box not yet upgraded remains usable.
 
+- [From 1.36 to 1.37](#from-136-to-137)
 - [From 1.32 to 1.33](#from-132-to-133)
 - [From 1.27 to 1.32](#from-127-to-132)
 - [From 1.3 to 1.4.0](#from-13-to-140)
@@ -13,6 +14,18 @@ The hub is upgraded first, the boxes afterwards. A hub accepts agents older than
 - [From a 0.6.x or a 0.7.0](#from-a-06x-or-a-070)
 - [From a version before 0.6](#from-a-version-before-06)
 - [Behaviour changes in 1.0](#behaviour-changes-in-10)
+
+## From 1.36 to 1.37
+
+Hub 1.37.0 goes with agent 1.7.0. Back up, change the image, restart, then update the boxes from the hub as usual (Settings › Devices). One migration, additive: nothing is deleted.
+
+A right now opens a whole function, never a part of its destinations ([Rights groups](security.md#rights-groups)):
+
+- **Merged rights.** "Web tab to a typed address" (`web.libre`) is merged into "Web tab" (`web.ouvrir`), "Declare an SSH address" (`ssh.libre`) into "SSH and telnet" (`ssh.declare`). A group that had an old right without the right of its function receives the latter: nobody loses an access. The old rows stay in the database, ignored. A group that had "Web tab" alone now opens any address: check your groups.
+- **Any address.** The Web tab, SSH and telnet reach any IP address the box reaches by its routing, private or public, IPv4 or IPv6; never a name, the box itself, loopback, link-local or multicast. A box reaches a public address only from agent 1.7.0: until it is updated, it refuses one, and the Web tab says so.
+- **Typing a credential** in the Web tab follows the tab, to any address, with "View passwords" and elevation; the audit log names the exact origin ([Security](security.md#typing-a-credential-in-the-web-tab)).
+- **Tabs follow their right.** Without its right, a tab is hidden and its address answers 403: Terminal (console or SSH and telnet), Web, Scripts (and preparing an operation), Tools, Network (box network profile). Without the Web tab right, the site's web bookmarks leave the sheet export and the MCP server.
+- A web screen that cannot open says why: the box's refusal, or "The web screen could not be opened" when it gives no reason.
 
 ## From 1.32 to 1.33
 

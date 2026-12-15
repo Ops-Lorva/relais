@@ -41,12 +41,12 @@ Créez les vôtres en cochant les droits voulus.
 |---|---|
 | Console série et shell du boîtier | onglet Terminal (console, shell), rebond SSH |
 | SSH et telnet | SSH et telnet depuis l'onglet Terminal, ajouter une adresse SSH ou telnet à un boîtier (sous second facteur) |
-| Onglet Web | onglet Web, vers toute adresse IP que joint le boîtier |
+| Onglet Web | onglet Web, vers toute adresse IP que joint le boîtier ; les favoris web du site (export de la fiche, MCP) |
 | Lancer un script, préparer une opération | onglet Scripts, opérations |
 | Outils réseau et captures | onglet Outils |
-| Profil réseau du boîtier | créer, activer, retirer un profil du boîtier |
+| Profil réseau du boîtier | onglet Réseau : créer, activer, retirer un profil du boîtier |
 | Fichiers du site | déposer et envoyer les fichiers du site |
-| Voir les mots de passe | bouton « Voir » d'un identifiant ou du mot de passe d'un Wi‑Fi de site, l'export des identifiants pour un navigateur |
+| Voir les mots de passe | bouton « Voir » d'un identifiant ou du mot de passe d'un Wi‑Fi de site, l'export des identifiants pour un navigateur, la saisie d'un identifiant dans l'onglet Web (avec le droit de l'onglet Web) |
 | Relire ses sessions | Activité › Sessions, les siennes |
 | Documenter le site | réseaux, Wi-Fi, équipements et baies d'un site : créer, modifier, retirer ; réserver une adresse ; photos des baies |
 | Clés d'API (IA, MCP) | clés d'API du profil et serveur MCP ; avec « Déclarer une adresse SSH », commandes sur les équipements : voir [Clés d'API et serveur MCP](mcp.md). Le groupe Technicien livré ne l'a pas |
@@ -166,6 +166,15 @@ Seule sortie groupée des mots de passe d'un site hors du hub, sous forme de fic
 - À quelles conditions : le droit « Voir les mots de passe », un site que le compte voit, l'élévation, un POST depuis la page du hub. Seulement les identifiants que le compte peut révéler un par un, et seulement les paires utilisateur/mot de passe.
 - Protège : le fichier est construit en mémoire pour le seul téléchargement (`Content-Disposition: attachment`, `Cache-Control: no-store`), jamais écrit sur disque ni dans les journaux du hub. Une ligne au journal par export, sans aucune valeur. Aucun outil MCP ni aucune clé d'API n'y accède : une IA ne lit jamais un mot de passe.
 - Ne protège pas : une fois téléchargé, le fichier garde les mots de passe en clair sur l'ordinateur du technicien, jusqu'à ce qu'il le supprime. Un tableur qui l'ouvre peut exécuter une valeur qui commence comme une formule : les valeurs sont écrites octet pour octet, pour l'import d'un navigateur.
+
+### Saisie d'un identifiant dans l'onglet Web
+
+Le menu « Identifiants » de l'onglet Web tape un identifiant du coffre, du site du boîtier, dans la page affichée à l'écran, sans que le technicien le voie.
+
+- À quelles conditions : le droit « Voir les mots de passe » (`identifiants.voir`) et le droit de l'onglet Web, un site que le compte voit, l'élévation, un écran ouvert par ce compte depuis cet onglet sur ce boîtier, toujours sur ce site. Sans « Voir les mots de passe », rien n'est envoyé à l'écran, quelle que soit la page.
+- Toute adresse : la cible est l'adresse que l'onglet Web a atteinte, privée ou publique, déclarée sur le boîtier ou non. C'est une décision : l'onglet Web atteint toute adresse, et la saisie le suit. Ouvrir une connexion SSH ou lancer un script avec un identifiant garde sa propre règle (adresse déclarée).
+- La cible exacte est nommée deux fois : la boîte de confirmation montre l'origine de la page en entier (schéma, hôte, port ; le schéma d'une page `http://` ressort), et la ligne du journal, écrite avant toute saisie, porte le compte, l'identifiant, le site, cette origine et le boîtier, jamais la valeur. Le hub ne tape que tant que la page est encore de cette origine.
+- Ne protège pas : un technicien qui a « Voir les mots de passe » peut taper un identifiant dans une page de son choix, publique comprise, comme il pourrait le lire avec le bouton « Voir » et le taper à la main. La page peut afficher ou envoyer ce qu'elle reçoit.
 
 ### Commandes par MCP
 

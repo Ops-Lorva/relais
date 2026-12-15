@@ -21,6 +21,7 @@ import (
 	"github.com/Ops-Lorva/relais/internal/app"
 	"github.com/Ops-Lorva/relais/internal/auth"
 	"github.com/Ops-Lorva/relais/internal/docsite"
+	"github.com/Ops-Lorva/relais/internal/droits"
 	"github.com/Ops-Lorva/relais/internal/fiche"
 	"github.com/Ops-Lorva/relais/internal/journal"
 	"github.com/Ops-Lorva/relais/internal/sites"
@@ -54,6 +55,24 @@ type outil struct {
 	// openWorld: the tool acts outside the hub (a site's equipment);
 	// selfJournal: its arguments are never journaled (commands.go).
 	openWorld, selfJournal bool
+	// droit: the right of the function the tool belongs to, when it has
+	// one (the Web tab's bookmarks: web.ouvrir); without it, the tool is
+	// neither listed nor served.
+	droit string
+}
+
+// pour says whether u may see and call o.
+func (o *outil) pour(u *app.Utilisateur) bool { return o.droit == "" || u.Peut(o.droit) }
+
+// catalogueDe returns the tools u may see, in tools/list order.
+func catalogueDe(u *app.Utilisateur) []outil {
+	l := make([]outil, 0, len(catalogue))
+	for k := range catalogue {
+		if catalogue[k].pour(u) {
+			l = append(l, catalogue[k])
+		}
+	}
+	return l
 }
 
 // typesEquipement: the type of a device (its genre, docsite) as a model
@@ -112,7 +131,7 @@ var catalogue = []outil{
 		InputSchema: schema(map[string]any{"site_id": proprieteSite}, "site_id"), faire: listerBaies},
 	{Name: "list_web_bookmarks", Title: "List web bookmarks",
 		Description: "List the web bookmarks of a site: the addresses (http or https, IP address) its technicians open in the Web tab of its Relais boxes, with their names.",
-		InputSchema: schema(map[string]any{"site_id": proprieteSite}, "site_id"), faire: listWebBookmarks},
+		InputSchema: schema(map[string]any{"site_id": proprieteSite}, "site_id"), faire: listWebBookmarks, droit: droits.WebOuvrir},
 	{Name: "list_files", Title: "List files",
 		Description: "List the files stored for a site (name, folder, size, date added), most recent first. File contents are not available.",
 		InputSchema: schema(map[string]any{"site_id": proprieteSite}, "site_id"), faire: listerFichiers},

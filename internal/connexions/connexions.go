@@ -319,9 +319,10 @@ func RevenirAuNomLu(ctx context.Context, d *app.Deps, u *app.Utilisateur, boitie
 
 // AjouterSSH declares SSH address a:port on the box: a vault secret can
 // now go there. Right adresses.gerer or ssh.declare; elevation is required
-// by the route. Private IPv4 address only (agentproto.AdressePrivee, the
-// rule the agent applies), like the 0.6 manual addition (ErrAdresse); one
-// address per type and per box (ErrDejaDeclaree). Logged.
+// by the route. Any address the box may reach, private or public, IPv4
+// or IPv6 (agentproto.AdresseJoignable, the rule the agent applies; an
+// agent older than 1.7.0 only reaches private ones), ErrAdresse
+// otherwise; one address per type and per box (ErrDejaDeclaree). Logged.
 func AjouterSSH(ctx context.Context, d *app.Deps, u *app.Utilisateur, boitierID int64, a netip.Addr, port int) (int64, error) {
 	return addAddress(ctx, d, u, boitierID, "ssh", a, port, "connexions.audit.added")
 }
@@ -332,7 +333,7 @@ func addAddress(ctx context.Context, d *app.Deps, u *app.Utilisateur, boitierID 
 	if err := adressesPour(ctx, d, u, boitierID, droits.AdressesGerer, droits.SSHDeclare); err != nil {
 		return 0, err
 	}
-	if !a.Is4() || !agentproto.AdressePrivee(a) || port < 1 || port > 65535 {
+	if !agentproto.AdresseJoignable(a) || port < 1 || port > 65535 {
 		return 0, ErrAdresse
 	}
 	adresse := a.String()

@@ -307,7 +307,8 @@ func TestHerite(t *testing.T) {
 		t.Errorf("ping : %s", x.Brut)
 	}
 	x = lire(t, poster(h, cleLea, map[string]any{"jsonrpc": "2.0", "id": 4, "method": "tools/list"}, entetes))
-	if outils, _ := x.Result["tools"].([]any); len(outils) != len(nomsOutils) {
+	// Léa has no web.ouvrir: no web bookmarks tool.
+	if outils, _ := x.Result["tools"].([]any); len(outils) != len(nomsOutils)-1 {
 		t.Errorf("tools/list : %s", x.Brut)
 	}
 	x = lire(t, poster(h, cleLea, map[string]any{"jsonrpc": "2.0", "id": 5, "method": "tools/call", "params": map[string]any{"name": "list_sites", "arguments": map[string]any{}}}, entetes))
@@ -359,7 +360,8 @@ func TestModerne(t *testing.T) {
 			t.Errorf("%s : annotations %v", m["name"], m["annotations"])
 		}
 	}
-	if !slices.Equal(noms, nomsOutils) || x.Result["resultType"] != "complete" || x.Result["ttlMs"] == nil {
+	sansFavoris := slices.DeleteFunc(slices.Clone(nomsOutils), func(n string) bool { return n == "list_web_bookmarks" })
+	if !slices.Equal(noms, sansFavoris) || x.Result["resultType"] != "complete" || x.Result["ttlMs"] == nil {
 		t.Errorf("tools/list : %v %v", noms, x.Result)
 	}
 
@@ -524,6 +526,10 @@ func TestSiteInvisible(t *testing.T) {
 		// Write tools: valid arguments on Cabinet Est (2).
 		for k, v := range writeArgs(nom) {
 			args[k], inexistant[k] = v, v
+		}
+		if outilsParNom[nom].droit != "" {
+			// A function right Léa does not have: TestListWebBookmarks.
+			continue
 		}
 		texte, erreur := appeler(t, h, cleLea, nom, args)
 		texte2, erreur2 := appeler(t, h, cleLea, nom, inexistant)

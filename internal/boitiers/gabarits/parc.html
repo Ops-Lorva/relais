@@ -34,7 +34,7 @@
 <div class="ds"><div class="acts">
 {{- if .AgentAncien}}{{if .Shell}}<span class="btn" aria-disabled="true" title="{{t "ui.device.update.tools"}}"><svg aria-hidden="true"><use href="#i-term"/></svg>{{t "devices.panel.shell"}} <span class="badge up">{{t "ui.device.update"}}</span></span>{{end}}{{if .Outils}}<span class="btn" aria-disabled="true" title="{{t "ui.device.update.tools"}}">{{t "ui.device.tab.tools"}} <span class="badge up">{{t "ui.device.update"}}</span></span>{{end}}
 {{- else}}{{if .Shell}}<a class="btn" href="/devices/{{.ID}}/terminal?c=shell"><svg aria-hidden="true"><use href="#i-term"/></svg>{{t "devices.panel.shell"}}</a>{{end}}{{if .Outils}}<a class="btn" href="/devices/{{.ID}}/tools">{{t "ui.device.tab.tools"}}</a>{{end}}{{end}}
-{{- if .Lite}}
+{{- if or .Lite (not .Scripts)}}
 {{- else if .AgentSansScripts}}<span class="btn" aria-disabled="true" title="{{t "ui.device.update.scripts"}}"><svg aria-hidden="true"><use href="#i-play"/></svg>{{t "ui.device.tab.scripts"}} <span class="badge up">{{t "ui.device.update"}}</span></span>
 {{- else}}<a class="btn" href="/devices/{{.ID}}/scripts"><svg aria-hidden="true"><use href="#i-play"/></svg>{{t "ui.device.tab.scripts"}}</a>{{end -}}
 <a class="btn" href="/devices/{{.ID}}/history">{{t "ui.device.tab.history"}}</a></div></div>

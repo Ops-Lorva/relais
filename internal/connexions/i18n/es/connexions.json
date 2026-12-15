@@ -3,7 +3,7 @@
   "connexions.error.not_found": "No encontrado",
   "connexions.error.forbidden": "Reservado a los técnicos del sitio",
   "connexions.error.name": "Nombre rechazado",
-  "connexions.error.address": "Solo dirección IPv4 privada, puerto 1 a 65535",
+  "connexions.error.address": "Dirección IP alcanzable por el equipo (sin bucle local, enlace local ni multidifusión), puerto 1 a 65535",
   "connexions.error.known": "Dirección ya declarada",
   "connexions.error.platform": "Plataforma desconocida",
   "connexions.error.credential": "Credencial fuera del alcance de esta caja",

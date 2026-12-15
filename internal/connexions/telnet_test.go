@@ -10,8 +10,8 @@ import (
 )
 
 // TestAddTelnetElevated: declaring a telnet address follows the SSH rule:
-// adresses.gerer or ssh.declare, under an elevated session; private IPv4
-// address only, port 23 by default, once per box; logged. The same
+// adresses.gerer or ssh.declare, under an elevated session; any reachable
+// address, port 23 by default, once per box; logged. The same
 // address may be declared for SSH and for telnet.
 func TestAddTelnetElevated(t *testing.T) {
 	b := nouveauBanc(t)
@@ -54,8 +54,13 @@ func TestAddTelnetElevated(t *testing.T) {
 	if _, err := AjouterSSH(ctx, b.d, bruno, 1, netip.MustParseAddr("10.20.30.50"), 22); err != nil {
 		t.Fatalf("SSH on the same address: %v", err)
 	}
-	for _, a := range []string{"127.0.0.1", "198.51.100.10", "fd00::1"} {
+	for _, a := range []string{"127.0.0.1", "169.254.1.1", "::1"} {
 		if _, err := AddTelnet(ctx, b.d, bruno, 1, netip.MustParseAddr(a), 23); !errors.Is(err, ErrAdresse) {
+			t.Errorf("address %s: %v", a, err)
+		}
+	}
+	for _, a := range []string{"198.51.100.10", "fd00::1"} {
+		if _, err := AddTelnet(ctx, b.d, bruno, 1, netip.MustParseAddr(a), 23); err != nil {
 			t.Errorf("address %s: %v", a, err)
 		}
 	}

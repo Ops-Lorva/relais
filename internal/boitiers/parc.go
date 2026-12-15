@@ -226,8 +226,8 @@ type panneau struct {
 	Connexions []connexion
 	Activite   []activite
 	// The functions the account may open from the panel: the box's shell
-	// (console.ouvrir), network tools.
-	Shell, Outils bool
+	// (console.ouvrir), network tools, scripts.
+	Shell, Outils, Scripts bool
 }
 
 // connexion is a connection of a box, with its terminal's address.
@@ -377,7 +377,7 @@ func pageParc(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 // u.
 func lirePanneau(ctx context.Context, d *app.Deps, u *app.Utilisateur, b boitier) (*panneau, error) {
 	p := &panneau{boitier: b, ViaTunnel: b.EnLigne && d.Agents.ViaTunnel(b.ID),
-		Shell: u.Peut(droits.ConsoleOuvrir), Outils: u.Peut(droits.OutilsLancer)}
+		Shell: u.Peut(droits.ConsoleOuvrir), Outils: u.Peut(droits.OutilsLancer), Scripts: u.Peut(droits.ScriptsLancer)}
 	var err error
 	if p.Connexions, err = lireConnexions(ctx, d, u, b.ID); err != nil {
 		return nil, err

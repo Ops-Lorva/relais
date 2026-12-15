@@ -3,7 +3,7 @@
   "connexions.error.not_found": "Introuvable",
   "connexions.error.forbidden": "Réservé aux techniciens du site",
   "connexions.error.name": "Nom refusé",
-  "connexions.error.address": "Adresse IPv4 privée seulement, port 1 à 65535",
+  "connexions.error.address": "Adresse IP joignable par le boîtier (ni boucle locale, ni lien-local, ni multicast), port 1 à 65535",
   "connexions.error.known": "Adresse déjà déclarée",
   "connexions.error.platform": "Plateforme inconnue",
   "connexions.error.credential": "Identifiant hors de la portée de ce boîtier",

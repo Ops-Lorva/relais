@@ -235,7 +235,8 @@ func TestNomLuNeDeclarePas(t *testing.T) {
 
 // TestAjouterSSHEleve: declaring an SSH address takes adresses.gerer or
 // the SSH right, under an elevated session (the vault can send a secret
-// there, M1 of the v1 audit); private IPv4 address only, port 1 to 65535,
+// there, M1 of the v1 audit); any address the box reaches
+// (agentproto.AdresseJoignable: private or public, IPv4 or IPv6), port 1 to 65535,
 // once; logged. A technician of the site without the SSH right is
 // refused, even elevated.
 func TestAjouterSSHEleve(t *testing.T) {
@@ -277,20 +278,35 @@ func TestAjouterSSHEleve(t *testing.T) {
 	if _, err := AjouterSSH(ctx, b.d, bruno, 1, netip.MustParseAddr("10.20.30.40"), 2222); !errors.Is(err, ErrDejaDeclaree) {
 		t.Fatalf("doublon : %v", err)
 	}
-	for _, a := range []string{"127.0.0.1", "0.0.0.0", "224.0.0.1", "169.254.10.1", "100.64.0.1", "198.51.100.10", "fd00::1", "2001:db8::1", "::ffff:10.0.0.1", "::1"} {
+	for _, a := range []string{"127.0.0.1", "0.0.0.0", "224.0.0.1", "169.254.10.1", "::ffff:10.0.0.1", "::1", "fe80::1", "64:ff9b::7f00:1"} {
 		if _, err := AjouterSSH(ctx, b.d, bruno, 1, netip.MustParseAddr(a), 22); !errors.Is(err, ErrAdresse) {
 			t.Errorf("adresse %s : %v", a, err)
 		}
+	}
+	// Public IPv4 and IPv6: the box's routing decides, as for the Web tab.
+	for _, a := range []string{"74.95.233.166", "100.64.0.1", "fd00::1", "2001:db8::1"} {
+		if _, err := AjouterSSH(ctx, b.d, bruno, 1, netip.MustParseAddr(a), 22); err != nil {
+			t.Errorf("adresse %s : %v", a, err)
+		}
+	}
+	if d, _ := Declarees(fr(), b.d, 1); !slices.Contains(d, "ssh:2001:db8::1") || !slices.Contains(d, "ssh:74.95.233.166") {
+		t.Errorf("déclarées : %v", d)
+	}
+	if a, err := AdresseDeclaree(ctx, b.d, 1, "ssh:2001:db8::1"); err != nil || a.Adresse != netip.MustParseAddr("2001:db8::1") || a.Port != 22 {
+		t.Errorf("adresse IPv6 relue : %+v %v", a, err)
 	}
 	for _, p := range []int{0, -1, 65536} {
 		if _, err := AjouterSSH(ctx, b.d, bruno, 1, netip.MustParseAddr("10.0.0.5"), p); !errors.Is(err, ErrAdresse) {
 			t.Errorf("port %d : %v", p, err)
 		}
 	}
-	for _, f := range []url.Values{{"adresse": {"sw-acces-01"}}, {"adresse": {"10.0.0.5"}, "port": {"ssh"}}, {"adresse": {"8.8.8.8"}}} {
+	for _, f := range []url.Values{{"adresse": {"sw-acces-01"}}, {"adresse": {"10.0.0.5"}, "port": {"ssh"}}, {"adresse": {"127.0.0.1"}}} {
 		if w := b.poster(bruno.ID, true, "/devices/1/connections/ssh", f); w.Code != http.StatusUnprocessableEntity {
 			t.Errorf("%v : %d", f, w.Code)
 		}
+	}
+	if w := b.poster(bruno.ID, true, "/devices/1/connections/ssh", url.Values{"adresse": {"8.8.8.8"}}); w.Code != http.StatusSeeOther {
+		t.Errorf("adresse publique : %d", w.Code)
 	}
 }
 
@@ -449,7 +465,7 @@ func TestAdresseRefuseeReaffichee(t *testing.T) {
 		w.WriteHeader(code)
 	}
 	t.Cleanup(func() { AfficherFiche = avant })
-	for _, f := range []url.Values{{"adresse": {"sw-acces-01"}, "port": {"22"}}, {"adresse": {"10.0.0.5"}, "port": {"ssh"}}, {"adresse": {"8.8.8.8"}, "port": {"22"}}} {
+	for _, f := range []url.Values{{"adresse": {"sw-acces-01"}, "port": {"22"}}, {"adresse": {"10.0.0.5"}, "port": {"ssh"}}, {"adresse": {"127.0.0.1"}, "port": {"22"}}} {
 		if w := b.poster(bruno.ID, true, "/devices/1/connections/ssh", f); w.Code != http.StatusUnprocessableEntity {
 			t.Errorf("%v : %d", f, w.Code)
 		}

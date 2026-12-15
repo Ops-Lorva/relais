@@ -190,6 +190,12 @@ func lireTerminal(w http.ResponseWriter, r *http.Request, d *app.Deps, s *Salles
 		ui.Erreur(w, r, http.StatusInternalServerError, i18n.TC(ctx, "ui.error.internal"))
 		return v, false
 	}
+	// The Terminal tab is console.ouvrir's or ssh.declare's: without
+	// either, 403.
+	if !t.Terminal {
+		ui.Erreur(w, r, http.StatusForbidden, i18n.TC(ctx, "auth.error.forbidden"))
+		return v, false
+	}
 	t.Onglet = "terminal"
 	cs, err := choixDe(r, d, id)
 	if err != nil {

@@ -495,6 +495,12 @@ func TestAdresseJoignable(t *testing.T) {
 		"127.0.0.1": false, "::1": false, "169.254.169.254": false, "fe80::1": false, "fe80::1%eth0": false,
 		"224.0.0.1": false, "ff02::1": false, "255.255.255.255": false, "0.0.0.0": false, "::": false,
 		"::ffff:10.1.2.3": false, "::ffff:127.0.0.1": false,
+		// IPv6 forms that translate to an IPv4 address follow that address.
+		"::127.0.0.1": false, "64:ff9b::7f00:1": false, "64:ff9b::a9fe:a9fe": false, "2002:7f00:1::1": false,
+		"2002:a9fe:a9fe::1": false, "2002:ffff:ffff::1": false,
+		"::808:808": true, "64:ff9b::808:808": true, "2002:808:808::1": true,
+		// Unusual but routable ranges stay reachable.
+		"240.0.0.1": true, "198.18.0.1": true, "100.64.0.2": true, "0.1.2.3": true,
 	} {
 		if got := AdresseJoignable(netip.MustParseAddr(a)); got != ok {
 			t.Errorf("AdresseJoignable(%s) = %v, attendu %v", a, got, ok)

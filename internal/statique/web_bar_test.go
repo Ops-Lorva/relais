@@ -10,8 +10,10 @@ import (
 // webHarness runs web.js in a fake DOM: b holds the bar's buttons,
 // credentials its credentials menu, champ the address field; sockets the
 // WebSockets opened (screens and navigation channels), screens the noVNC
-// screens; elevate() grants the pending elevations. bar() sums up the
-// bar; the scenario prints its lines with out.push.
+// screens; elevate() grants the pending elevations; creds is the
+// credentials list, dialog the fill confirmation, text(x) the text of an
+// element with what was appended to it. bar() sums up the bar; the
+// scenario prints its lines with out.push.
 const webHarness = `
 const vm = require('vm'), fs = require('fs');
 function E(tag, init) {
@@ -25,7 +27,7 @@ function E(tag, init) {
     click() { if (!e.disabled) e.fire('click'); },
     blur() { if (document.activeElement === e) document.activeElement = null; },
     focus() { document.activeElement = e; },
-    replaceChildren() {}, append() {}, querySelectorAll: () => [],
+    replaceChildren() {}, append(...x) { e.kids = (e.kids || []).concat(x); }, querySelectorAll: () => [],
     getBoundingClientRect: () => ({ width: 800, height: 600 }),
   };
   for (const [k, v] of Object.entries(init || {})) {
@@ -39,7 +41,12 @@ const b = {};
 b.arreter = E('BUTTON', { hidden: true });
 const summary = E('SUMMARY', { attrs: { 'aria-disabled': 'true' } });
 const credentials = E('DETAILS', { inert: true, dataset: {} });
-credentials.querySelector = (s) => (s === 'summary' ? summary : E('DIV'));
+const creds = E('DIV');
+credentials.querySelector = (s) => ({ summary, '[data-credentials]': creds }[s] || E('DIV'));
+const question = E('P');
+const dialog = E('DIALOG', { showModal() { dialog.open = true; } });
+dialog.querySelector = (s) => (s === '[data-fill-question]' ? question : null);
+const text = (x) => (typeof x === 'string' ? x : (x.textContent || '') + (x.kids || []).map(text).join(''));
 const unverified = E('SPAN', { hidden: true });
 const champ = E('INPUT');
 const etat = E('SPAN');
@@ -68,7 +75,8 @@ class RFB {
 }
 const document = {
   activeElement: null,
-  querySelector: (s) => ({ '[data-web]': el, '[data-web-barre]': barre, '[data-fill-dialog]': E('DIALOG') }[s] || null),
+  querySelector: (s) => ({ '[data-web]': el, '[data-web-barre]': barre, '[data-fill-dialog]': dialog }[s] || null),
+  createElement: (t) => E(t.toUpperCase()),
 };
 const ctx = vm.createContext({
   document, RFB, WebSocket, URL, URLSearchParams, Promise, Uint8Array, Array, JSON, Number,
@@ -253,5 +261,44 @@ func TestWebBarOneOpening(t *testing.T) {
 		"double 1 192.0.2.2",
 		"cancelled arriere:off avant:off actualiser:off arreter:hidden fermer:off credentials:off unverified:hidden etat:closed",
 		"after elevation 1 screens arriere:off avant:off actualiser:off arreter:hidden fermer:off credentials:off unverified:hidden",
+	)
+}
+
+// TestWebFillNamesHost: the fill confirmation names the exact target, the
+// page's origin (scheme, host, port), whatever the address, public ones
+// included; an http page's scheme stands out; the request carries that
+// origin, which the hub checks against the page before typing.
+func TestWebFillNamesHost(t *testing.T) {
+	runWeb(t, `
+  credentials.dataset.confirm = 'Type “%s” into %s?';
+  submit('74.95.233.166');
+  await elevate();
+  screens[0].ev.connect();
+  const n = navs()[0];
+  n.readyState = 1;
+  n.fire('open');
+  const choisir = (url) => {
+    n.fire('message', { data: JSON.stringify({ state: { url } }) });
+    question.textContent = '';
+    question.kids = [];
+    creds.fire('click', { target: { closest: () => ({ dataset: { credential: '10', name: 'Pare-feu' } }) } });
+    const cible = question.kids[0];
+    return text(question) + ' http-marked:' + !!(cible.kids || []).find((k) => k.tagName === 'B');
+  };
+  let corps = '';
+  ctx.window.RelaisElevation.fetch = (u, o) => {
+    const p = new URLSearchParams(o.body);
+    corps = u + ' credential=' + p.get('credential') + ' origin=' + p.get('origin');
+    return Promise.resolve({ json: () => Promise.resolve({ fill: 'done' }) });
+  };
+  out.push(choisir('https://74.95.233.166:8443/login?next=%2F'));
+  dialog.returnValue = 'oui';
+  dialog.fire('close');
+  await tick();
+  out.push(corps);
+  out.push(choisir('http://[2001:db8::1]/'));`,
+		"Type “Pare-feu” into https://74.95.233.166:8443? http-marked:false",
+		"/devices/1/web/fill credential=10 origin=https://74.95.233.166:8443",
+		"Type “Pare-feu” into http://[2001:db8::1]? http-marked:true",
 	)
 }

@@ -3,7 +3,7 @@
   "connexions.error.not_found": "Not found",
   "connexions.error.forbidden": "Reserved for the site's technicians",
   "connexions.error.name": "Name refused",
-  "connexions.error.address": "Private IPv4 address only, port 1 to 65535",
+  "connexions.error.address": "IP address the box can reach (no loopback, link-local nor multicast), port 1 to 65535",
   "connexions.error.known": "Address already declared",
   "connexions.error.platform": "Unknown platform",
   "connexions.error.credential": "Credential outside this box's scope",

@@ -66,7 +66,7 @@ Le hub borne les appels à 120 par minute et par adresse (`429` au-delà).
 | `get_equipment` | `site_id`, `equipment_id` | la fiche : adresses, interfaces, baie, nom de l'identifiant, ports documentés (libellé, mode, réseau natif, réseaux tagués, équipement et port en face), emplacements d'un panneau modulaire, noms de ports comme `D-07` |
 | `get_topology` | `site_id` | liens entre équipements d'infrastructure, panneaux traversés, extrémités nommées, nombre de clients |
 | `list_racks` | `site_id` | baies : hauteur, unités occupées, nombre d'équipements |
-| `list_web_bookmarks` | `site_id` | favoris web de l'onglet Web : nom, adresse |
+| `list_web_bookmarks` | `site_id` | favoris web de l'onglet Web : nom, adresse ; listé et servi seulement avec le droit de l'onglet Web |
 | `list_files` | `site_id` | fichiers du site : nom, dossier, taille, date |
 | `list_credentials` | `site_id` | identifiants du coffre du site : id, nom, portée, champs renseignés ; jamais une valeur |
 

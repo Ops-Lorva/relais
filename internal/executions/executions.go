@@ -62,8 +62,9 @@ func Register(mux *http.ServeMux, d *app.Deps) {
 
 	sous, _ := fs.Sub(statiqueFS, "static")
 	mux.Handle("GET /executions/execution.js", http.StripPrefix("/executions/", http.FileServerFS(sous)))
-	mux.HandleFunc("GET /devices/{id}/scripts", h.pageScripts)
-	mux.HandleFunc("GET /devices/{id}/scripts/{script}", h.pageFormulaire)
+	// The Scripts tab is scripts.lancer's: without it, 403.
+	mux.HandleFunc("GET /devices/{id}/scripts", auth.Droit(h.pageScripts, droits.ScriptsLancer))
+	mux.HandleFunc("GET /devices/{id}/scripts/{script}", auth.Droit(h.pageFormulaire, droits.ScriptsLancer))
 	mux.HandleFunc("POST /devices/{id}/scripts/{script}", auth.Droit(h.lancer, droits.ScriptsLancer))
 	mux.HandleFunc("POST /devices/{id}/scripts/{script}/reread", auth.Droit(h.relireEquipement, droits.ScriptsLancer))
 	mux.HandleFunc("POST /devices/{id}/terminal/{action}", auth.Droit(h.actionTerminal, droits.ScriptsLancer))

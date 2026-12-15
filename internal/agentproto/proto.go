@@ -95,11 +95,37 @@ func AdressePrivee(a netip.Addr) bool {
 // Excluded, because they designate the box itself or no single host:
 // loopback, link-local (169.254.0.0/16, metadata services included, and
 // fe80::/10), multicast, broadcast, the unspecified address, a zone, an
-// IPv4-mapped address. Single rule for the hub (web screen) and the agent
-// (CibleValide, CibleWeb), which also refuses its own addresses.
+// IPv4-mapped address; nor an IPv6 address that translates to a refused
+// IPv4 one (IPv4-compatible ::/96, NAT64 64:ff9b::/96, 6to4 2002::/16).
+// Single rule for the hub (web screen) and the agent (CibleValide,
+// CibleWeb), which also refuses its own addresses.
 func AdresseJoignable(a netip.Addr) bool {
-	return a.IsValid() && a.Zone() == "" && !a.Is4In6() && a.IsGlobalUnicast() &&
-		a != netip.AddrFrom4([4]byte{255, 255, 255, 255})
+	if !a.IsValid() || a.Zone() != "" || a.Is4In6() || !a.IsGlobalUnicast() || a == netip.AddrFrom4([4]byte{255, 255, 255, 255}) {
+		return false
+	}
+	if v4, ok := ipv4Embarquee(a); ok {
+		return AdresseJoignable(v4)
+	}
+	return true
+}
+
+var (
+	prefixeCompatible = netip.MustParsePrefix("::/96")
+	prefixeNAT64      = netip.MustParsePrefix("64:ff9b::/96")
+	prefixe6to4       = netip.MustParsePrefix("2002::/16")
+)
+
+// ipv4Embarquee returns the IPv4 address an IPv6 address a translates to,
+// if any.
+func ipv4Embarquee(a netip.Addr) (netip.Addr, bool) {
+	b := a.As16()
+	switch {
+	case prefixeCompatible.Contains(a), prefixeNAT64.Contains(a):
+		return netip.AddrFrom4([4]byte(b[12:16])), true
+	case prefixe6to4.Contains(a):
+		return netip.AddrFrom4([4]byte(b[2:6])), true
+	}
+	return netip.Addr{}, false
 }
 
 // CibleValide says whether c can be the target of a tcp stream: CibleSSH,

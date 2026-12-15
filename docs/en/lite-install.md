@@ -11,7 +11,7 @@ It **changes nothing on its host** apart from the network tools it runs: the ins
 | Lite agent | Full box |
 |---|---|
 | one outbound HTTPS link to the hub, no WireGuard interface | WireGuard tunnel `relais0`, HTTPS as a fallback |
-| SSH and telnet to the site's devices (private addresses) | same, plus the SSH jump to the box itself |
+| SSH and telnet to the site's devices (any address the box reaches, agent 1.7.0) | same, plus the SSH jump to the box itself |
 | browser shell, as an account without any right (`relais-shell`) | browser shell |
 | ping, traceroute, DNS, scans and captures, tools installed by the script | same, tools installed by the package |
 | CDP/LLDP neighbours on the interface of the default route | neighbours on `eth0` |

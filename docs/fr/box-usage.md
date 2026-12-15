@@ -31,7 +31,7 @@ Un technicien ne voit que les boîtiers de ses sites. Ouvrir un terminal et les 
 - **SSH vers un équipement** : vers une **adresse déclarée** du boîtier. Le client SSH tourne dans le hub ; ses octets passent par le boîtier. Identifiant : un identifiant du site (ses secrets ne quittent pas le hub), ou saisi à la main.
 - **Clé d'hôte** : retenue à la première connexion. Une clé changée est refusée avant toute authentification. Les deux empreintes s'affichent, et il faut le droit « Adresses déclarées » pour accepter la nouvelle. Les algorithmes anciens des vieux IOS sont acceptés en dernier recours, et notés au journal.
 
-Déclarer une adresse SSH demande le droit « SSH et telnet » (le groupe Technicien livré l'a) : Aperçu, Connexions, « Ajouter une adresse SSH », sous élévation. C'est une IPv4 privée (`10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`), jamais un nom ni une adresse publique.
+Déclarer une adresse SSH demande le droit « SSH et telnet » (le groupe Technicien livré l'a) : Aperçu, Connexions, « Ajouter une adresse SSH », sous élévation. C'est une adresse IP, IPv4 ou IPv6, privée ou publique, que le boîtier joint par son routage (agent 1.7.0 ou plus récent ; un agent plus ancien ne joint que les adresses privées) ; jamais un nom, ni le bouclage, le lien local ou le multicast.
 
 ## Web
 

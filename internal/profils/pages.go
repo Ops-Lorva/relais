@@ -50,9 +50,10 @@ func Register(mux *http.ServeMux, d *app.Deps) {
 	boitier := func(h func(http.ResponseWriter, *http.Request, *app.Deps)) http.HandlerFunc {
 		return avec(notLite(h))
 	}
-	mux.HandleFunc("GET /devices/{id}/network", boitier(pageListe))
-	mux.HandleFunc("GET /devices/{id}/network/profiles/new", boitier(pageEditeurBoitier))
-	mux.HandleFunc("GET /devices/{id}/network/profiles/{pid}", boitier(pageEditeurBoitier))
+	// The Network tab is reseau.profil's: without it, 403.
+	mux.HandleFunc("GET /devices/{id}/network", auth.Droit(boitier(pageListe), droits.ReseauProfil))
+	mux.HandleFunc("GET /devices/{id}/network/profiles/new", auth.Droit(boitier(pageEditeurBoitier), droits.ReseauProfil))
+	mux.HandleFunc("GET /devices/{id}/network/profiles/{pid}", auth.Droit(boitier(pageEditeurBoitier), droits.ReseauProfil))
 	// Old pages (before the Network tab, 0.7 redesign).
 	mux.HandleFunc("GET /devices/{id}/profiles", avec(rediriger("")))
 	mux.HandleFunc("GET /devices/{id}/profiles/new", avec(rediriger("/profiles/new")))

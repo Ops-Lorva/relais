@@ -24,10 +24,11 @@ import (
 	"github.com/Ops-Lorva/relais/internal/connexions"
 )
 
-// The test's SSH device: address declared on the box, and the vault
-// credential that opens it.
+// The test's SSH device: address declared on the box, a public one (any
+// address the box reaches, agent 1.7.0), and the vault credential that
+// opens it.
 const (
-	adresseSSHJ7 = "10.1.10.1"
+	adresseSSHJ7 = "198.51.100.10"
 	userSSHJ7    = "admin"
 	mdpSSHJ7     = "mdp-equipement-Wq4"
 )

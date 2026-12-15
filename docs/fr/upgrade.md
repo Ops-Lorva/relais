@@ -4,6 +4,7 @@
 
 Le hub se met à jour d'abord, les boîtiers ensuite. Un hub accepte les agents plus anciens que lui : un boîtier pas encore mis à jour reste utilisable.
 
+- [De la 1.36 à la 1.37](#de-la-136-à-la-137)
 - [De la 1.32 à la 1.33](#de-la-132-à-la-133)
 - [De la 1.27 à la 1.32](#de-la-127-à-la-132)
 - [De la 1.3 à la 1.4.0](#de-la-13-à-la-140)
@@ -13,6 +14,18 @@ Le hub se met à jour d'abord, les boîtiers ensuite. Un hub accepte les agents 
 - [Depuis une 0.6.x ou une 0.7.0](#depuis-une-06x-ou-une-070)
 - [Depuis une version antérieure à la 0.6](#depuis-une-version-antérieure-à-la-06)
 - [Changements de comportement de la 1.0](#changements-de-comportement-de-la-10)
+
+## De la 1.36 à la 1.37
+
+Le hub 1.37.0 va avec l'agent 1.7.0. Sauvegardez, changez l'image, redémarrez, puis mettez à jour les boîtiers depuis le hub comme d'habitude (Réglages › Boîtiers). Une migration, additive : rien n'est supprimé.
+
+Un droit ouvre désormais une fonction entière, jamais une partie de ses destinations ([Groupes de droits](security.md#groupes-de-droits)) :
+
+- **Droits fusionnés.** « Onglet Web vers une adresse saisie » (`web.libre`) rejoint « Onglet Web » (`web.ouvrir`), « Déclarer une adresse SSH » (`ssh.libre`) rejoint « SSH et telnet » (`ssh.declare`). Un groupe qui avait un ancien droit sans le droit de sa fonction reçoit ce dernier : personne ne perd un accès. Les anciennes lignes restent en base, ignorées. Un groupe qui avait « Onglet Web » seul ouvre maintenant toute adresse : vérifiez vos groupes.
+- **Toute adresse.** L'onglet Web, SSH et telnet joignent toute adresse IP que le boîtier joint par son routage, privée ou publique, IPv4 ou IPv6 ; jamais un nom, le boîtier lui-même, le bouclage, le lien local ni le multicast. Un boîtier ne joint une adresse publique qu'à partir de l'agent 1.7.0 : tant qu'il n'est pas à jour, il la refuse, et l'onglet Web le dit.
+- **La saisie d'un identifiant** dans l'onglet Web suit l'onglet, vers toute adresse, avec « Voir les mots de passe » et l'élévation ; le journal nomme l'origine exacte ([Sécurité](security.md#saisie-dun-identifiant-dans-longlet-web)).
+- **Les onglets suivent leur droit.** Sans son droit, un onglet est caché et son adresse répond 403 : Terminal (console, ou SSH et telnet), Web, Scripts (et la préparation d'une opération), Outils, Réseau (profil réseau du boîtier). Sans le droit de l'onglet Web, les favoris web du site quittent l'export de la fiche et le serveur MCP.
+- Un écran web qui ne s'ouvre pas dit pourquoi : le refus du boîtier, ou « Impossible d'ouvrir l'écran web » quand il ne donne pas de raison.
 
 ## De la 1.32 à la 1.33
 

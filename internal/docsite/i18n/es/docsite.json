@@ -316,7 +316,7 @@
   "journal.site_nat_rule_updated": "Modifica la regla NAT",
   "journal.site_nat_rule_retired": "Retira la regla NAT",
   "sitedoc.bookmark.error.name": "Nombre demasiado largo (100 caracteres como máximo)",
-  "sitedoc.bookmark.error.url": "Dirección rechazada: se espera una dirección IP privada del sitio",
+  "sitedoc.bookmark.error.url": "Dirección rechazada: se espera una dirección IP (http o https, sin nombre ni credenciales)",
   "sitedoc.bookmark.error.limit": "Demasiados favoritos en este sitio",
   "sitedoc.bookmark.sheet": "Favoritos web",
   "sitedoc.bookmark.name": "Nombre",

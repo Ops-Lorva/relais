@@ -47,8 +47,9 @@ type TeteBoitier struct {
 	// the box.
 	Signature, SignatureCle string
 	PeutAgir                bool
-	// Terminal, Web, Outils: tabs the account's rights open.
-	Terminal, Web, Outils bool
+	// Terminal, Web, Scripts, Outils, Reseau: tabs the account's rights
+	// open (Scripts also opens preparing an operation).
+	Terminal, Web, Scripts, Outils, Reseau bool
 	// Lite: lite box (agentproto.ModeLite); neither web screen, scripts,
 	// operations nor network profiles.
 	Lite bool
@@ -110,7 +111,9 @@ func Boitier(ctx context.Context, d *app.Deps, u *app.Utilisateur, id int64) (Te
 	t.Terminal = u.PeutUn(droits.ConsoleOuvrir, droits.SSHDeclare)
 	// A lite box has no browser of its own: its web screen is the hub's.
 	t.Web = u.Peut(droits.WebOuvrir) && (!t.Lite || d.Cfg.ScreenSocket != "")
+	t.Scripts = u.Peut(droits.ScriptsLancer) && !t.Lite
 	t.Outils = u.Peut(droits.OutilsLancer)
+	t.Reseau = u.Peut(droits.ReseauProfil) && !t.Lite
 	if t.Signature, t.SignatureCle, err = signature(ctx, d, t.Version, confiance); err != nil {
 		return TeteBoitier{}, err
 	}

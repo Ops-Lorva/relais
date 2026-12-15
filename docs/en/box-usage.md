@@ -31,7 +31,7 @@ A technician only sees the boxes of their sites. Opening a terminal and sensitiv
 - **SSH to a device**: to a **declared address** of the box. The SSH client runs in the hub; its bytes go through the box. Credential: one of the site's credentials (its secrets never leave the hub), or typed by hand.
 - **Host key**: remembered on first connection. A changed key is refused before any authentication. Both fingerprints are shown, and accepting the new one takes the "Declared addresses" right. Old algorithms of old IOS versions are accepted as a last resort, and logged.
 
-Declaring an SSH address takes the "SSH and telnet" right (the shipped Technician group has it): Overview, Connections, "Add an SSH address", with elevation. It is a private IPv4 (`10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`), never a name or a public address.
+Declaring an SSH address takes the "SSH and telnet" right (the shipped Technician group has it): Overview, Connections, "Add an SSH address", with elevation. It is an IP address, IPv4 or IPv6, private or public, that the box reaches by its routing (agent 1.7.0 or later; an older agent only reaches private addresses); never a name, loopback, link-local or multicast.
 
 ## Web
 

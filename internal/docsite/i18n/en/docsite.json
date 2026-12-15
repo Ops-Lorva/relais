@@ -316,7 +316,7 @@
   "journal.site_nat_rule_updated": "Updated NAT rule",
   "journal.site_nat_rule_retired": "Removed NAT rule",
   "sitedoc.bookmark.error.name": "Name too long (100 characters at most)",
-  "sitedoc.bookmark.error.url": "Address refused: a private IP address of the site is expected",
+  "sitedoc.bookmark.error.url": "Address refused: an IP address is expected (http or https, no name, no credentials)",
   "sitedoc.bookmark.error.limit": "Too many bookmarks on this site",
   "sitedoc.bookmark.sheet": "Web bookmarks",
   "sitedoc.bookmark.name": "Name",

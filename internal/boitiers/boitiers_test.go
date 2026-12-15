@@ -298,7 +298,9 @@ func TestOngletsRestentDansLaFiche(t *testing.T) {
 
 // TestOngletsSelonDroits: a right opens a tab; without web.ouvrir no
 // link leads to the Web tab, without SSH nor the console no link leads to
-// the Terminal tab, anywhere on the sheet.
+// the Terminal tab, without scripts.lancer none to the Scripts tab nor to
+// preparing an operation, without reseau.profil none to the Network tab,
+// anywhere on the sheet.
 func TestOngletsSelonDroits(t *testing.T) {
 	d, mux := parc(t)
 	enLigne(d, 4)
@@ -307,18 +309,28 @@ func TestOngletsSelonDroits(t *testing.T) {
 	delete(sans.Droits, droits.WebOuvrir)
 	delete(sans.Droits, droits.SSHDeclare)
 	delete(sans.Droits, droits.ConsoleOuvrir)
+	delete(sans.Droits, droits.ScriptsLancer)
+	delete(sans.Droits, droits.ReseauProfil)
 	html := faire(t, mux, &sans, "GET", "/devices/4", nil).Body.String()
-	if strings.Contains(html, "/devices/4/web") || strings.Contains(html, "/devices/4/terminal") {
-		t.Errorf("Web or Terminal offered without the right")
+	for _, m := range []string{"/devices/4/web", "/devices/4/terminal", "/devices/4/scripts", "/devices/4/network", "/operations/new?device=4"} {
+		if strings.Contains(html, m) {
+			t.Errorf("sheet offers %q without the right", m)
+		}
 	}
-	if !strings.Contains(html, `href="/devices/4/scripts">Scripts</a>`) {
+	if !strings.Contains(html, `href="/devices/4/history">Historique</a>`) {
 		t.Error("other tabs gone")
 	}
-	// The list and its side panel: no console, shell nor tools link
-	// either without their rights.
+	html = faire(t, mux, lea, "GET", "/devices/4", nil).Body.String()
+	for _, m := range []string{`href="/devices/4/scripts">Scripts</a>`, `href="/devices/4/network">Réseau</a>`, "/operations/new?device=4"} {
+		if !strings.Contains(html, m) {
+			t.Errorf("sheet without %q for a technician", m)
+		}
+	}
+	// The list and its side panel: no console, shell, tools nor scripts
+	// link either without their rights.
 	delete(sans.Droits, droits.OutilsLancer)
 	html = faire(t, mux, &sans, "GET", "/devices?sel=4", nil).Body.String()
-	for _, m := range []string{"/devices/4/terminal", "/devices/4/tools", "/terminal?c="} {
+	for _, m := range []string{"/devices/4/terminal", "/devices/4/tools", "/terminal?c=", "/devices/4/scripts"} {
 		if strings.Contains(html, m) {
 			t.Errorf("panel offers %q without the right", m)
 		}

@@ -41,12 +41,12 @@ Create your own by ticking the rights you want.
 |---|---|
 | Serial console and box shell | Terminal tab (console, shell), SSH jump |
 | SSH and telnet | SSH and telnet from the Terminal tab, add an SSH or telnet address to a box (under second factor) |
-| Web tab | Web tab, to any IP address the box reaches |
+| Web tab | Web tab, to any IP address the box reaches; the site's web bookmarks (sheet export, MCP) |
 | Run a script, prepare an operation | Scripts tab, operations |
 | Network tools and captures | Tools tab |
-| Box network profile | create, activate, retire a profile of the box |
+| Box network profile | Network tab: create, activate, retire a profile of the box |
 | Site files | upload and send the files of the site |
-| View passwords | "View" button of a credential or of a site's Wi‑Fi password, the credentials' browser export |
+| View passwords | "View" button of a credential or of a site's Wi‑Fi password, the credentials' browser export, typing a credential in the Web tab (with the Web tab right) |
 | Replay own sessions | Activity › Sessions, their own |
 | Document the site | a site's networks, Wi-Fi, equipment and racks: create, edit, remove; reserve an address; rack photos |
 | API keys (AI, MCP) | profile API keys and the MCP server; with "Declare an SSH address", commands on equipment: see [API keys and MCP server](mcp.md). The shipped Technician group does not have it |
@@ -166,6 +166,15 @@ The only way a site's passwords leave the hub in bulk, as a file ([Site credenti
 - Under which conditions: the "View passwords" right, a site the account sees, elevation, a POST from the hub's own page. Only the credentials that the account may reveal one by one, and only user/password pairs.
 - Protects: the file is built in memory for the download only (`Content-Disposition: attachment`, `Cache-Control: no-store`), never written to disk or to the hub's logs. One audit log line per export, without any value. No MCP tool and no API key reach it: an AI never reads a password.
 - Does not protect: once downloaded, the file holds the passwords in clear on the technician's computer, until they delete it. A spreadsheet that opens it may run a value that starts like a formula: values are written byte for byte, for a browser's importer.
+
+### Typing a credential in the Web tab
+
+The Web tab's "Credentials" menu types a vault credential of the box's site into the page shown on the screen, without the technician seeing it.
+
+- Under which conditions: the "View passwords" right (`identifiants.voir`) and the Web tab right, a site the account sees, elevation, a screen this account opened from this tab on this box, still on that site. Without "View passwords", nothing is sent to the screen, whatever the page.
+- Any address: the target is the address the Web tab reached, private or public, declared on the box or not. This is a decision: the Web tab reaches any address, and typing follows it. Opening an SSH connection or running a script with a credential keeps its own rule (declared address).
+- The exact target is named twice: the confirmation box shows the page's origin in full (scheme, host, port; an `http://` page's scheme stands out), and the audit log line, written before anything is typed, holds the account, the credential, the site, that origin and the box, never the value. The hub types only while the page is still of that origin.
+- Does not protect: a technician with "View passwords" can type a credential into a page of their choosing, public included, as they could read it with the "View" button and type it by hand. The page may show or send what it receives.
 
 ### Commands through MCP
 

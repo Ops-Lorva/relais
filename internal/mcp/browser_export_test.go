@@ -46,6 +46,10 @@ func TestNoBrowserExport(t *testing.T) {
 			args[k] = v
 		}
 		for _, cle := range []string{cleAda, cleLea} {
+			if cle == cleLea && outilsParNom[nom].droit != "" {
+				// A function right Léa does not have: TestListWebBookmarks.
+				continue
+			}
 			texte, _ := appeler(t, h, cle, nom, args)
 			for _, x := range append([]string{secretUtilisateur, secretMdp}, headers...) {
 				if strings.Contains(texte, x) {
