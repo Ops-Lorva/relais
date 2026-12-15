@@ -9,6 +9,8 @@
 //   - screen.sock: relais-screen listens, the hub connects. One connection
 //     is one session: a JSON Request line, a JSON Response line, then the
 //     raw RFB stream of the screen until either end closes.
+//     A relais-screen that announces FeatureControl also takes, on another
+//     connection, the control channel of a running session (control.go).
 //   - proxy.sock: the hub listens. Each connection starts with the token
 //     line of a session (TokenLine), then carries HTTP proxy traffic
 //     (plain requests and CONNECT) for that session's box only.
@@ -85,13 +87,20 @@ type Request struct {
 	Height int `json:"height"`
 	// Token: the session's token (NewToken), which relais-screen puts at
 	// the head of each of its connections to proxy.sock.
-	Token string `json:"token"`
+	Token string `json:"token,omitempty"`
+	// Control: instead of a new screen, the token of a running session
+	// whose control channel this connection opens (FeatureControl); the
+	// other fields are then empty.
+	Control string `json:"control,omitempty"`
 }
 
 // Response is the line returned by relais-screen before the RFB stream.
 type Response struct {
 	// Error: empty if the screen is ready, otherwise one of the Reason*.
 	Error string `json:"error,omitempty"`
+	// Features: what this relais-screen serves beyond the screen
+	// (FeatureControl); none for an older one.
+	Features []string `json:"features,omitempty"`
 }
 
 var (
@@ -141,7 +150,8 @@ func ReadTokenLine(r *bufio.Reader) (string, error) {
 func WriteRequest(w io.Writer, d Request) error { return writeLine(w, d) }
 
 // ReadRequest reads and checks a request: canonical private address,
-// valid token; the size is brought within bounds.
+// valid token; the size is brought within bounds. A control request only
+// carries a valid token.
 func ReadRequest(r *bufio.Reader) (Request, error) {
 	var d Request
 	line, err := readLine(r, MaxLine)
@@ -150,6 +160,12 @@ func ReadRequest(r *bufio.Reader) (Request, error) {
 	}
 	if err := json.Unmarshal(line, &d); err != nil {
 		return d, err
+	}
+	if d.Control != "" {
+		if !ValidToken(d.Control) || d != (Request{Control: d.Control}) {
+			return d, errBadToken
+		}
+		return d, nil
 	}
 	if c, ok := agentproto.CibleWeb(d.URL); !ok || c != d.URL {
 		return d, fmt.Errorf("screenproto: refused address %q", d.URL)
@@ -167,21 +183,34 @@ func WriteResponse(w io.Writer, reason string) error {
 	return writeLine(w, Response{Error: reason})
 }
 
+// WriteReady writes the response line of a ready screen, announcing
+// features.
+func WriteReady(w io.Writer, features ...string) error {
+	return writeLine(w, Response{Features: features})
+}
+
 // ReadResponse reads the response line: nil when the screen is ready,
 // otherwise an error whose text is the reason. The RFB stream follows in r.
 func ReadResponse(r *bufio.Reader) error {
+	_, err := ReadReady(r)
+	return err
+}
+
+// ReadReady is ReadResponse that also returns the features announced by
+// relais-screen.
+func ReadReady(r *bufio.Reader) ([]string, error) {
 	line, err := readLine(r, MaxLine)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	var rep Response
 	if err := json.Unmarshal(line, &rep); err != nil {
-		return err
+		return nil, err
 	}
 	if rep.Error != "" {
-		return errors.New(rep.Error)
+		return nil, errors.New(rep.Error)
 	}
-	return nil
+	return rep.Features, nil
 }
 
 // ParseMax reads RELAIS_SCREEN_MAX: empty gives DefaultMax, otherwise 1

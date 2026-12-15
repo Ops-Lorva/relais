@@ -1,3 +1,6 @@
 {
-  "DeveloperToolsAvailability": 2
+  "URLBlocklist": ["devtools://*", "chrome-devtools://*"],
+  "PasswordManagerEnabled": false,
+  "AutofillAddressEnabled": false,
+  "AutofillCreditCardEnabled": false
 }

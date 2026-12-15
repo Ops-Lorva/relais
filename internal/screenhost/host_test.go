@@ -28,6 +28,7 @@ type fakeExec struct {
 	procs       []*fakeProc
 	killedUIDs  []int
 	failBrowser bool
+	chromes     []*fakeChrome
 }
 
 type fakeProc struct {
@@ -83,6 +84,11 @@ func (f *fakeExec) Start(c Command) (Process, error) {
 	case "chromium":
 		if f.failBrowser {
 			return nil, errors.New("exec: no chromium")
+		}
+		if len(c.ExtraFiles) == 2 && slices.Contains(c.Args, "--remote-debugging-pipe") {
+			ch := newFakeChrome(dup(log.Default(), c.ExtraFiles[0]), dup(log.Default(), c.ExtraFiles[1]), c.Args[len(c.Args)-1])
+			f.chromes = append(f.chromes, ch)
+			p.closer = ch.out
 		}
 	}
 	f.started = append(f.started, c)

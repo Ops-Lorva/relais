@@ -211,9 +211,13 @@ func TestScreenImagePublished(t *testing.T) {
 }
 
 // TestScreenImageDisablesDevTools: the image installs, as a managed
-// Chromium policy, deploy/hub/screen-chromium-policy.json, which turns the
-// developer tools off (DeveloperToolsAvailability 2): a page cannot be
-// rewritten from the screen to reach what the hub would refuse.
+// Chromium policy, deploy/hub/screen-chromium-policy.json, which keeps the
+// developer tools off the screen (their pages, devtools://, are blocked):
+// a page cannot be rewritten from the screen, nor a typed password read.
+// DeveloperToolsAvailability 2 is not used: it also cuts relais-screen's
+// own DevTools pipe (screenhost/browser.go), which no page nor technician
+// reaches. No password manager nor autofill: nothing typed is offered to
+// be kept.
 func TestScreenImageDisablesDevTools(t *testing.T) {
 	b, err := os.ReadFile("../../deploy/hub/screen-chromium-policy.json")
 	if err != nil {
@@ -223,8 +227,17 @@ func TestScreenImageDisablesDevTools(t *testing.T) {
 	if err := json.Unmarshal(b, &p); err != nil {
 		t.Fatal(err)
 	}
-	if p["DeveloperToolsAvailability"] != float64(2) {
-		t.Errorf("DeveloperToolsAvailability %v", p["DeveloperToolsAvailability"])
+	if v, ok := p["DeveloperToolsAvailability"]; ok && v != float64(1) {
+		t.Errorf("DeveloperToolsAvailability %v cuts the DevTools pipe", v)
+	}
+	blocked, _ := p["URLBlocklist"].([]any)
+	if !slices.Contains(blocked, any("devtools://*")) {
+		t.Errorf("URLBlocklist %v", blocked)
+	}
+	for _, k := range []string{"PasswordManagerEnabled", "AutofillAddressEnabled", "AutofillCreditCardEnabled"} {
+		if p[k] != false {
+			t.Errorf("%s %v", k, p[k])
+		}
 	}
 	d, err := os.ReadFile("../../Dockerfile.screen")
 	if err != nil {

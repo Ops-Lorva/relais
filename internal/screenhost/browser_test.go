@@ -1,0 +1,362 @@
+package screenhost
+
+import (
+	"bufio"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"sync"
+	"syscall"
+	"testing"
+	"time"
+
+	"github.com/Ops-Lorva/relais/internal/screenproto"
+)
+
+// fakeChrome plays the DevTools pipe of a browser with one tab, T1, whose
+// history it keeps.
+type fakeChrome struct {
+	in  *bufio.Reader
+	out *os.File
+
+	mu        sync.Mutex
+	history   []string
+	cur       int
+	methods   []string
+	evaluated []string
+	contexts  []float64
+	closed    []string
+	fill      string
+	wmu       sync.Mutex
+}
+
+// dup returns a copy of f's descriptor: the session closes its own copy
+// of the browser's ends once the browser is started.
+func dup(t interface{ Fatal(...any) }, f *os.File) *os.File {
+	fd, err := syscall.Dup(int(f.Fd()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return os.NewFile(uintptr(fd), f.Name())
+}
+
+func newFakeChrome(in, out *os.File, url string) *fakeChrome {
+	f := &fakeChrome{in: bufio.NewReader(in), out: out, history: []string{url}, fill: screenproto.FillDone}
+	go f.run()
+	return f
+}
+
+func (f *fakeChrome) send(v any) {
+	b, _ := json.Marshal(v)
+	f.wmu.Lock()
+	f.out.Write(append(b, 0))
+	f.wmu.Unlock()
+}
+
+func (f *fakeChrome) event(method string, params any) {
+	f.send(map[string]any{"method": method, "sessionId": "S1", "params": params})
+}
+
+func (f *fakeChrome) navigated() {
+	f.event("Page.frameNavigated", map[string]any{"frame": map[string]any{"id": "T1", "url": "x"}})
+}
+
+func (f *fakeChrome) run() {
+	defer f.out.Close()
+	for {
+		b, err := f.in.ReadBytes(0)
+		if err != nil {
+			return
+		}
+		var m struct {
+			ID     int64          `json:"id"`
+			Method string         `json:"method"`
+			Params map[string]any `json:"params"`
+		}
+		json.Unmarshal(b[:len(b)-1], &m)
+		f.mu.Lock()
+		f.methods = append(f.methods, m.Method)
+		var result any = map[string]any{}
+		after := func() {}
+		switch m.Method {
+		case "Target.setDiscoverTargets":
+			url := f.history[0]
+			after = func() {
+				f.send(map[string]any{"method": "Target.targetCreated", "params": map[string]any{"targetInfo": map[string]any{"targetId": "T1", "type": "page", "url": url}}})
+			}
+		case "Target.attachToTarget":
+			result = map[string]any{"sessionId": "S1"}
+		case "Page.getNavigationHistory":
+			var e []map[string]any
+			for i, u := range f.history {
+				e = append(e, map[string]any{"id": i + 1, "url": u})
+			}
+			result = map[string]any{"currentIndex": f.cur, "entries": e}
+		case "Page.navigate":
+			f.history = append(f.history[:f.cur+1], m.Params["url"].(string))
+			f.cur++
+			after = f.navigated
+		case "Page.navigateToHistoryEntry":
+			f.cur = int(m.Params["entryId"].(float64)) - 1
+			after = f.navigated
+		case "Page.createIsolatedWorld":
+			result = map[string]any{"executionContextId": 5}
+		case "Runtime.evaluate":
+			f.evaluated = append(f.evaluated, m.Params["expression"].(string))
+			f.contexts = append(f.contexts, m.Params["contextId"].(float64))
+			result = map[string]any{"result": map[string]any{"type": "string", "value": f.fill}}
+		case "Target.closeTarget":
+			f.closed = append(f.closed, m.Params["targetId"].(string))
+		}
+		f.mu.Unlock()
+		f.send(map[string]any{"id": m.ID, "result": result})
+		after()
+	}
+}
+
+// pushState: the page changes its address itself (history API).
+func (f *fakeChrome) pushState(url string) {
+	f.mu.Lock()
+	f.history = append(f.history[:f.cur+1], url)
+	f.cur++
+	f.mu.Unlock()
+	f.event("Page.navigatedWithinDocument", map[string]any{"frameId": "T1", "url": url})
+}
+
+func (f *fakeChrome) snapshot() (methods, evaluated, closed []string, contexts []float64) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return slices.Clone(f.methods), slices.Clone(f.evaluated), slices.Clone(f.closed), slices.Clone(f.contexts)
+}
+
+// openScreen opens a screen on url; its token, its features and the
+// connection.
+func (f *hostFixture) openScreen(url string) (string, []string, net.Conn) {
+	f.t.Helper()
+	tok, _ := screenproto.NewToken()
+	c, err := net.Dial("unix", f.socket)
+	if err != nil {
+		f.t.Fatal(err)
+	}
+	f.t.Cleanup(func() { c.Close() })
+	screenproto.WriteRequest(c, screenproto.Request{URL: url, Token: tok})
+	c.SetReadDeadline(time.Now().Add(5 * time.Second))
+	features, err := screenproto.ReadReady(bufio.NewReader(c))
+	if err != nil {
+		f.t.Fatal(err)
+	}
+	c.SetReadDeadline(time.Time{})
+	return tok, features, c
+}
+
+// control opens the control channel of the session of token.
+func (f *hostFixture) control(token string) (net.Conn, *bufio.Reader, error) {
+	f.t.Helper()
+	c, err := net.Dial("unix", f.socket)
+	if err != nil {
+		f.t.Fatal(err)
+	}
+	f.t.Cleanup(func() { c.Close() })
+	screenproto.WriteRequest(c, screenproto.Request{Control: token})
+	c.SetReadDeadline(time.Now().Add(5 * time.Second))
+	r := bufio.NewReader(c)
+	if _, err := screenproto.ReadReady(r); err != nil {
+		return c, r, err
+	}
+	return c, r, nil
+}
+
+// stateUntil reads the events until a state satisfies ok.
+func stateUntil(t *testing.T, r *bufio.Reader, what string, ok func(screenproto.State) bool) screenproto.State {
+	t.Helper()
+	for {
+		e, err := screenproto.ReadEvent(r)
+		if err != nil {
+			t.Fatalf("%s: %v", what, err)
+		}
+		if e.State != nil && ok(*e.State) {
+			return *e.State
+		}
+	}
+}
+
+func (f *fakeExec) chrome(t *testing.T) *fakeChrome {
+	t.Helper()
+	var c *fakeChrome
+	eventually(t, "no browser", func() bool {
+		f.mu.Lock()
+		defer f.mu.Unlock()
+		if len(f.chromes) > 0 {
+			c = f.chromes[len(f.chromes)-1]
+		}
+		return c != nil
+	})
+	return c
+}
+
+// TestControlFollowsPage: relais-screen announces the control channel; the
+// state follows navigations, the history API and the certificate; the
+// commands go to the page in front.
+func TestControlFollowsPage(t *testing.T) {
+	f := newHostFixture(t, nil)
+	tok, features, _ := f.openScreen("https://10.0.0.1/")
+	if !slices.Equal(features, []string{screenproto.FeatureControl}) {
+		t.Fatalf("features %v", features)
+	}
+	started, _, _ := f.exec.snapshot()
+	b := started[len(started)-1]
+	if !slices.Contains(b.Args, "--remote-debugging-pipe") || len(b.ExtraFiles) != 2 {
+		t.Fatalf("browser without its pipe: %v", b.Args)
+	}
+	// Never a password offered to be saved: the profile says so before the
+	// browser starts.
+	dir := filepath.Join(f.cfg.WorkDir, fmt.Sprint(os.Getuid()))
+	prefs, err := os.ReadFile(filepath.Join(dir, "profile", "Default", "Preferences"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var p struct {
+		Credentials *bool `json:"credentials_enable_service"`
+		Profile     struct {
+			PasswordManager *bool `json:"password_manager_enabled"`
+		} `json:"profile"`
+	}
+	if json.Unmarshal(prefs, &p) != nil || p.Credentials == nil || *p.Credentials || p.Profile.PasswordManager == nil || *p.Profile.PasswordManager {
+		t.Errorf("preferences %s", prefs)
+	}
+
+	chrome := f.exec.chrome(t)
+	c, r, err := f.control(tok)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c.SetReadDeadline(time.Now().Add(5 * time.Second))
+	stateUntil(t, r, "first state", func(s screenproto.State) bool { return s.URL == "https://10.0.0.1/" && !s.Back })
+
+	screenproto.WriteCommand(c, screenproto.Command{Op: screenproto.OpNavigate, URL: "http://10.0.0.2/login"})
+	stateUntil(t, r, "after navigate", func(s screenproto.State) bool { return s.URL == "http://10.0.0.2/login" && s.Back && !s.Forward })
+
+	chrome.pushState("http://10.0.0.2/#/status")
+	stateUntil(t, r, "after pushState", func(s screenproto.State) bool { return s.URL == "http://10.0.0.2/#/status" && s.Back })
+
+	screenproto.WriteCommand(c, screenproto.Command{Op: screenproto.OpBack})
+	stateUntil(t, r, "after back", func(s screenproto.State) bool { return s.URL == "http://10.0.0.2/login" && s.Forward })
+	screenproto.WriteCommand(c, screenproto.Command{Op: screenproto.OpForward})
+	stateUntil(t, r, "after forward", func(s screenproto.State) bool { return s.URL == "http://10.0.0.2/#/status" && !s.Forward })
+
+	screenproto.WriteCommand(c, screenproto.Command{Op: screenproto.OpNavigate, URL: "https://10.0.0.3/"})
+	stateUntil(t, r, "https", func(s screenproto.State) bool { return s.URL == "https://10.0.0.3/" })
+	chrome.event("Security.visibleSecurityStateChanged", map[string]any{"visibleSecurityState": map[string]any{
+		"securityState": "insecure-broken", "certificateSecurityState": map[string]any{"certificateNetworkError": "net::ERR_CERT_AUTHORITY_INVALID"}}})
+	stateUntil(t, r, "unverified", func(s screenproto.State) bool { return s.Unverified })
+	chrome.event("Page.frameStartedLoading", map[string]any{"frameId": "T1"})
+	stateUntil(t, r, "loading", func(s screenproto.State) bool { return s.Loading })
+	chrome.event("Page.frameStoppedLoading", map[string]any{"frameId": "T1"})
+	stateUntil(t, r, "loaded", func(s screenproto.State) bool { return !s.Loading })
+
+	screenproto.WriteCommand(c, screenproto.Command{Op: screenproto.OpReload})
+	screenproto.WriteCommand(c, screenproto.Command{Op: screenproto.OpStop})
+	screenproto.WriteCommand(c, screenproto.Command{Op: screenproto.OpFill, Origin: "https://10.0.0.3", User: "admin", Password: "s3cret\"'"})
+	for {
+		e, err := screenproto.ReadEvent(r)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if e.Fill != "" {
+			if e.Fill != screenproto.FillDone {
+				t.Fatalf("fill %q", e.Fill)
+			}
+			break
+		}
+	}
+	methods, evaluated, _, contexts := chrome.snapshot()
+	for _, m := range []string{"Page.enable", "Security.enable", "Page.reload", "Page.stopLoading", "Page.createIsolatedWorld"} {
+		if !slices.Contains(methods, m) {
+			t.Errorf("%s not called: %v", m, methods)
+		}
+	}
+	// The values go as data, in a world of their own.
+	if len(evaluated) != 1 || !strings.HasSuffix(evaluated[0], `)(...["https://10.0.0.3","admin","s3cret\"'"])`) || contexts[0] != 5 {
+		t.Errorf("evaluated %q in %v", evaluated, contexts)
+	}
+
+	// A developer tools window is closed at once.
+	chrome.send(map[string]any{"method": "Target.targetCreated", "params": map[string]any{"targetInfo": map[string]any{"targetId": "D1", "type": "page", "url": "devtools://devtools/bundled/devtools_app.html"}}})
+	eventually(t, "developer tools left open", func() bool {
+		_, _, closed, _ := chrome.snapshot()
+		return slices.Contains(closed, "D1")
+	})
+}
+
+// TestControlFillResults: the page's answer comes back as is, anything
+// else as no field.
+func TestControlFillResults(t *testing.T) {
+	f := newHostFixture(t, nil)
+	tok, _, _ := f.openScreen("https://10.0.0.1/")
+	chrome := f.exec.chrome(t)
+	c, r, err := f.control(tok)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c.SetReadDeadline(time.Now().Add(5 * time.Second))
+	stateUntil(t, r, "first state", func(s screenproto.State) bool { return s.URL != "" })
+	for give, want := range map[string]string{screenproto.FillOrigin: screenproto.FillOrigin, "weird": screenproto.FillNoField} {
+		chrome.mu.Lock()
+		chrome.fill = give
+		chrome.mu.Unlock()
+		screenproto.WriteCommand(c, screenproto.Command{Op: screenproto.OpFill, Origin: "https://10.0.0.1", Password: "x"})
+		for {
+			e, err := screenproto.ReadEvent(r)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if e.Fill != "" {
+				if e.Fill != want {
+					t.Errorf("%s: %s", give, e.Fill)
+				}
+				break
+			}
+		}
+	}
+}
+
+// TestControlRefusals: an unknown token gets no channel; a refused command
+// ends the channel; the channel ends with its session.
+func TestControlRefusals(t *testing.T) {
+	f := newHostFixture(t, nil)
+	other, _ := screenproto.NewToken()
+	if _, _, err := f.control(other); err == nil || err.Error() != screenproto.ReasonInvalid {
+		t.Fatalf("unknown token: %v", err)
+	}
+	tok, _, screen := f.openScreen("http://10.0.0.1/")
+	f.exec.chrome(t)
+	c, r, err := f.control(tok)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c.SetReadDeadline(time.Now().Add(5 * time.Second))
+	stateUntil(t, r, "first state", func(s screenproto.State) bool { return s.URL != "" })
+	io.WriteString(c, `{"op":"navigate","url":"http://example.com/"}`+"\n")
+	if _, err := io.ReadAll(r); err != nil {
+		t.Fatalf("channel kept after a refused command: %v", err)
+	}
+
+	c, r, err = f.control(tok)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c.SetReadDeadline(time.Now().Add(5 * time.Second))
+	stateUntil(t, r, "state again", func(s screenproto.State) bool { return s.URL != "" })
+	screen.Close()
+	if _, err := io.ReadAll(r); err != nil {
+		t.Fatalf("channel survived its session: %v", err)
+	}
+	if _, _, err := f.control(tok); err == nil {
+		t.Fatal("control of an ended session")
+	}
+}

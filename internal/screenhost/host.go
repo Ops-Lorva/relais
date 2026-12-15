@@ -4,8 +4,9 @@
 // directory, an Xvnc speaking RFB on a Unix socket of that directory, and
 // a Chromium whose only way out is a loopback relay to the hub's
 // proxy.sock. Everything is killed and thrown away at the end of the
-// session, error or not. See internal/screenproto and
-// docs/web-screen-hub.md.
+// session, error or not. The browser is driven through its DevTools pipe
+// (browser.go), which only relais-screen holds, for the hub's control
+// channel. See internal/screenproto and docs/web-screen-hub.md.
 package screenhost
 
 import (
@@ -141,6 +142,8 @@ type Host struct {
 	conns  map[net.Conn]struct{}
 	closed bool
 	wg     sync.WaitGroup
+	// live: the running sessions, by token, for their control channel.
+	live map[string]*session
 }
 
 // New checks cfg and returns the host. No session uid may be 0 nor the
@@ -175,7 +178,7 @@ func New(cfg Config) (*Host, error) {
 	if err := os.MkdirAll(cfg.WorkDir, 0o711); err != nil {
 		return nil, err
 	}
-	return &Host{cfg: cfg, uids: newUIDPool(cfg.FirstUID, cfg.Max), conns: map[net.Conn]struct{}{}}, nil
+	return &Host{cfg: cfg, uids: newUIDPool(cfg.FirstUID, cfg.Max), conns: map[net.Conn]struct{}{}, live: map[string]*session{}}, nil
 }
 
 // Listen listens on the Unix socket path, 0660, group gid (unchanged if
@@ -288,6 +291,9 @@ func (h *Host) session(conn net.Conn) error {
 		respond(conn, screenproto.ReasonInvalid)
 		return err
 	}
+	if req.Control != "" {
+		return h.control(conn, r, req.Control)
+	}
 	if h.cfg.Browser == "" || h.cfg.XServer == "" {
 		respond(conn, screenproto.ReasonUnavailable)
 		return errors.New(screenproto.ReasonUnavailable)
@@ -305,7 +311,13 @@ func (h *Host) session(conn net.Conn) error {
 		respond(conn, screenproto.ReasonStart)
 		return fmt.Errorf("uid %d: %w", uid, err)
 	}
-	respond(conn, "")
+	s.token = req.Token
+	h.mu.Lock()
+	h.live[s.token] = s
+	h.mu.Unlock()
+	conn.SetWriteDeadline(time.Now().Add(requestTimeout))
+	screenproto.WriteReady(conn, screenproto.FeatureControl)
+	conn.SetWriteDeadline(time.Time{})
 	ctx, cancel := context.WithCancel(context.Background())
 	s.closers = append(s.closers, closerFunc(func() error { cancel(); return nil }))
 	go watchMemory(ctx, h.cfg.ProcRoot, uid, h.cfg.MemoryLimit, h.cfg.MemoryEvery, func() { conn.Close() })
@@ -314,6 +326,26 @@ func (h *Host) session(conn net.Conn) error {
 	go func() { io.Copy(rfb, r); done <- struct{}{} }()
 	go func() { io.Copy(conn, rfb); done <- struct{}{} }()
 	<-done
+	return nil
+}
+
+// control serves the control channel of the running session of token;
+// an unknown token is refused.
+func (h *Host) control(conn net.Conn, r *bufio.Reader, token string) error {
+	h.mu.Lock()
+	s := h.live[token]
+	h.mu.Unlock()
+	if s == nil || s.browser == nil {
+		respond(conn, screenproto.ReasonInvalid)
+		return nil
+	}
+	conn.SetWriteDeadline(time.Now().Add(requestTimeout))
+	err := screenproto.WriteReady(conn)
+	conn.SetWriteDeadline(time.Time{})
+	if err != nil {
+		return nil
+	}
+	s.browser.serve(conn, r)
 	return nil
 }
 
@@ -326,8 +358,10 @@ type session struct {
 	h       *Host
 	uid     int
 	dir     string
+	token   string
 	procs   []Process
 	closers []io.Closer
+	browser *browser
 }
 
 // start prepares the directory, the relay, the X server and the browser,
@@ -433,8 +467,23 @@ func (s *session) startBrowser(req screenproto.Request, display, xauth, relay st
 		defer logFile.Close()
 		w = logFile
 	}
+	if err := s.writePreferences(); err != nil {
+		return err
+	}
+	// The DevTools pipe: the browser reads its descriptor 3, writes its 4.
+	toR, toW, err := os.Pipe()
+	if err != nil {
+		return err
+	}
+	fromR, fromW, err := os.Pipe()
+	if err != nil {
+		toR.Close()
+		toW.Close()
+		return err
+	}
 	p, err := s.h.cfg.Exec.Start(Command{Path: s.h.cfg.Browser, Args: []string{
 		"--user-data-dir=" + filepath.Join(s.dir, "profile"),
+		"--remote-debugging-pipe",
 		"--proxy-server=http://" + relay, "--proxy-bypass-list=<-loopback>",
 		"--no-first-run", "--no-default-browser-check", "--disable-sync", "--disable-extensions",
 		"--disable-background-networking", "--disable-component-update", "--disable-domain-reliability",
@@ -446,17 +495,53 @@ func (s *session) startBrowser(req screenproto.Request, display, xauth, relay st
 		"--ignore-certificate-errors",
 		"--window-position=0,0", "--window-size=" + strconv.Itoa(req.Width) + "," + strconv.Itoa(req.Height),
 		"--kiosk", req.URL},
-		Env: environment(s.dir, display, xauth), UID: s.uid, GID: s.uid, Log: w})
+		Env: environment(s.dir, display, xauth), UID: s.uid, GID: s.uid, Log: w, ExtraFiles: []*os.File{toR, fromW}})
+	toR.Close()
+	fromW.Close()
 	if err != nil {
+		toW.Close()
+		fromR.Close()
 		return err
 	}
 	s.procs = append(s.procs, p)
+	s.browser = newBrowser(newCDP(toW, fromR))
+	s.closers = append(s.closers, closerFunc(func() error { s.browser.close(); return nil }))
+	return nil
+}
+
+// preferences of the session's profile: no password manager nor autofill,
+// whatever a page asks (the image's managed policy says so too).
+const preferences = `{"credentials_enable_service":false,"profile":{"password_manager_enabled":false},` +
+	`"autofill":{"profile_enabled":false,"credit_card_enabled":false}}`
+
+// writePreferences writes the profile's preferences before the browser
+// creates it, owned by the session.
+func (s *session) writePreferences() error {
+	profile := filepath.Join(s.dir, "profile")
+	def := filepath.Join(profile, "Default")
+	if err := os.MkdirAll(def, 0o700); err != nil {
+		return err
+	}
+	file := filepath.Join(def, "Preferences")
+	if err := os.WriteFile(file, []byte(preferences), 0o600); err != nil {
+		return err
+	}
+	for _, p := range []string{profile, def, file} {
+		if err := s.h.cfg.Chown(p, s.uid, s.uid); err != nil {
+			return err
+		}
+	}
 	return nil
 }
 
 // cleanup kills and throws away everything the session started, then
 // gives its uid back.
 func (s *session) cleanup() {
+	if s.token != "" {
+		s.h.mu.Lock()
+		delete(s.h.live, s.token)
+		s.h.mu.Unlock()
+	}
 	for i := len(s.closers) - 1; i >= 0; i-- {
 		s.closers[i].Close()
 	}
