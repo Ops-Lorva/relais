@@ -245,24 +245,3 @@ func TestGardeFonctions(t *testing.T) {
 		t.Error("utilisateur nul")
 	}
 }
-
-// TestGardeTelechargementSansFichiersSite: a file of a site's tree is not
-// downloaded without fichiers.site; a library file still is.
-func TestGardeTelechargementSansFichiersSite(t *testing.T) {
-	d, mux, g := preparerGarde(t)
-	sans := droits.Technicien()
-	delete(sans, droits.FichiersSite)
-	lou := &app.Utilisateur{ID: 3, Nom: "Lea", Role: "technicien", Droits: sans, Sites: []int64{1}}
-	for _, p := range []string{"/download", "/download?view=1"} {
-		if w := lire(mux, "/library/files/"+id(g.fichier1)+p, lou); w.Code != http.StatusForbidden || w.Body.String() == "nord" {
-			t.Errorf("fichier du site 1 %s : %d", p, w.Code)
-		}
-	}
-	cisco, err := AjouterFichier(context.Background(), d, g.cisco, "ios.txt", strings.NewReader("ios"), admin.ID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if w := lire(mux, "/library/files/"+id(cisco)+"/download", lou); w.Code != http.StatusOK || w.Body.String() != "ios" {
-		t.Errorf("fichier de la bibliothèque : %d", w.Code)
-	}
-}

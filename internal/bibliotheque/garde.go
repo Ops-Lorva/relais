@@ -29,16 +29,20 @@ const reservesAdmin = `SELECT id FROM (WITH RECURSIVE reserves (id) AS (
 // FiltreDossiers returns the SQL fragment (and its arguments) that
 // restricts a query on dossiers, with alias alias, to the folders visible
 // to u. The rule is the boxes' (null site or allowed site), minus the
-// folders reserved for admins. Every list of files offered outside the
-// library (script parameters, operations) reuses it.
+// site folders without fichiers.site and the folders reserved for admins.
+// Every list of files offered outside the library (script parameters,
+// operations) reuses it.
 func FiltreDossiers(u *app.Utilisateur, alias string) (string, []any) {
 	filtre, args := auth.FiltreBoitiers(u, alias)
+	col, site := "id", "site_id"
+	if alias != "" {
+		col, site = alias+".id", alias+".site_id"
+	}
+	if u != nil && !u.Peut(droits.FichiersSite) {
+		filtre = "(" + filtre + " AND " + site + " IS NULL)"
+	}
 	if u != nil && u.Peut(droits.BibliothequeGerer) {
 		return filtre, args
-	}
-	col := "id"
-	if alias != "" {
-		col = alias + ".id"
 	}
 	return "(" + filtre + " AND " + col + " NOT IN (" + reservesAdmin + "))", args
 }

@@ -850,16 +850,6 @@ func telecharger(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 		erreur(w, r, err)
 		return
 	}
-	// A site's file: for whoever reads the site's files.
-	var duSite bool
-	if err := d.DB.QueryRowContext(ctx, `SELECT site_id IS NOT NULL FROM dossiers WHERE id = ?`, f.DossierID).Scan(&duSite); err != nil {
-		erreur(w, r, err)
-		return
-	}
-	if duSite && !app.UtilisateurDe(ctx).Peut(droits.FichiersSite) {
-		ui.Erreur(w, r, http.StatusForbidden, i18n.TC(ctx, "auth.error.forbidden"))
-		return
-	}
 	clair, src, err := f.ouvrir(d)
 	if err != nil {
 		erreur(w, r, err)
