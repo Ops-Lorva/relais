@@ -296,6 +296,10 @@ func afficherFichiers(w http.ResponseWriter, r *http.Request, d *app.Deps, code 
 		return
 	}
 	ctx := r.Context()
+	if !t.VoitFichiers {
+		ui.Erreur(w, r, http.StatusForbidden, i18n.TC(ctx, "auth.error.forbidden"))
+		return
+	}
 	p := r.URL.Query()
 	v := vueFichiers{Tete: t, D: p.Get("d"), Q: strings.TrimSpace(p.Get("q"))}
 	if v.D != dossierConfigs && v.D != dossierPlans && v.D != dossierResultats {
@@ -394,8 +398,8 @@ func fichierDuSite(w http.ResponseWriter, r *http.Request, d *app.Deps) (int64, 
 	return 0, fichierSite{}, false
 }
 
-// envoyerVers serves POST /sites/{id}/files/{fid}/send: the file is
-// served to a box; sensitive file: elevation required, then the right to
+// envoyerVers serves POST /sites/{id}/files/{fid}/send, for whoever has
+// fichiers.site: the file is served to a box; sensitive file: elevation required, then the right to
 // act, box of the same site and journal checked by transferts.Preparer.
 func envoyerVers(d *app.Deps) http.HandlerFunc {
 	envoyer := func(w http.ResponseWriter, r *http.Request) {
@@ -431,6 +435,10 @@ func envoyerVers(d *app.Deps) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		_, f, ok := fichierDuSite(w, r, d)
 		if !ok {
+			return
+		}
+		if !app.UtilisateurDe(r.Context()).Peut(droits.FichiersSite) {
+			ui.Erreur(w, r, http.StatusForbidden, i18n.TC(r.Context(), "auth.error.forbidden"))
 			return
 		}
 		if f.Sensible {

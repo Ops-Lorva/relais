@@ -327,3 +327,30 @@ func TestApercuJaugeDHCP(t *testing.T) {
 		}
 	}
 }
+
+// TestFichiersSansDroit: without fichiers.site, the Files tab is neither
+// shown nor served, and nothing is dropped nor sent from it.
+func TestFichiersSansDroit(t *testing.T) {
+	d, mux := preparer(t)
+	_, resultat, _ := fichiersSite(t, d)
+	sans := droits.Technicien()
+	delete(sans, droits.FichiersSite)
+	lou := &app.Utilisateur{ID: 6, Nom: "Lou", Role: "technicien", Droits: sans, Sites: []int64{1}}
+	if b := faire(t, mux, lou, "GET", "/sites/1", nil).Body.String(); strings.Contains(b, `href="/sites/1/files"`) {
+		t.Error("onglet Fichiers affiché sans le droit")
+	}
+	if b := faire(t, mux, marcNord, "GET", "/sites/1", nil).Body.String(); !strings.Contains(b, `href="/sites/1/files"`) {
+		t.Error("onglet Fichiers absent avec le droit")
+	}
+	for _, p := range []string{"/sites/1/files", "/sites/1/files?f=" + strconv.FormatInt(resultat, 10)} {
+		if w := faire(t, mux, lou, "GET", p, nil); w.Code != http.StatusForbidden || strings.Contains(w.Body.String(), "scan_192.0.2.0-24.txt") {
+			t.Errorf("%s : %d", p, w.Code)
+		}
+	}
+	if w := faire(t, mux, lou, "POST", "/sites/1/files/"+strconv.FormatInt(resultat, 10)+"/send", url.Values{"boitier": {"4"}, "duree": {"2"}}); w.Code != http.StatusForbidden {
+		t.Errorf("envoi : %d", w.Code)
+	}
+	if w := poserFichier(t, mux, lou, "1", "", "notes.txt", "x"); w.Code != http.StatusForbidden {
+		t.Errorf("dépôt : %d", w.Code)
+	}
+}

@@ -165,7 +165,9 @@ type TeteSite struct {
 	Admin   bool
 	// Valeurs: the user can display the credentials' values.
 	Valeurs bool
-	Onglet  string
+	// VoitFichiers: the user may read the site's files (fichiers.site).
+	VoitFichiers bool
+	Onglet       string
 	// ParDefaut: default site (Bureau), open to any technician.
 	ParDefaut bool
 	// Client: read by a client account, which only gets the documentation
@@ -178,7 +180,8 @@ func Site(ctx context.Context, d *app.Deps, u *app.Utilisateur, id int64) (TeteS
 	if !auth.CanReadSiteDoc(u, &id) {
 		return TeteSite{}, ErrIntrouvable
 	}
-	t := TeteSite{ID: id, Admin: u.Peut(droits.SitesGerer), Valeurs: u.Peut(droits.IdentifiantsVoir), Client: u.IsClient()}
+	t := TeteSite{ID: id, Admin: u.Peut(droits.SitesGerer), Valeurs: u.Peut(droits.IdentifiantsVoir), VoitFichiers: u.Peut(droits.FichiersSite),
+		Client: u.IsClient()}
 	err := d.DB.QueryRowContext(ctx, `SELECT nom, par_defaut,
 		(SELECT COUNT(*) FROM boitiers WHERE site_id = s.id AND revoque_le IS NULL),
 		(SELECT COUNT(*) FROM fichiers f JOIN dossiers o ON o.id = f.dossier_id WHERE o.site_id = s.id),
