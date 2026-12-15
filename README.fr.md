@@ -87,9 +87,9 @@ Il faut Docker avec Compose v2, un nom de domaine servi en HTTPS par un proxy in
 
 ```sh
 mkdir relais && cd relais
-curl -fLO https://raw.githubusercontent.com/Ops-Lorva/relais/hub-1.36.1/docker-compose.yml
-curl -fLO https://raw.githubusercontent.com/Ops-Lorva/relais/hub-1.36.1/.env.example
-curl -fL --create-dirs -o deploy/hub/screen-seccomp.json https://raw.githubusercontent.com/Ops-Lorva/relais/hub-1.36.1/deploy/hub/screen-seccomp.json
+curl -fLO https://raw.githubusercontent.com/Ops-Lorva/relais/hub-1.37.0/docker-compose.yml
+curl -fLO https://raw.githubusercontent.com/Ops-Lorva/relais/hub-1.37.0/.env.example
+curl -fL --create-dirs -o deploy/hub/screen-seccomp.json https://raw.githubusercontent.com/Ops-Lorva/relais/hub-1.37.0/deploy/hub/screen-seccomp.json
 cp .env.example .env && chmod 600 .env
 echo "RELAIS_MASTER_KEY=$(openssl rand -base64 32)" >> .env
 # éditer .env : RELAIS_PUBLIC_URL et RELAIS_TRUSTED_PROXIES
@@ -109,8 +109,8 @@ Proxy inverse, variables, sauvegardes, restauration : [`docs/fr/hub-install.md`]
 Sur Debian 13 ou Raspberry Pi OS 13, avec un code d'appairage créé dans le hub (Boîtiers › Ajouter un boîtier) :
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/Ops-Lorva/relais/agent-1.6.2/deploy/install.sh \
-  | sudo sh -s -- --version 1.6.2 --hub https://relais.example.com --code XXXX-XXXX
+curl -fsSL https://raw.githubusercontent.com/Ops-Lorva/relais/agent-1.7.0/deploy/install.sh \
+  | sudo sh -s -- --version 1.7.0 --hub https://relais.example.com --code XXXX-XXXX
 ```
 
 Le script ajoute le dépôt APT signé de Relais et installe le paquet `relais-agent`.
