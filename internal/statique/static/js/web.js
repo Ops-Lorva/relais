@@ -3,7 +3,9 @@
 // [data-web] (attributes data-boitier and translated labels data-opening,
 // data-closed, data-failed, data-refused) receives the screen; the
 // [data-web-barre] form carries the address (url field), the state
-// ([data-etat]) and the buttons [data-action="retour|recharger|fermer"].
+// ([data-etat]) and the buttons [data-action="arriere|avant|actualiser|
+// arreter|fermer"]. The bar keeps every button whether a screen is open
+// or not: those that need one are disabled meanwhile.
 // Opening first requests an elevation token from elevation.js, passed as
 // a subprotocol of /ws/web. An end signalled by the hub arrives as close
 // code 4000, its reason already translated.
@@ -12,11 +14,11 @@
 // serves its navigation channel (/ws/web/nav, relais-screen's control),
 // the bar becomes the screen's: the address of the page in front, scheme
 // included, follows every navigation; [data-nav] (back, forward, reload,
-// stop) and [data-identifiants] (the site's credentials, typed by the hub
-// after a confirmation that names the target host) show up, the keyboard
-// buttons hide. Without it (screen of the box, older relais-screen), the
-// bar stays as before. [data-favoris] opens the site's bookmarks and the
-// addresses of its devices, and adds the page in front.
+// stop) follows the page and [data-identifiants] (the site's credentials,
+// typed by the hub after a confirmation that names the target host) is
+// enabled. Without it (screen of the box, older relais-screen), back and
+// reload send the box browser's shortcuts. [data-favoris] opens the site's
+// bookmarks and the addresses of its devices, and adds the page in front.
 import RFB from '../vendor/novnc/core/rfb.js';
 
 const el = document.querySelector('[data-web]');
@@ -25,10 +27,9 @@ if (el && barre) {
   const champ = barre.elements.url;
   const etat = barre.querySelector('[data-etat]');
   const boutons = {};
-  ['retour', 'recharger', 'fermer', 'arriere', 'avant', 'actualiser', 'arreter'].forEach((a) => {
+  ['fermer', 'arriere', 'avant', 'actualiser', 'arreter'].forEach((a) => {
     boutons[a] = barre.querySelector('[data-action="' + a + '"]');
   });
-  const groupeNav = barre.querySelector('[data-nav]');
   const nonVerifie = barre.querySelector('[data-unverified]');
   const favoris = barre.querySelector('[data-favoris]');
   const identifiants = barre.querySelector('[data-identifiants]');
@@ -40,13 +41,39 @@ if (el && barre) {
   let page = null;
   let onglet = '';
 
+  // actif enables or disables a control of the bar; a disabled menu
+  // leaves the tab order and closes.
+  const actif = (b, oui) => {
+    if (!b) return;
+    if (b.tagName === 'DETAILS') {
+      const s = b.querySelector('summary');
+      if (oui) {
+        s.removeAttribute('aria-disabled');
+        s.removeAttribute('tabindex');
+      } else {
+        s.setAttribute('aria-disabled', 'true');
+        s.tabIndex = -1;
+        b.open = false;
+      }
+      return;
+    }
+    b.disabled = !oui;
+    if (oui) b.removeAttribute('aria-disabled');
+    else b.setAttribute('aria-disabled', 'true');
+  };
+
+  // montrer sets the bar for a screen open (oui) or not. Without the
+  // navigation channel, back stays usable, forward unknown.
   const montrer = (oui) => {
-    boutons.fermer.hidden = !oui;
-    const legacy = oui && !nav;
-    boutons.retour.hidden = !legacy;
-    boutons.recharger.hidden = !legacy;
-    groupeNav.hidden = !(oui && nav);
-    if (identifiants) identifiants.hidden = !(oui && nav);
+    actif(boutons.fermer, oui);
+    actif(boutons.arriere, oui && (nav ? !!(page && page.back) : true));
+    actif(boutons.avant, oui && !!nav && !!(page && page.forward));
+    actif(boutons.actualiser, oui);
+    if (!(oui && nav && page && page.loading)) {
+      boutons.arreter.hidden = true;
+      boutons.actualiser.hidden = false;
+    }
+    actif(identifiants, oui && !!nav);
     if (!(oui && nav)) nonVerifie.hidden = true;
   };
 
@@ -86,8 +113,8 @@ if (el && barre) {
     page = s;
     // Not while the technician types an address.
     if (document.activeElement !== champ) champ.value = s.url || '';
-    boutons.arriere.disabled = !s.back;
-    boutons.avant.disabled = !s.forward;
+    actif(boutons.arriere, !!s.back);
+    actif(boutons.avant, !!s.forward);
     boutons.arreter.hidden = !s.loading;
     boutons.actualiser.hidden = !!s.loading;
     nonVerifie.hidden = !s.unverified;
@@ -186,23 +213,22 @@ if (el && barre) {
     if (e.key === 'Escape' && page) { champ.value = page.url || ''; champ.blur(); }
   });
   boutons.fermer.addEventListener('click', () => { fermer(); fin(el.dataset.closed); });
-  // Alt+Left then F5: the shortcuts of the box's browser.
-  boutons.retour.addEventListener('click', () => {
-    if (!rfb) return;
-    rfb.sendKey(0xFFE9, 'AltLeft', true);
-    rfb.sendKey(0xFF51, 'ArrowLeft');
-    rfb.sendKey(0xFFE9, 'AltLeft', false);
-    rfb.focus();
-  });
-  boutons.recharger.addEventListener('click', () => {
-    if (!rfb) return;
-    rfb.sendKey(0xFFC2, 'F5');
-    rfb.focus();
-  });
+  // Without the navigation channel, Alt+Left and F5: the shortcuts of the
+  // box's browser.
+  const touches = {
+    back: () => {
+      rfb.sendKey(0xFFE9, 'AltLeft', true);
+      rfb.sendKey(0xFF51, 'ArrowLeft');
+      rfb.sendKey(0xFFE9, 'AltLeft', false);
+    },
+    reload: () => rfb.sendKey(0xFFC2, 'F5'),
+  };
   [['arriere', 'back'], ['avant', 'forward'], ['actualiser', 'reload'], ['arreter', 'stop']].forEach(([b, op]) => {
     boutons[b].addEventListener('click', () => {
-      envoyer({ op });
-      if (rfb) rfb.focus();
+      if (!rfb) return;
+      if (nav) envoyer({ op });
+      else if (touches[op]) touches[op]();
+      rfb.focus();
     });
   });
 

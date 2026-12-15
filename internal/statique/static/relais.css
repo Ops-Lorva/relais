@@ -390,7 +390,10 @@ a.cn.on:hover{background:var(--cable);color:var(--cable-ink)}
 .webecran[data-web]{padding:0}
 .webecran[data-web]>div{position:absolute;inset:0}
 .webbar{gap:8px}.webbar .webnav{display:inline-flex;gap:4px}.webbar .webnav .btn{min-width:30px;justify-content:center}
-.webmain .webbar>.in{flex:1 1 420px}
+.webmain .webbar>.webadr{position:relative;display:flex;flex:2 1 420px;min-width:0}.webmain .webbar .webadr>.in{flex:1 1 auto}
+.webbar .webadr>[data-unverified]{position:absolute;right:6px;top:50%;transform:translateY(-50%);pointer-events:none}.webbar .webadr:has(>[data-unverified]:not([hidden]))>.in{padding-right:13em}
+.webbar summary[aria-disabled=true]{pointer-events:none}
+.webbar>.hold{flex:1 0 auto;justify-content:flex-end}.webbar>.hold>[data-etat]{flex:1 1 0;width:0;min-width:0;overflow:hidden;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-height:1.2;text-align:right}
 .webbar details.menu>.card{max-height:60vh;overflow:auto;min-width:320px}.webbar details.menu .prow{border:0;padding:0;gap:6px}
 .webbar details.menu .prow .in{flex:1 1 auto;min-width:0}.webbar details.menu .prow>.btn:not(.webfav){flex:none;width:auto}
 [data-fill-question] b.ko{color:var(--ko)}
