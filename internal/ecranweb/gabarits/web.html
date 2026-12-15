@@ -1,16 +1,45 @@
 {{define "contenu"}}{{with .Donnees}}{{template "tete-boitier" .Tete}}
 <div class="webmain">
-<form class="termbar" data-web-barre>
-<input class="in" name="url" value="{{.Adresse}}" placeholder="192.168.1.1" inputmode="url" autocomplete="off" data-bwignore="true" data-1p-ignore data-lpignore="true" data-form-type="other" spellcheck="false" maxlength="2048" required list="web-adresses" aria-label="{{t "web.address"}}"{{if not .Pret}} disabled{{end}}>
+<form class="termbar webbar" data-web-barre>
+<span class="webnav" data-nav hidden>
+<button class="btn sm" type="button" data-action="arriere" title="{{t "web.back"}}" aria-label="{{t "web.back"}}" disabled>&#8592;</button>
+<button class="btn sm" type="button" data-action="avant" title="{{t "web.forward"}}" aria-label="{{t "web.forward"}}" disabled>&#8594;</button>
+<button class="btn sm" type="button" data-action="actualiser" title="{{t "web.reload"}}" aria-label="{{t "web.reload"}}">&#8635;</button>
+<button class="btn sm" type="button" data-action="arreter" title="{{t "web.stop"}}" aria-label="{{t "web.stop"}}" hidden>&#10005;</button>
+</span>
+<input class="in mono" name="url" value="{{.Adresse}}" placeholder="192.168.1.1" inputmode="url" autocomplete="off" data-bwignore="true" data-1p-ignore data-lpignore="true" data-form-type="other" spellcheck="false" maxlength="2048" required list="web-adresses" aria-label="{{t "web.address"}}"{{if not .Pret}} disabled{{end}}>
+<span class="badge ko" data-unverified hidden>{{t "web.unverified"}}</span>
 <datalist id="web-adresses">{{range .Propositions}}<option value="{{.}}">{{end}}</datalist>
 <button class="btn pri" type="submit"{{if not .Pret}} disabled{{end}}>{{t "web.open"}}</button>
+{{- if .Pret}}
+<details class="menu" data-favoris data-site="{{with .Tete.SiteID}}{{.}}{{end}}"><summary class="btn">{{t "web.bookmarks"}} <span aria-hidden="true">▾</span></summary><div class="card"><div class="plist">
+{{- if .Marquer}}<span class="prow" data-bookmark-add data-remove-label="{{t "web.bookmarks.remove"}}"><input class="in" type="text" name="bookmark_name" maxlength="100" placeholder="{{t "web.bookmarks.name"}}" aria-label="{{t "web.bookmarks.name"}}" autocomplete="off" form="web-favori"><button class="btn sm" type="button" data-action="marquer">{{t "web.bookmarks.add"}}</button></span>{{end}}
+<strong class="muted">{{t "web.bookmarks.site"}}</strong>
+<div class="plist" data-bookmarks>{{range .Favoris}}<span class="prow"><button class="btn sm webfav" type="button" data-open="{{.URL}}" title="{{.URL}}">{{.Name}}</button>{{if $.Donnees.Marquer}}<button class="btn sm" type="button" data-bookmark-remove="{{.ID}}" title="{{t "web.bookmarks.remove"}}" aria-label="{{t "web.bookmarks.remove"}}">&#215;</button>{{end}}</span>{{end}}</div>
+<span class="muted" data-bookmarks-none{{if .Favoris}} hidden{{end}}>{{t "web.bookmarks.none"}}</span>
+{{- if .Suggestions}}
+<strong class="muted">{{t "web.bookmarks.devices"}}</strong>
+{{- range .Suggestions}}<button class="btn sm webfav" type="button" data-open="{{.URL}}" title="{{.URL}}">{{.Name}} <span class="mono muted">{{.URL}}</span></button>{{end}}
+{{- end}}
+</div></div></details>
+{{- if .Saisir}}
+<details class="menu" data-identifiants hidden data-confirm="{{t "web.fill.confirm" "%s" "%s"}}" data-done="{{t "web.fill.done"}}" data-origin="{{t "web.fill.origin"}}" data-nofield="{{t "web.fill.nofield"}}" data-failed="{{t "web.fill.failed"}}"><summary class="btn">{{t "web.credentials"}} <span aria-hidden="true">▾</span></summary><div class="card"><div class="plist" data-credentials>
+{{- range .Identifiants}}<button class="btn sm webfav" type="button" data-credential="{{.ID}}" data-hosts="{{.Hotes}}" data-name="{{.Nom}}">{{.Nom}}</button>{{else}}<span class="muted">{{t "web.credentials.none"}}</span>{{end}}
+</div></div></details>
+{{- end}}
+{{- end}}
 <div class="r hold"><span data-etat></span>
 <button class="btn sm" type="button" data-action="retour" hidden>{{t "web.back"}}</button>
 <button class="btn sm" type="button" data-action="recharger" hidden>{{t "web.reload"}}</button>
 <button class="btn sm" type="button" data-action="fermer" hidden>{{t "web.close"}}</button></div>
 </form>
 {{- if .Pret}}
-<div class="webecran" data-web data-boitier="{{.Tete.ID}}" data-opening="{{t "web.opening"}}" data-closed="{{t "web.end.closed"}}" data-failed="{{t "web.end.unavailable"}}"></div>
+<div class="webecran" data-web data-boitier="{{.Tete.ID}}" data-opening="{{t "web.opening"}}" data-closed="{{t "web.end.closed"}}" data-failed="{{t "web.end.unavailable"}}" data-refused="{{t "web.refused"}}"></div>
+<dialog class="dlg" data-fill-dialog><form method="dialog">
+<header><h3>{{t "web.credentials"}}</h3></header>
+<div class="corps"><p data-fill-question></p></div>
+<footer><div class="r"><button class="btn" type="submit" value="non">{{t "web.fill.cancel"}}</button><button class="btn pri" type="submit" value="oui">{{t "web.fill.go"}}</button></div></footer>
+</form></dialog>
 {{- else}}
 <div class="webecran"><span class="badge ko">{{if .HorsLigne}}{{t "ui.device.offline" (depuis .Tete.VuLe)}}{{else}}{{t "web.end.agent_outdated"}}{{end}}</span></div>
 {{- end}}

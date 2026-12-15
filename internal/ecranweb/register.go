@@ -2,17 +2,23 @@
 // browser on the box, or in relais-screen next to the hub when
 // RELAIS_SCREEN_SOCKET is set (engine.go), whose screen is displayed here
 // (RFB): nothing of the device is loaded by the technician's browser, and
-// neither the box nor the hub keeps a profile or a password.
+// neither the box nor the hub keeps a profile or a password. With
+// relais-screen's control channel, the tab also gets an address bar, the
+// history buttons, the site's credentials typed by the hub (nav.go) and
+// the site's bookmarks.
 package ecranweb
 
 import (
 	"context"
 	"embed"
 	"net/http"
+	"net/netip"
 	"sync"
 
 	"github.com/Ops-Lorva/relais/internal/acces"
 	"github.com/Ops-Lorva/relais/internal/app"
+	"github.com/Ops-Lorva/relais/internal/auth"
+	"github.com/Ops-Lorva/relais/internal/droits"
 	"github.com/Ops-Lorva/relais/internal/i18n"
 	"github.com/Ops-Lorva/relais/internal/ui"
 )
@@ -32,8 +38,12 @@ func Register(mux *http.ServeMux, d *app.Deps) {
 func register(mux *http.ServeMux, d *app.Deps, hub *hubScreen) {
 	e := &ecrans{d: d, ouverts: map[*ecran]struct{}{}, hub: hub}
 	acces.Enregistrer(e)
+	d.Evenements.Abonner(e.deplace)
 	mux.HandleFunc("GET /devices/{id}/web", e.page)
 	mux.HandleFunc("GET /ws/web", e.servir())
+	mux.HandleFunc("GET /ws/web/nav", e.servirNav)
+	mux.HandleFunc("POST /devices/{id}/web/fill", e.boitierVu(auth.Droit(auth.Droit(auth.ExigerElevation(d, e.remplir),
+		droits.IdentifiantsVoir), droits.WebOuvrir)))
 }
 
 //go:embed gabarits
@@ -59,6 +69,19 @@ type ecrans struct {
 type ecran struct {
 	utilisateurID, boitierID int64
 	fermer                   func(cle string)
+	// utilisateur: the account's name; onglet: the id of the tab that
+	// opened it (empty for an older page); site: the box's site at the
+	// opening.
+	utilisateur string
+	onglet      string
+	site        *int64
+	// nav: the control channel, nil without (screen of the box, older
+	// relais-screen); seuls: the hosts its browser is bound to (nil:
+	// web.libre); toucher records an activity; fin is closed at its end.
+	nav     *navigation
+	seuls   []netip.AddrPort
+	toucher func()
+	fin     chan struct{}
 }
 
 var _ acces.Fermeur = (*ecrans)(nil)

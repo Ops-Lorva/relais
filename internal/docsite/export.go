@@ -329,6 +329,26 @@ func ecrireClasseur(w http.ResponseWriter, r *http.Request, d *app.Deps, s site,
 		}
 	}
 
+	// The web bookmarks of the site go with the devices too.
+	if choix["equipements"] {
+		l, err := WebBookmarks(ctx, d, s.ID)
+		if err != nil {
+			erreurInterne(w, r, err)
+			return
+		}
+		if len(l) > 0 {
+			f := c.Feuille(t("sitedoc.bookmark.sheet"), 30, 50)
+			f.Onglet = ongletEquipements
+			retour(f)
+			var lignes [][]classeur.Cellule
+			for _, x := range l {
+				lignes = append(lignes, []classeur.Cellule{classeur.T(x.Name), classeur.T(x.URL)})
+			}
+			f.Table([]string{t("sitedoc.bookmark.name"), t("sitedoc.bookmark.url")}, lignes)
+			autres = append(autres, []classeur.Cellule{vers(f, f.Nom), classeur.N(len(l))})
+		}
+	}
+
 	// brassage writes the documented ports of the devices of l into the
 	// sheet returned by feuille, requested if there is a line to write;
 	// returns the number of lines written.

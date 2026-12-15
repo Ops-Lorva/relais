@@ -41,6 +41,51 @@ One connection is one session:
 Reasons: `busy` (every slot taken, see `RELAIS_SCREEN_MAX`), `invalid
 request`, `browser unavailable`, `start failed`.
 
+A ready answer may announce features: `{"features": ["control"]}`. An
+older relais-screen answers `{}`; an older hub ignores the field.
+
+## Control channel (feature `control`)
+
+The hub opens a second connection to `screen.sock` whose request line
+is `{"control": "<token>"}`, the token of a running session. Answer:
+`{}`, or `{"error": "invalid request"}` for an unknown token. Then JSON
+lines both ways (16 KiB at most each) until either end closes; the
+channel ends with its session.
+
+relais-screen to hub:
+
+- `{"state": {"url": "...", "back": true, "forward": false, "loading":
+  false, "unverified": true}}`: the page in front (the last tab opened
+  that is still there), sent at once and at each change: navigation,
+  redirection, history API, anchor, loading, certificate. `url` is cut to
+  2048 bytes; `unverified`: an https page whose certificate failed
+  verification (accepted, see `--ignore-certificate-errors`).
+- `{"fill": "done" | "origin" | "nofield"}`: result of the last fill.
+
+Hub to relais-screen: `{"op": "back" | "forward" | "reload" | "stop"}`,
+`{"op": "navigate", "url": "..."}` (canonical `agentproto.CibleWeb`
+address), `{"op": "fill", "origin": "https://192.168.1.1", "user":
+"...", "password": "..."}`. A malformed or refused command ends the
+channel.
+
+relais-screen drives Chromium through `--remote-debugging-pipe`
+(descriptors 3 and 4, held by relais-screen only: no port, nothing a
+page or another session reaches). A fill runs in an isolated world of
+the page in front: it checks `location.origin` against `origin`, then
+types into the focused or first visible password field and the text
+field before it, of the page or of a frame of the same origin.
+
+On the hub, the Web tab names each screen with a random id (`?screen=`
+of `/ws/web`) and opens `/ws/web/nav?device=<id>&screen=<id>` (same
+account, same tab), which relays the states and the buttons; a typed
+address follows the opening's rules. `POST /devices/{id}/web/fill`
+(`identifiants.voir`, `web.ouvrir`, elevation) types a credential of the
+box's site into the page, if its origin is still the one the technician
+confirmed; journal `journal.web_credential_filled` (credential, site,
+origin, box), never the value. The passwords typed in a screen are
+masked in the addresses it reports. A screen without the feature (box
+engine, older relais-screen) keeps the plain bar.
+
 A connection closed before its request line gets no answer and leaves no
 log: the hub opens one to check that relais-screen answers.
 
@@ -84,7 +129,14 @@ cuts all its connections.
 ## Limits of a session
 
 - Chromium keeps its sandbox: never `--no-sandbox`.
-- Its profile is new for each session and thrown away with the directory.
+- Its profile is new for each session and thrown away with the directory:
+  nothing persists from one screen to the next (cookies, storage,
+  history, tabs). Its `Preferences` and the image's managed policy turn
+  the password manager and autofill off.
+- The managed policy blocks `devtools://` pages, and relais-screen closes
+  any developer tools window. `DeveloperToolsAvailability: 2` is not used:
+  it also refuses the DevTools pipe.
+- A box moved to another site ends its screen at once (`web.end.moved`).
 - A session whose processes use more than 768 MiB of anonymous and shared
   memory (`RssAnon` + `RssShmem`) is killed. File-backed pages are not
   counted: Chromium's binary is mapped by each of its processes.

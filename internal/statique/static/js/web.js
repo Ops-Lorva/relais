@@ -1,12 +1,22 @@
-// A box's Web tab: screen of a browser of the box opened on the
-// page of a device, displayed by noVNC. [data-web] (attributes
-// data-boitier and translated labels data-opening, data-closed,
-// data-failed) receives the screen; the [data-web-barre] form carries
-// the address (url field), the state ([data-etat]) and the buttons
-// [data-action="retour|recharger|fermer"]. Opening first requests an
-// elevation token from elevation.js, passed as a subprotocol of /ws/web.
-// An end signalled by the hub arrives as close code 4000, its reason
-// already translated.
+// A box's Web tab: screen of a browser of the box, or of relais-screen
+// next to the hub, opened on the page of a device, displayed by noVNC.
+// [data-web] (attributes data-boitier and translated labels data-opening,
+// data-closed, data-failed, data-refused) receives the screen; the
+// [data-web-barre] form carries the address (url field), the state
+// ([data-etat]) and the buttons [data-action="retour|recharger|fermer"].
+// Opening first requests an elevation token from elevation.js, passed as
+// a subprotocol of /ws/web. An end signalled by the hub arrives as close
+// code 4000, its reason already translated.
+//
+// Each opening names its screen with a random id (?screen=); when the hub
+// serves its navigation channel (/ws/web/nav, relais-screen's control),
+// the bar becomes the screen's: the address of the page in front, scheme
+// included, follows every navigation; [data-nav] (back, forward, reload,
+// stop) and [data-identifiants] (the site's credentials, typed by the hub
+// after a confirmation that names the target host) show up, the keyboard
+// buttons hide. Without it (screen of the box, older relais-screen), the
+// bar stays as before. [data-favoris] opens the site's bookmarks and the
+// addresses of its devices, and adds the page in front.
 import RFB from '../vendor/novnc/core/rfb.js';
 
 const el = document.querySelector('[data-web]');
@@ -15,13 +25,47 @@ if (el && barre) {
   const champ = barre.elements.url;
   const etat = barre.querySelector('[data-etat]');
   const boutons = {};
-  ['retour', 'recharger', 'fermer'].forEach((a) => { boutons[a] = barre.querySelector('[data-action="' + a + '"]'); });
+  ['retour', 'recharger', 'fermer', 'arriere', 'avant', 'actualiser', 'arreter'].forEach((a) => {
+    boutons[a] = barre.querySelector('[data-action="' + a + '"]');
+  });
+  const groupeNav = barre.querySelector('[data-nav]');
+  const nonVerifie = barre.querySelector('[data-unverified]');
+  const favoris = barre.querySelector('[data-favoris]');
+  const identifiants = barre.querySelector('[data-identifiants]');
+  const dialogue = document.querySelector('[data-fill-dialog]');
   let rfb = null;
   let connecte = false;
+  // nav: the navigation channel of the current screen; page: its state.
+  let nav = null;
+  let page = null;
+  let onglet = '';
 
-  const montrer = (oui) => { Object.values(boutons).forEach((b) => { b.hidden = !oui; }); };
+  const montrer = (oui) => {
+    boutons.fermer.hidden = !oui;
+    const legacy = oui && !nav;
+    boutons.retour.hidden = !legacy;
+    boutons.recharger.hidden = !legacy;
+    groupeNav.hidden = !(oui && nav);
+    if (identifiants) identifiants.hidden = !(oui && nav);
+    if (!(oui && nav)) nonVerifie.hidden = true;
+  };
+
+  const nouvelId = () => {
+    const b = new Uint8Array(16);
+    crypto.getRandomValues(b);
+    return Array.from(b, (x) => x.toString(16).padStart(2, '0')).join('');
+  };
+
+  function fermerNav() {
+    if (!nav) return;
+    const n = nav;
+    nav = null;
+    page = null;
+    try { n.close(); } catch (e) { /* already closed */ }
+  }
 
   function fermer() {
+    fermerNav();
     if (!rfb) return;
     const r = rfb;
     rfb = null;
@@ -29,6 +73,7 @@ if (el && barre) {
   }
 
   function fin(texte) {
+    fermerNav();
     rfb = null;
     connecte = false;
     montrer(false);
@@ -36,16 +81,60 @@ if (el && barre) {
     el.replaceChildren();
   }
 
+  // afficher shows the state of the page in front.
+  function afficher(s) {
+    page = s;
+    // Not while the technician types an address.
+    if (document.activeElement !== champ) champ.value = s.url || '';
+    boutons.arriere.disabled = !s.back;
+    boutons.avant.disabled = !s.forward;
+    boutons.arreter.hidden = !s.loading;
+    boutons.actualiser.hidden = !!s.loading;
+    nonVerifie.hidden = !s.unverified;
+  }
+
+  function envoyer(m) {
+    if (nav && nav.readyState === WebSocket.OPEN) nav.send(JSON.stringify(m));
+  }
+
+  // brancher opens the navigation channel of the screen of id.
+  function brancher(id) {
+    const url = (location.protocol === 'https:' ? 'wss:' : 'ws:') + '//' + location.host + '/ws/web/nav?device=' +
+      encodeURIComponent(el.dataset.boitier) + '&screen=' + encodeURIComponent(id);
+    const ws = new WebSocket(url);
+    ws.addEventListener('open', () => {
+      if (onglet !== id || !rfb) { ws.close(); return; }
+      nav = ws;
+      montrer(true);
+    });
+    ws.addEventListener('message', (e) => {
+      if (nav !== ws) return;
+      let m;
+      try { m = JSON.parse(e.data); } catch (err) { return; }
+      if (m.state) afficher(m.state);
+      if (m.reopen) ouvrir(m.reopen);
+      if (m.refused) etat.textContent = el.dataset.refused;
+    });
+    ws.addEventListener('close', () => {
+      if (nav !== ws) return;
+      nav = null;
+      page = null;
+      if (rfb) montrer(true);
+    });
+  }
+
   function ouvrir(adresse) {
     fermer();
     el.replaceChildren();
     etat.textContent = el.dataset.opening;
+    onglet = nouvelId();
+    const id = onglet;
     const elevation = window.RelaisElevation ? window.RelaisElevation.obtenir() : Promise.resolve('');
     elevation.then((jeton) => {
       const r = el.getBoundingClientRect();
       const url = (location.protocol === 'https:' ? 'wss:' : 'ws:') + '//' + location.host + '/ws/web?device=' +
         encodeURIComponent(el.dataset.boitier) + '&url=' + encodeURIComponent(adresse) +
-        '&w=' + Math.round(r.width) + '&h=' + Math.round(r.height);
+        '&w=' + Math.round(r.width) + '&h=' + Math.round(r.height) + '&screen=' + id;
       // The elevation token goes as a subprotocol, never in the address.
       const ws = jeton ? new WebSocket(url, ['relais', 'relais.elevation.' + jeton]) : new WebSocket(url);
       const moi = new RFB(el, ws, {});
@@ -59,6 +148,7 @@ if (el && barre) {
         connecte = true;
         etat.textContent = '';
         montrer(true);
+        brancher(id);
         moi.focus();
       });
       ws.addEventListener('close', (e) => {
@@ -73,10 +163,27 @@ if (el && barre) {
     }, () => { etat.textContent = ''; });
   }
 
+  // aller goes to an address: in the screen when it has its channel,
+  // otherwise in a new screen.
+  function aller(a) {
+    if (nav && rfb) {
+      etat.textContent = '';
+      envoyer({ op: 'navigate', url: a });
+      if (rfb) rfb.focus();
+    } else {
+      ouvrir(a);
+    }
+  }
+
   barre.addEventListener('submit', (e) => {
     e.preventDefault();
     const a = champ.value.trim();
-    if (a) ouvrir(a);
+    if (a) aller(a);
+    champ.blur();
+  });
+  champ.addEventListener('blur', () => { if (page && nav) champ.value = page.url || ''; });
+  champ.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && page) { champ.value = page.url || ''; champ.blur(); }
   });
   boutons.fermer.addEventListener('click', () => { fermer(); fin(el.dataset.closed); });
   // Alt+Left then F5: the shortcuts of the box's browser.
@@ -92,6 +199,130 @@ if (el && barre) {
     rfb.sendKey(0xFFC2, 'F5');
     rfb.focus();
   });
+  [['arriere', 'back'], ['avant', 'forward'], ['actualiser', 'reload'], ['arreter', 'stop']].forEach(([b, op]) => {
+    boutons[b].addEventListener('click', () => {
+      envoyer({ op });
+      if (rfb) rfb.focus();
+    });
+  });
+
+  // Bookmarks.
+  if (favoris) {
+    const liste = favoris.querySelector('[data-bookmarks]');
+    const aucun = favoris.querySelector('[data-bookmarks-none]');
+    const ajout = favoris.querySelector('[data-bookmark-add]');
+    const base = '/sites/' + encodeURIComponent(favoris.dataset.site) + '/web-bookmarks';
+    const poster = (url, corps) => fetch(url, {
+      method: 'POST', credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded', Accept: 'application/json' },
+      body: new URLSearchParams(corps || {}).toString(),
+    });
+    const ligne = (b) => {
+      const l = document.createElement('span');
+      l.className = 'prow';
+      const o = document.createElement('button');
+      o.type = 'button';
+      o.className = 'btn sm webfav';
+      o.dataset.open = b.url;
+      o.title = b.url;
+      o.textContent = b.name;
+      l.append(o);
+      if (ajout) {
+        const x = document.createElement('button');
+        x.type = 'button';
+        x.className = 'btn sm';
+        x.dataset.bookmarkRemove = b.id;
+        x.textContent = '×';
+        x.title = ajout.dataset.removeLabel;
+        x.setAttribute('aria-label', ajout.dataset.removeLabel);
+        l.append(x);
+      }
+      return l;
+    };
+    favoris.addEventListener('click', (e) => {
+      const o = e.target.closest('[data-open]');
+      if (o) {
+        favoris.open = false;
+        champ.value = o.dataset.open;
+        aller(o.dataset.open);
+        return;
+      }
+      const x = e.target.closest('[data-bookmark-remove]');
+      if (x) {
+        poster(base + '/' + encodeURIComponent(x.dataset.bookmarkRemove) + '/retire').then((r) => {
+          if (!r.ok) return;
+          x.closest('.prow').remove();
+          aucun.hidden = !!liste.querySelector('.prow');
+        });
+        return;
+      }
+      if (e.target.closest('[data-action="marquer"]')) marquer();
+    });
+    const marquer = () => {
+      const adresse = page && page.url ? page.url : champ.value.trim();
+      if (!adresse) return;
+      const nom = ajout.querySelector('input');
+      poster(base, { name: nom.value.trim(), url: adresse }).then((r) => r.json().catch(() => ({})).then((j) => {
+        if (!r.ok || !j.id) { etat.textContent = j.error || el.dataset.refused; return; }
+        liste.append(ligne(j));
+        aucun.hidden = true;
+        nom.value = '';
+      })).catch(() => {});
+    };
+    if (ajout) {
+      ajout.querySelector('input').addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') { e.preventDefault(); marquer(); }
+      });
+    }
+  }
+
+  // Credentials: those of the device of the page first.
+  if (identifiants && dialogue) {
+    const liste = identifiants.querySelector('[data-credentials]');
+    identifiants.addEventListener('toggle', () => {
+      if (!identifiants.open || !page) return;
+      let hote = '';
+      try { hote = new URL(page.url).hostname.replace(/^\[|\]$/g, ''); } catch (err) { /* not an address */ }
+      const tous = Array.from(liste.querySelectorAll('[data-credential]'));
+      tous.forEach((b) => { b.classList.toggle('pri', !!hote && b.dataset.hosts.split(' ').includes(hote)); });
+      tous.sort((a, b) => Number(b.classList.contains('pri')) - Number(a.classList.contains('pri')));
+      liste.append(...tous);
+    });
+    liste.addEventListener('click', (e) => {
+      const b = e.target.closest('[data-credential]');
+      if (!b || !page || !nav) return;
+      identifiants.open = false;
+      let origine = '';
+      try {
+        const u = new URL(page.url);
+        if (u.protocol === 'http:' || u.protocol === 'https:') origine = u.origin;
+      } catch (err) { /* not an address */ }
+      if (!origine) { etat.textContent = identifiants.dataset.nofield; return; }
+      const morceaux = identifiants.dataset.confirm.split('%s');
+      dialogue.querySelector('[data-fill-question]').textContent =
+        morceaux[0] + b.dataset.name + (morceaux[1] || '') + origine + (morceaux[2] || '');
+      const id = onglet;
+      dialogue.returnValue = '';
+      dialogue.addEventListener('close', () => {
+        if (dialogue.returnValue !== 'oui' || id !== onglet) { if (rfb) rfb.focus(); return; }
+        const corps = new URLSearchParams({ screen: id, credential: b.dataset.credential, origin: origine });
+        const options = {
+          method: 'POST', credentials: 'same-origin', body: corps.toString(),
+          headers: { 'Content-Type': 'application/x-www-form-urlencoded', Accept: 'application/json' },
+        };
+        const f = window.RelaisElevation ? window.RelaisElevation.fetch : fetch;
+        f('/devices/' + encodeURIComponent(el.dataset.boitier) + '/web/fill', options)
+          .then((r) => r.json().catch(() => ({})))
+          .then((j) => {
+            const textes = { done: identifiants.dataset.done, origin: identifiants.dataset.origin, nofield: identifiants.dataset.nofield };
+            etat.textContent = textes[j.fill] || identifiants.dataset.failed;
+            if (rfb) rfb.focus();
+          }, () => { etat.textContent = identifiants.dataset.failed; });
+      }, { once: true });
+      dialogue.showModal();
+    });
+  }
+
   window.addEventListener('pagehide', fermer);
   if (champ.value.trim()) ouvrir(champ.value.trim());
 }

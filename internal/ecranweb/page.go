@@ -1,17 +1,22 @@
 package ecranweb
 
 import (
+	"context"
 	"errors"
 	"log"
 	"net/http"
+	"slices"
 	"strconv"
+	"strings"
 
 	"github.com/Ops-Lorva/relais/internal/agentproto"
 	"github.com/Ops-Lorva/relais/internal/app"
 	"github.com/Ops-Lorva/relais/internal/connexions"
+	"github.com/Ops-Lorva/relais/internal/docsite"
 	"github.com/Ops-Lorva/relais/internal/droits"
 	"github.com/Ops-Lorva/relais/internal/fiche"
 	"github.com/Ops-Lorva/relais/internal/i18n"
+	"github.com/Ops-Lorva/relais/internal/identifiants"
 	"github.com/Ops-Lorva/relais/internal/ui"
 )
 
@@ -25,6 +30,25 @@ type vuePage struct {
 	Adresse string
 	// Propositions: the box's gateway and declared addresses.
 	Propositions []string
+	// Favoris: the site's bookmarks; Suggestions: the web addresses of its
+	// device sheets not already bookmarked; Marquer: the account may add
+	// and remove bookmarks (site.documenter).
+	Favoris, Suggestions []docsite.WebBookmark
+	Marquer              bool
+	// Saisir: the account may have the site's credentials typed
+	// (identifiants.voir); Identifiants: those holding a password, names
+	// only.
+	Saisir       bool
+	Identifiants []choixIdentifiant
+}
+
+// choixIdentifiant is a credential the screen can type: its name, and the
+// addresses of the device sheets it is attached to, offered first on
+// their pages.
+type choixIdentifiant struct {
+	ID    int64
+	Nom   string
+	Hotes string
 }
 
 // page serves GET /devices/{id}/web[?url=<adresse>].
@@ -74,5 +98,53 @@ func (e *ecrans) page(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
+	if t.SiteID != nil {
+		e.site(ctx, u, *t.SiteID, &v)
+	}
 	ui.Afficher(w, r, gabarits, "web", ui.Page{Titre: t.Nom + " · " + i18n.TC(ctx, "web.title"), Nav: "boitiers", Donnees: v})
+}
+
+// site fills in the bookmarks and the credentials of site id; a read
+// error leaves them out, logged.
+func (e *ecrans) site(ctx context.Context, u *app.Utilisateur, id int64, v *vuePage) {
+	l, err := docsite.WebBookmarks(ctx, e.d, id)
+	if err != nil {
+		log.Printf("ecranweb: bookmarks of site %d: %v", id, err)
+	}
+	v.Favoris = l
+	v.Marquer = u.Peut(droits.SiteDocumenter)
+	sugg, err := docsite.WebSuggestions(ctx, e.d, id)
+	if err != nil {
+		log.Printf("ecranweb: devices of site %d: %v", id, err)
+	}
+	for _, s := range sugg {
+		if !slices.ContainsFunc(l, func(b docsite.WebBookmark) bool { return b.URL == s.URL }) {
+			v.Suggestions = append(v.Suggestions, s)
+		}
+	}
+	if !u.Peut(droits.IdentifiantsVoir) {
+		return
+	}
+	choix, err := identifiants.FillChoices(ctx, e.d, u, id)
+	if err != nil {
+		log.Printf("ecranweb: credentials of site %d: %v", id, err)
+		return
+	}
+	hotes := map[int64][]string{}
+	if eqs, err := docsite.Equipements(ctx, e.d, id); err == nil {
+		for _, q := range eqs {
+			if q.IdentifiantID == 0 {
+				continue
+			}
+			for _, a := range append(append([]docsite.Interface{{Adresse: q.Adresse}}, q.Interfaces...), q.AdressesPorts...) {
+				if a.Adresse != "" && !slices.Contains(hotes[q.IdentifiantID], a.Adresse) {
+					hotes[q.IdentifiantID] = append(hotes[q.IdentifiantID], a.Adresse)
+				}
+			}
+		}
+	}
+	v.Saisir = true
+	for _, c := range choix {
+		v.Identifiants = append(v.Identifiants, choixIdentifiant{ID: c.ID, Nom: c.Name, Hotes: strings.Join(hotes[c.ID], " ")})
+	}
 }

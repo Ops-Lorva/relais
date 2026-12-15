@@ -31,13 +31,20 @@ import (
 
 // fakeScreen plays relais-screen on a Unix socket: it reads the request,
 // answers reason (empty: ready), then sends the RFB banner and echoes.
+// With control, it announces the control channel and serves it: the
+// first state is the page opened, a navigation becomes the new state, a
+// fill answers fill.
 type fakeScreen struct {
 	ln net.Listener
 
 	mu       sync.Mutex
 	reason   string
+	control  bool
+	fill     string
 	requests []screenproto.Request
 	conns    []net.Conn
+	commands []screenproto.Command
+	controls map[string]net.Conn
 }
 
 func newFakeScreen(t *testing.T) *fakeScreen {
@@ -78,17 +85,84 @@ func (f *fakeScreen) serve(c net.Conn) {
 	if err != nil {
 		return
 	}
+	if req.Control != "" {
+		f.serveControl(c, r, req.Control)
+		return
+	}
 	f.mu.Lock()
 	f.requests = append(f.requests, req)
 	f.conns = append(f.conns, c)
-	reason := f.reason
+	reason, control := f.reason, f.control
 	f.mu.Unlock()
-	screenproto.WriteResponse(c, reason)
+	if control && reason == "" {
+		screenproto.WriteReady(c, screenproto.FeatureControl)
+	} else {
+		screenproto.WriteResponse(c, reason)
+	}
 	if reason != "" {
 		return
 	}
 	io.WriteString(c, "RFB 003.008\n")
 	io.Copy(c, r)
+}
+
+func (f *fakeScreen) serveControl(c net.Conn, r *bufio.Reader, token string) {
+	f.mu.Lock()
+	var url string
+	for _, q := range f.requests {
+		if q.Token == token {
+			url = q.URL
+		}
+	}
+	if url == "" || !f.control {
+		f.mu.Unlock()
+		screenproto.WriteResponse(c, screenproto.ReasonInvalid)
+		return
+	}
+	if f.controls == nil {
+		f.controls = map[string]net.Conn{}
+	}
+	f.controls[token] = c
+	f.conns = append(f.conns, c)
+	f.mu.Unlock()
+	screenproto.WriteReady(c)
+	f.state(token, screenproto.State{URL: url})
+	for {
+		cmd, err := screenproto.ReadCommand(r)
+		if err != nil {
+			return
+		}
+		f.mu.Lock()
+		f.commands = append(f.commands, cmd)
+		fill := f.fill
+		f.mu.Unlock()
+		switch cmd.Op {
+		case screenproto.OpNavigate:
+			f.state(token, screenproto.State{URL: cmd.URL, Back: true})
+		case screenproto.OpFill:
+			if fill == "" {
+				fill = screenproto.FillDone
+			}
+			f.mu.Lock()
+			screenproto.WriteEvent(c, screenproto.Event{Fill: fill})
+			f.mu.Unlock()
+		}
+	}
+}
+
+// state sends a state on the control channel of token's session.
+func (f *fakeScreen) state(token string, s screenproto.State) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if c := f.controls[token]; c != nil {
+		screenproto.WriteEvent(c, screenproto.Event{State: &s})
+	}
+}
+
+func (f *fakeScreen) received() []screenproto.Command {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return append([]screenproto.Command(nil), f.commands...)
 }
 
 func (f *fakeScreen) sessions() []screenproto.Request {
@@ -185,9 +259,17 @@ func (b *hubBench) get(u *app.Utilisateur, path string) *httptest.ResponseRecord
 // a session opened by passkey (exempt from elevation).
 func (b *hubBench) server(t *testing.T, u *app.Utilisateur) *httptest.Server {
 	t.Helper()
+	srv, _ := b.serverFactor(t, u, "passkey")
+	return srv
+}
+
+// serverFactor is server with a session opened with factor; it also
+// returns the session's token.
+func (b *hubBench) serverFactor(t *testing.T, u *app.Utilisateur, factor string) (*httptest.Server, string) {
+	t.Helper()
 	token := fmt.Sprintf("session-%d-%d", u.ID, time.Now().UnixNano())
-	if _, err := b.d.DB.Exec(`INSERT INTO sessions_web (jeton_hash, utilisateur_id, cree_le, expire_le, etat, facteur) VALUES (?, ?, ?, ?, 'ok', 'passkey')`,
-		store.HashJeton(token), u.ID, time.Now().Unix(), time.Now().Add(time.Hour).Unix()); err != nil {
+	if _, err := b.d.DB.Exec(`INSERT INTO sessions_web (jeton_hash, utilisateur_id, cree_le, expire_le, etat, facteur) VALUES (?, ?, ?, ?, 'ok', ?)`,
+		store.HashJeton(token), u.ID, time.Now().Unix(), time.Now().Add(time.Hour).Unix(), factor); err != nil {
 		t.Fatal(err)
 	}
 	inner := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -200,7 +282,7 @@ func (b *hubBench) server(t *testing.T, u *app.Utilisateur) *httptest.Server {
 		h.ServeHTTP(w, r)
 	}))
 	t.Cleanup(srv.Close)
-	return srv
+	return srv, token
 }
 
 // open dials the screen of box id on address; the HTTP status when the

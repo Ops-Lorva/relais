@@ -43,6 +43,14 @@ The page is not loaded in your browser. A Chromium runs on the box, and the hub 
 - **Certificates**: self-signed device certificates are accepted without a warning.
 - **Nothing is kept**: the browser starts on an empty profile, discarded on close along with typed passwords, cookies and downloads.
 - **One screen at a time** per box. It closes after 30 minutes without keyboard or mouse, and after 8 hours at the latest.
+- **Moved box**: when the box goes to another site (or back to the office), its screen closes at once, with its cookies, storage and history.
+
+When the screen is rendered next to the hub (`relais-screen`), the bar is the screen's own:
+
+- the address field shows the full address of the page, `http://` or `https://` included, and follows every page change (redirection, link, page that changes its address by itself); "Certificate not verified" marks an https page whose certificate the browser could not check;
+- ←, →, ↻ (✕ while a page loads) act on that browser; an address typed there opens in the same screen;
+- **Bookmarks** lists the site's bookmarks, the same for every box and every account of the site, and the addresses of its device sheets. "Add this page" and × need the "Document the site" right;
+- **Credentials** (with the "View passwords" right, under elevation like Show) lists the site's credentials holding a password, those attached to the device of the page first. After a confirmation that names the target address, the hub types the user name and password into the page's login form. The password never reaches your browser; the journal records who, which credential and which address, never the value.
 - **Log**: each opening is written to the box log, with the target address. The screen is not recorded.
 
 Opening a screen requires a recent second factor, like a terminal. The box needs Chromium and `tigervnc-standalone-server`: the install script sets them up. On a small box (1 GB of memory), heavy interfaces are slow; the browser is capped at 512 MB so it never disturbs the agent.

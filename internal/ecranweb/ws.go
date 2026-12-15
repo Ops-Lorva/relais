@@ -53,7 +53,7 @@ var raisons = map[string]string{
 	"type de flux non servi":       "web.end.agent_outdated",
 }
 
-// servir serves GET /ws/web?device=<id>&url=<adresse>[&w=<px>&h=<px>]:
+// servir serves GET /ws/web?device=<id>&url=<adresse>[&w=<px>&h=<px>][&screen=<tab>]:
 // the RFB stream of the screen of a browser on the box, or in relais-screen
 // (engine.go), opened on the address, as binary messages in both
 // directions. A lite box without the hub's engine is refused (409). The session must be
@@ -135,9 +135,27 @@ func (e *ecrans) servir() http.HandlerFunc {
 				arreter()
 			})
 		}
-		x := &ecran{utilisateurID: u.ID, boitierID: id, fermer: terminer}
+		var dernier atomic.Int64
+		dernier.Store(time.Now().UnixNano())
+		x := &ecran{utilisateurID: u.ID, boitierID: id, fermer: terminer, utilisateur: u.Nom, site: site, seuls: seuls,
+			toucher: func() { dernier.Store(time.Now().UnixNano()) }, fin: make(chan struct{})}
+		if tabID.MatchString(q.Get("screen")) {
+			x.onglet = q.Get("screen")
+		}
+		if hs, ok := flux.(*hubStream); ok {
+			x.nav = hs.nav
+		}
 		e.ajouter(x)
 		defer e.retirer(x)
+		defer close(x.fin)
+		// A move between the reading of the site and the registration
+		// would not have closed it.
+		var maintenant *int64
+		if err := e.d.DB.QueryRowContext(ctx, `SELECT site_id FROM boitiers WHERE id = ?`, id).Scan(&maintenant); err != nil ||
+			(maintenant == nil) != (site == nil) || maintenant != nil && *maintenant != *site {
+			terminer("web.end.moved")
+			return
+		}
 
 		hote := cible
 		if p, err := url.Parse(cible); err == nil {
@@ -148,9 +166,6 @@ func (e *ecrans) servir() http.HandlerFunc {
 		}
 		e.d.Evenements.Publier(evenements.Evenement{Type: evenements.TerminalOuvert, Quand: time.Now(), BoitierID: &id,
 			ActeurID: &u.ID, Acteur: u.Nom, Detail: map[string]string{"type": "web", "adresse": hote, "engine": engine}})
-
-		var dernier atomic.Int64
-		dernier.Store(time.Now().UnixNano())
 
 		// Box → browser.
 		go func() {

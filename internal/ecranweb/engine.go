@@ -8,6 +8,7 @@ import (
 	"log"
 	"net"
 	"net/netip"
+	"slices"
 	"sync"
 	"time"
 
@@ -188,8 +189,9 @@ func (h *hubScreen) open(ctx context.Context, box int64, url string, width, heig
 	c.SetDeadline(time.Now().Add(screenReady))
 	r := bufio.NewReader(c)
 	err = screenproto.WriteRequest(c, screenproto.Request{URL: url, Width: width, Height: height, Token: s.Token()})
+	var features []string
 	if err == nil {
-		err = screenproto.ReadResponse(r)
+		features, err = screenproto.ReadReady(r)
 	}
 	if err != nil {
 		c.Close()
@@ -199,7 +201,15 @@ func (h *hubScreen) open(ctx context.Context, box int64, url string, width, heig
 		return fail(errScreenDown)
 	}
 	c.SetDeadline(time.Time{})
-	return &hubStream{Conn: c, r: r, end: func() { s.Close(); h.release(box) }}, nil
+	st := &hubStream{Conn: c, r: r, end: func() { s.Close(); h.release(box) }}
+	// The control channel is a plus: an older relais-screen, or one that
+	// fails to give it, still serves the screen.
+	if slices.Contains(features, screenproto.FeatureControl) {
+		if st.nav, err = openNavigation(ctx, h.socket, s.Token()); err != nil {
+			log.Printf("ecranweb: control of the screen of box %d: %v", box, err)
+		}
+	}
+	return st, nil
 }
 
 // hubStream is the RFB stream of a screen of relais-screen; closing it
@@ -209,11 +219,16 @@ type hubStream struct {
 	r    *bufio.Reader
 	end  func()
 	once sync.Once
+	// nav: the control channel, nil without.
+	nav *navigation
 }
 
 func (s *hubStream) Read(b []byte) (int, error) { return s.r.Read(b) }
 
 func (s *hubStream) Close() error {
+	if s.nav != nil {
+		s.nav.close()
+	}
 	err := s.Conn.Close()
 	s.once.Do(s.end)
 	return err

@@ -15,7 +15,6 @@ import (
 	"github.com/Ops-Lorva/relais/internal/agentproto"
 	"github.com/Ops-Lorva/relais/internal/app"
 	"github.com/Ops-Lorva/relais/internal/i18n"
-	"github.com/Ops-Lorva/relais/internal/ui"
 )
 
 // Bounds of the web bookmarks of a site.
@@ -156,7 +155,7 @@ func retireWebBookmark(ctx context.Context, d *app.Deps, u *app.Utilisateur, s s
 }
 
 // webBookmarkAdd serves POST /sites/{id}/web-bookmarks (name, url),
-// from the Web tab: the bookmark in JSON, 400 with the message of a
+// from the Web tab: the bookmark in JSON, 400 {"error": message} for a
 // refused input.
 func webBookmarkAdd(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	s, ok := lireSite(w, r, d)
@@ -165,15 +164,16 @@ func webBookmarkAdd(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	}
 	b, err := addWebBookmark(r.Context(), d, app.UtilisateurDe(r.Context()), s, r.PostFormValue("name"), r.PostFormValue("url"))
 	var saisie ErrSaisie
-	if errors.As(err, &saisie) {
-		ui.Erreur(w, r, http.StatusBadRequest, i18n.TC(r.Context(), saisie.Cle))
-		return
-	}
-	if err != nil {
+	if err != nil && !errors.As(err, &saisie) {
 		erreurInterne(w, r, err)
 		return
 	}
 	w.Header().Set("Content-Type", "application/json")
+	if err != nil {
+		w.WriteHeader(http.StatusBadRequest)
+		json.NewEncoder(w).Encode(map[string]string{"error": i18n.TC(r.Context(), saisie.Cle)})
+		return
+	}
 	json.NewEncoder(w).Encode(b)
 }
 

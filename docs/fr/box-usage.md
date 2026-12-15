@@ -43,6 +43,14 @@ La page ne se charge pas dans votre navigateur. Un Chromium tourne sur le boîti
 - **Certificats** : les certificats auto-signés des équipements sont acceptés sans avertissement.
 - **Rien n'est gardé** : le navigateur démarre sur un profil vide, jeté à la fermeture avec les mots de passe saisis, les cookies et les téléchargements.
 - **Un écran à la fois** par boîtier. Il se ferme après 30 minutes sans clavier ni souris, et au plus tard après 8 heures.
+- **Boîtier déplacé** : quand le boîtier passe sur un autre site (ou revient au bureau), son écran se ferme aussitôt, avec ses cookies, son stockage et son historique.
+
+Quand l'écran est rendu à côté du hub (`relais-screen`), la barre est celle de l'écran :
+
+- le champ d'adresse montre l'adresse complète de la page, `http://` ou `https://` compris, et suit chaque changement de page (redirection, lien, page qui change elle-même son adresse) ; « Certificat non vérifié » signale une page https dont le navigateur n'a pas pu vérifier le certificat ;
+- ←, →, ↻ (✕ pendant un chargement) agissent sur ce navigateur ; une adresse saisie là s'ouvre dans le même écran ;
+- **Favoris** liste les favoris du site, les mêmes pour tous les boîtiers et tous les comptes du site, et les adresses de ses fiches d'équipement. « Ajouter cette page » et × demandent le droit « Documenter le site » ;
+- **Identifiants** (droit « Voir les mots de passe », sous élévation comme Voir) liste les identifiants du site qui ont un mot de passe, ceux rattachés à l'équipement de la page en premier. Après une confirmation qui nomme l'adresse visée, le hub saisit l'utilisateur et le mot de passe dans le formulaire de connexion de la page. Le mot de passe n'atteint jamais votre navigateur ; le journal note qui, quel identifiant et quelle adresse, jamais la valeur.
 - **Journal** : chaque ouverture est écrite au journal du boîtier, avec l'adresse visée. L'écran n'est pas enregistré.
 
 Ouvrir un écran demande un second facteur récent, comme un terminal. Le boîtier doit avoir Chromium et `tigervnc-standalone-server` : le script d'installation les pose. Sur un petit boîtier (1 Go de mémoire), les interfaces lourdes sont lentes ; le navigateur est plafonné à 512 Mo pour ne jamais gêner l'agent.

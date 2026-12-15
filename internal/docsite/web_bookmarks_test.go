@@ -128,3 +128,18 @@ func TestWebSuggestions(t *testing.T) {
 		}
 	}
 }
+
+// TestWebBookmarksExport: the bookmarks go into the workbook with the
+// devices.
+func TestWebBookmarksExport(t *testing.T) {
+	_, envoyer := hub(t)
+	if w := envoyer("POST", "/sites/1/web-bookmarks", url.Values{"name": {"Enregistreur"}, "url": {"https://192.168.1.50/"}}, "marc"); w.Code != http.StatusOK {
+		t.Fatal(w.Code)
+	}
+	c := lireClasseur(t, envoyer("GET", "/sites/1/export.xlsx", nil, "zoe").Body.Bytes())
+	for _, m := range []string{`<sheet name="Favoris web"`, `>Enregistreur<`, `>https://192.168.1.50/<`} {
+		if !strings.Contains(c, m) {
+			t.Errorf("workbook without %q", m)
+		}
+	}
+}

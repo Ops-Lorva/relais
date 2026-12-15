@@ -110,6 +110,9 @@ var catalogue = []outil{
 	{Name: "list_racks", Title: "List racks",
 		Description: "List the racks of a site with their height, used units and equipment count.",
 		InputSchema: schema(map[string]any{"site_id": proprieteSite}, "site_id"), faire: listerBaies},
+	{Name: "list_web_bookmarks", Title: "List web bookmarks",
+		Description: "List the web bookmarks of a site: the addresses (http or https, private IP of the site) its technicians open in the Web tab of its Relais boxes, with their names.",
+		InputSchema: schema(map[string]any{"site_id": proprieteSite}, "site_id"), faire: listWebBookmarks},
 	{Name: "list_files", Title: "List files",
 		Description: "List the files stored for a site (name, folder, size, date added), most recent first. File contents are not available.",
 		InputSchema: schema(map[string]any{"site_id": proprieteSite}, "site_id"), faire: listerFichiers},
@@ -738,6 +741,21 @@ func listerBaies(ctx context.Context, d *app.Deps, u *app.Utilisateur, brut json
 		x = append(x, baie{b.ID, b.Nom, b.Hauteur, b.Occupes, b.Equipements, b.Emplacement, b.Note})
 	}
 	return map[string]any{"racks": x}, nil
+}
+
+func listWebBookmarks(ctx context.Context, d *app.Deps, u *app.Utilisateur, brut json.RawMessage) (any, error) {
+	site, err := lireSite(ctx, d, u, brut)
+	if err != nil {
+		return nil, err
+	}
+	l, err := docsite.WebBookmarks(ctx, d, site)
+	if err != nil {
+		return nil, err
+	}
+	if l == nil {
+		l = []docsite.WebBookmark{}
+	}
+	return map[string]any{"bookmarks": l}, nil
 }
 
 func listerFichiers(ctx context.Context, d *app.Deps, u *app.Utilisateur, brut json.RawMessage) (any, error) {
