@@ -26,6 +26,12 @@ const FeatureControl = "control"
 // itself. A hub that does not ask gets MaxURL at most, as before.
 const FeatureLongURL = "long-url"
 
+// FeatureAuth: relais-screen reports the HTTP authentication (Basic,
+// Digest) the page in front asks for (State.Auth, State.Realm) and answers
+// it with a credential the hub sends (OpAuth); the browser's own sign-in
+// box stays meanwhile.
+const FeatureAuth = "http-auth"
+
 // Bounds of the control channel.
 const (
 	// MaxControlLine bounds a Command line, in bytes.
@@ -41,6 +47,8 @@ const (
 	MaxURL = 2048
 	// MaxSecret bounds a user name or a password to fill.
 	MaxSecret = 1024
+	// MaxRealm bounds the realm of an HTTP authentication, in bytes.
+	MaxRealm = 256
 )
 
 // Operations of a Command.
@@ -53,6 +61,10 @@ const (
 	// OpFill types User and Password into the login form of the page in
 	// front, only if its origin is still Origin.
 	OpFill = "fill"
+	// OpAuth answers the HTTP authentication the page in front asks for
+	// with User and Password, only if its origin is Origin: the page is
+	// asked again, its next challenge of Origin gets them, once.
+	OpAuth = "auth"
 )
 
 // Command is a line of the hub on the control channel.
@@ -60,8 +72,8 @@ type Command struct {
 	Op string `json:"op"`
 	// URL: OpNavigate, canonical form of agentproto.CibleWeb.
 	URL string `json:"url,omitempty"`
-	// Origin, User, Password: OpFill. Password never goes anywhere but
-	// into the page.
+	// Origin, User, Password: OpFill, OpAuth. Password never goes anywhere
+	// but into the page.
 	Origin   string `json:"origin,omitempty"`
 	User     string `json:"user,omitempty"`
 	Password string `json:"password,omitempty"`
@@ -82,13 +94,18 @@ type State struct {
 	// Unverified: https page whose certificate the browser could not
 	// verify (accepted all the same, see screenhost).
 	Unverified bool `json:"unverified,omitempty"`
+	// Auth, Realm: the origin and the realm (cut to MaxRealm) of the HTTP
+	// authentication the page asks for (FeatureAuth); empty when none.
+	Auth  string `json:"auth,omitempty"`
+	Realm string `json:"realm,omitempty"`
 }
 
-// Results of an OpFill, in Event.Fill.
+// Results of an OpFill or an OpAuth, in Event.Fill.
 const (
-	// FillDone: the fields were typed.
+	// FillDone: the fields were typed; the credential awaits the challenge.
 	FillDone = "done"
-	// FillOrigin: the page in front is no longer of the origin asked.
+	// FillOrigin: the page in front is no longer of the origin asked, or
+	// no longer asks for an authentication of it.
 	FillOrigin = "origin"
 	// FillNoField: no field to type into.
 	FillNoField = "nofield"
@@ -131,7 +148,7 @@ func (c Command) check() error {
 		if v, ok := agentproto.CibleWeb(c.URL); !ok || v != c.URL || c != (Command{Op: c.Op, URL: c.URL}) {
 			return fmt.Errorf("screenproto: refused address %q", c.URL)
 		}
-	case OpFill:
+	case OpFill, OpAuth:
 		if c.URL != "" || c.Password == "" || len(c.Password) > MaxSecret || len(c.User) > MaxSecret ||
 			!utf8.ValidString(c.User) || !utf8.ValidString(c.Password) {
 			return errCommand
@@ -163,7 +180,9 @@ func ReadEvent(r *bufio.Reader) (Event, error) {
 	}
 	switch {
 	case e.State != nil && e.Fill == "":
-		if len(e.State.URL) > MaxLongURL || !utf8.ValidString(e.State.URL) {
+		if len(e.State.URL) > MaxLongURL || !utf8.ValidString(e.State.URL) ||
+			e.State.Auth != "" && Origin(e.State.Auth+"/") != e.State.Auth ||
+			e.State.Auth == "" && e.State.Realm != "" || len(e.State.Realm) > MaxRealm || !utf8.ValidString(e.State.Realm) {
 			return e, errors.New("screenproto: bad state")
 		}
 	case e.State == nil && (e.Fill == FillDone || e.Fill == FillOrigin || e.Fill == FillNoField):

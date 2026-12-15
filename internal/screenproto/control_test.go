@@ -169,3 +169,48 @@ func TestOrigin(t *testing.T) {
 		}
 	}
 }
+
+// TestAuthCommand: OpAuth carries the origin of the challenge and the
+// credential, under the rules of OpFill.
+func TestAuthCommand(t *testing.T) {
+	c := Command{Op: OpAuth, Origin: "http://192.168.1.1:9091", User: "admin", Password: "secret"}
+	var b bytes.Buffer
+	WriteCommand(&b, c)
+	if got, err := ReadCommand(reader(b.String())); err != nil || got != c {
+		t.Fatalf("%+v %v", got, err)
+	}
+	for _, line := range []string{
+		`{"op":"auth","origin":"http://192.168.1.1:9091/x","password":"x"}`,
+		`{"op":"auth","origin":"http://192.168.1.1:9091"}`,
+		`{"op":"auth","origin":"http://example.com","password":"x"}`,
+		`{"op":"auth","origin":"http://192.168.1.1","url":"http://192.168.1.1/","password":"x"}`,
+	} {
+		if _, err := ReadCommand(reader(line + "\n")); err == nil {
+			t.Errorf("%.80s accepted", line)
+		}
+	}
+}
+
+// TestEventAuth: a state names the origin and the realm of an HTTP
+// authentication the page asks for; an origin that is not one, or an
+// oversized realm, is refused.
+func TestEventAuth(t *testing.T) {
+	s := State{URL: "http://192.168.1.1:9091/transmission/web/", Auth: "http://192.168.1.1:9091", Realm: "Transmission"}
+	var b bytes.Buffer
+	WriteEvent(&b, Event{State: &s})
+	if got, err := ReadEvent(reader(b.String())); err != nil || *got.State != s {
+		t.Fatalf("%+v %v", got, err)
+	}
+	for _, x := range []State{
+		{URL: "http://192.168.1.1/", Auth: "http://192.168.1.1/x"},
+		{URL: "http://192.168.1.1/", Auth: "javascript:1"},
+		{URL: "http://192.168.1.1/", Realm: "r"},
+		{URL: "http://192.168.1.1/", Auth: "http://192.168.1.1", Realm: strings.Repeat("r", MaxRealm+1)},
+	} {
+		b.Reset()
+		WriteEvent(&b, Event{State: &x})
+		if _, err := ReadEvent(reader(b.String())); err == nil {
+			t.Errorf("%+.80v accepted", x)
+		}
+	}
+}

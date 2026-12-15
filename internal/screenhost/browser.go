@@ -18,6 +18,10 @@ import (
 // callTimeout bounds a call to the browser.
 const callTimeout = 10 * time.Second
 
+// authHold bounds the wait of a credential the hub sent (OpAuth) for the
+// challenge it answers.
+const authHold = 30 * time.Second
+
 // page is a tab of the browser the session follows: its target, the
 // DevTools session attached to it.
 type page struct {
@@ -30,6 +34,24 @@ type page struct {
 	// seq: the last reading of the history asked for; an older one that
 	// answers late is dropped.
 	seq int
+	// auth: the HTTP authentication the page asks for, nil when none;
+	// answer: the credential the hub sent for it, nil when none.
+	auth   *authAsked
+	answer *authAnswer
+}
+
+// authAsked is an HTTP authentication a document of the page met: the
+// origin and realm of the server's challenge, and the address to ask
+// again ("" for a frame's: the page is reloaded).
+type authAsked struct {
+	origin, realm, url string
+}
+
+// authAnswer is a credential the hub sent for origin, given to its next
+// challenge until expiry, once.
+type authAnswer struct {
+	origin, user, password string
+	expiry                 time.Time
 }
 
 // browser drives the session's Chromium through its DevTools pipe
@@ -136,13 +158,26 @@ func (b *browser) event(m cdpMessage) {
 	case "Page.frameNavigated":
 		var p struct {
 			Frame struct {
-				ID       string `json:"id"`
-				ParentID string `json:"parentId"`
+				ID          string `json:"id"`
+				ParentID    string `json:"parentId"`
+				URL         string `json:"url"`
+				Unreachable string `json:"unreachableUrl"`
 			} `json:"frame"`
 		}
 		if json.Unmarshal(m.Params, &p) == nil && p.Frame.ParentID == "" {
+			b.authNavigated(m.SessionID, p.Frame.URL, p.Frame.Unreachable)
 			b.refresh(m.SessionID)
 		}
+	case "Fetch.requestPaused":
+		// Only documents are paused (attach): on their way.
+		var p struct {
+			RequestID string `json:"requestId"`
+		}
+		if json.Unmarshal(m.Params, &p) == nil {
+			b.callAsync(m.SessionID, "Fetch.continueRequest", map[string]any{"requestId": p.RequestID})
+		}
+	case "Fetch.authRequired":
+		b.authRequired(m)
 	case "Page.navigatedWithinDocument":
 		var p struct {
 			FrameID string `json:"frameId"`
@@ -238,6 +273,13 @@ func (b *browser) attach(target string) {
 				return
 			}
 		}
+		// The HTTP authentications of the documents only: they alone wait
+		// for relais-screen, the other requests never do. The proxy's
+		// filtering is the same for all.
+		if err := b.c.call(ctx, r.SessionID, "Fetch.enable", map[string]any{"handleAuthRequests": true,
+			"patterns": []map[string]any{{"urlPattern": "*", "resourceType": "Document"}}}, nil); err != nil {
+			log.Printf("screen: http authentication: %v", err)
+		}
 		b.refresh(r.SessionID)
 	}()
 }
@@ -311,6 +353,9 @@ func (b *browser) state() screenproto.State {
 	s.Loading = pg.loading
 	// Only an https page has a certificate to speak of.
 	s.Unverified = pg.unverified && strings.HasPrefix(s.URL, "https:")
+	if pg.auth != nil {
+		s.Auth, s.Realm = pg.auth.origin, pg.auth.realm
+	}
 	return s
 }
 
@@ -412,8 +457,117 @@ func (b *browser) apply(cmd screenproto.Command) string {
 		b.c.call(ctx, s, "Page.navigate", map[string]any{"url": cmd.URL}, nil)
 	case screenproto.OpFill:
 		return b.fill(ctx, pg, cmd)
+	case screenproto.OpAuth:
+		return b.authAnswer(ctx, pg, cmd)
 	}
 	return ""
+}
+
+// authRequired answers a challenge a document of a page met: with the
+// credential the hub sent for its origin, once, if the server asks;
+// otherwise the browser's own sign-in box, the page's state then naming
+// the server's challenge. A proxy's challenge (the hub's) never gets a
+// credential.
+func (b *browser) authRequired(m cdpMessage) {
+	var p struct {
+		RequestID string `json:"requestId"`
+		FrameID   string `json:"frameId"`
+		Request   struct {
+			URL string `json:"url"`
+		} `json:"request"`
+		Challenge struct {
+			Source string `json:"source"`
+			Origin string `json:"origin"`
+			Realm  string `json:"realm"`
+		} `json:"authChallenge"`
+	}
+	if json.Unmarshal(m.Params, &p) != nil {
+		return
+	}
+	answer := map[string]any{"response": "Default"}
+	origin := screenproto.Origin(p.Challenge.Origin + "/")
+	b.mu.Lock()
+	pg := b.find(m.SessionID)
+	if pg != nil && p.Challenge.Source == "Server" && origin != "" {
+		if a := pg.answer; a != nil && a.origin == origin && time.Now().Before(a.expiry) {
+			answer = map[string]any{"response": "ProvideCredentials", "username": a.user, "password": a.password}
+			pg.answer = nil
+		} else {
+			url := ""
+			if p.FrameID == pg.target {
+				url = p.Request.URL
+			}
+			pg.auth = &authAsked{origin: origin, realm: cut(p.Challenge.Realm, screenproto.MaxRealm), url: url}
+		}
+	}
+	b.mu.Unlock()
+	b.callAsync(m.SessionID, "Fetch.continueWithAuth", map[string]any{"requestId": p.RequestID, "authChallengeResponse": answer})
+	b.publish()
+}
+
+// authNavigated follows the main frame of the page of session to address
+// (unreachable: an error page's, the sign-in box over it): the
+// authentication asked is forgotten once the page is of another origin,
+// or of its origin and no longer refused.
+func (b *browser) authNavigated(session, address, unreachable string) {
+	b.mu.Lock()
+	pg := b.find(session)
+	if pg == nil || pg.auth == nil || unreachable != "" {
+		b.mu.Unlock()
+		return
+	}
+	asked := pg.auth
+	if screenproto.Origin(address) != asked.origin {
+		pg.auth = nil
+		b.mu.Unlock()
+		b.publish()
+		return
+	}
+	b.mu.Unlock()
+	go func() {
+		ctx, cancel := context.WithTimeout(context.Background(), callTimeout)
+		defer cancel()
+		var w struct {
+			ContextID int64 `json:"executionContextId"`
+		}
+		if b.c.call(ctx, session, "Page.createIsolatedWorld", map[string]any{"frameId": pg.target, "worldName": "relais"}, &w) != nil {
+			return
+		}
+		var r struct {
+			Result struct {
+				Value float64 `json:"value"`
+			} `json:"result"`
+		}
+		if b.c.call(ctx, session, "Runtime.evaluate", map[string]any{"expression": `performance.getEntriesByType("navigation")[0].responseStatus`,
+			"contextId": w.ContextID, "returnByValue": true, "silent": true}, &r) != nil || r.Result.Value == 401 {
+			return
+		}
+		b.mu.Lock()
+		if pg.auth == asked {
+			pg.auth = nil
+		}
+		b.mu.Unlock()
+		b.publish()
+	}()
+}
+
+// authAnswer keeps the hub's credential for the authentication the page
+// asks for, if it is still of the origin asked, and asks the page again.
+func (b *browser) authAnswer(ctx context.Context, pg *page, cmd screenproto.Command) string {
+	b.mu.Lock()
+	asked := pg.auth
+	if asked == nil || asked.origin != cmd.Origin {
+		b.mu.Unlock()
+		return screenproto.FillOrigin
+	}
+	pg.answer = &authAnswer{origin: cmd.Origin, user: cmd.User, password: cmd.Password, expiry: time.Now().Add(authHold)}
+	b.mu.Unlock()
+	if asked.url != "" {
+		b.c.call(ctx, pg.session, "Page.navigate", map[string]any{"url": asked.url}, nil)
+	} else {
+		b.c.call(ctx, pg.session, "Page.reload", nil, nil)
+	}
+	return screenproto.FillDone
 }
 
 // fill types the credential into the page of pg, from a world of its own
