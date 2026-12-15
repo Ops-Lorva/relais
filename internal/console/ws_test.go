@@ -111,6 +111,33 @@ func TestTerminalAutreSite(t *testing.T) {
 	}
 }
 
+// TestTerminalSansDroit: on a box the account sees, the console and the
+// shell answer 403 without console.ouvrir; a box it does not see stays
+// 404.
+func TestTerminalSansDroit(t *testing.T) {
+	b := nouveauBanc(t)
+	sans := *lea
+	sans.Droits = droits.Technicien()
+	delete(sans.Droits, droits.ConsoleOuvrir)
+	for url, code := range map[string]int{"/ws/terminal?device=1&port=console1": http.StatusForbidden,
+		"/ws/terminal?device=1&type=shell": http.StatusForbidden, "/ws/terminal?device=99&port=console1": http.StatusNotFound} {
+		w := httptest.NewRecorder()
+		b.hub(&sans).ServeHTTP(w, httptest.NewRequest("GET", url, nil))
+		if w.Code != code {
+			t.Errorf("%s : %d", url, w.Code)
+		}
+	}
+	autre := &app.Utilisateur{ID: 2, Nom: "Marc", Role: "technicien", Droits: sans.Droits, Sites: []int64{2}}
+	w := httptest.NewRecorder()
+	b.hub(autre).ServeHTTP(w, httptest.NewRequest("GET", "/ws/terminal?device=1&port=console1", nil))
+	if w.Code != http.StatusNotFound {
+		t.Errorf("box of another site: %d", w.Code)
+	}
+	if b.ouvert != 0 {
+		t.Fatal("flux ouvert")
+	}
+}
+
 // TestTerminalSansSite: the console of a box without a site is reserved
 // for admins, even for a technician of all sites (I2).
 func TestTerminalSansSite(t *testing.T) {

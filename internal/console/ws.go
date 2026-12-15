@@ -81,6 +81,10 @@ func terminal(s *Salles) http.HandlerFunc {
 				cible.Type = typ
 			}
 		}
+		if errors.Is(err, errInterdit) {
+			ui.Erreur(w, r, http.StatusForbidden, i18n.TC(ctx, "auth.error.forbidden"))
+			return
+		}
 		if err != nil {
 			log.Printf("console: %s : %v", r.URL.Path, err)
 			ui.Erreur(w, r, http.StatusInternalServerError, i18n.TC(ctx, "ui.error.internal"))
@@ -220,9 +224,13 @@ func ecrire(ctx context.Context, ws *websocket.Conn, typ websocket.MessageType, 
 	return ws.Write(ctx, typ, b)
 }
 
+// errInterdit: the account sees the box but may not open its console nor
+// its shell (console.ouvrir).
+var errInterdit = errors.New("console: console.ouvrir required")
+
 // chercherCible reads box id and its port; ok is false if the box does
-// not exist, is revoked, is not visible to u, or if u does not have the
-// console.ouvrir right.
+// not exist, is revoked or is not visible to u; errInterdit if u does not
+// have the console.ouvrir right.
 func chercherCible(r *http.Request, d *app.Deps, u *app.Utilisateur, id int64, port string) (Cible, bool, error) {
 	c := Cible{BoitierID: id, Port: port}
 	var site *int64
@@ -237,8 +245,12 @@ func chercherCible(r *http.Request, d *app.Deps, u *app.Utilisateur, id int64, p
 	if err != nil {
 		return Cible{}, false, err
 	}
-	if !auth.PeutVoirSite(u, site) || !u.Peut(droits.ConsoleOuvrir) {
+	if !auth.PeutVoirSite(u, site) {
 		return Cible{}, false, nil
+	}
+	// A box the account sees: the right's refusal reveals nothing.
+	if !u.Peut(droits.ConsoleOuvrir) {
+		return Cible{}, false, errInterdit
 	}
 	c.agentAncien = agentproto.AgentTropAncien(version)
 	c.NomPort = port

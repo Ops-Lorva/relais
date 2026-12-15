@@ -211,6 +211,13 @@ func TestNavRefusals(t *testing.T) {
 	if _, code := navOf(t, b.server(t, lea), 2, nonce); code != http.StatusNotFound {
 		t.Errorf("another account: %d", code)
 	}
+	// Without web.ouvrir: 403, whatever the box, seen or not.
+	noWeb := &app.Utilisateur{ID: 1, Nom: "Bruno", Role: "technicien", Droits: map[string]bool{droits.IdentifiantsVoir: true}, Sites: []int64{1}}
+	for _, id := range []int64{2, 99} {
+		if _, code := navOf(t, b.server(t, noWeb), id, nonce); code != http.StatusForbidden {
+			t.Errorf("without web.ouvrir, box %d: %d", id, code)
+		}
+	}
 	old := newHubBench(t, false)
 	osrv := old.server(t, bruno)
 	openTab(t, osrv, 2, "192.168.1.10", nonce)

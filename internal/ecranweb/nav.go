@@ -281,14 +281,19 @@ type navIn struct {
 // this tab, as JSON text messages. Out: the state of the page in front
 // (address, history, loading, unverified certificate), refused. In: back,
 // forward, reload, stop, navigate (an address under the opening's rules).
-// 404 for a screen without a channel (rendered by the box, older
-// relais-screen). It ends with the screen.
+// 403 without web.ouvrir; 404 for a screen without a channel (rendered by
+// the box, older relais-screen). It ends with the screen.
 func (e *ecrans) servirNav(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	u := app.UtilisateurDe(ctx)
+	// The right first: it says nothing of the box.
+	if !u.Peut(droits.WebOuvrir) {
+		ui.Erreur(w, r, http.StatusForbidden, i18n.TC(ctx, "auth.error.forbidden"))
+		return
+	}
 	id, err := strconv.ParseInt(r.URL.Query().Get("device"), 10, 64)
 	var x *ecran
-	if err == nil && u.Peut(droits.WebOuvrir) {
+	if err == nil {
 		x = e.trouver(u.ID, id, r.URL.Query().Get("screen"))
 	}
 	if x == nil {
