@@ -13,7 +13,6 @@ import (
 	"regexp"
 	"slices"
 	"strconv"
-	"strings"
 	"sync"
 	"time"
 
@@ -125,19 +124,6 @@ func (n *navigation) run() {
 	}
 }
 
-// maskIn replaces in address each secret, as typed or as an address
-// encodes it.
-func maskIn(address string, secrets []string) string {
-	for _, s := range secrets {
-		for _, v := range []string{s, url.QueryEscape(s), url.PathEscape(s), strings.ReplaceAll(url.QueryEscape(s), "+", "%20")} {
-			if v != "" {
-				address = strings.ReplaceAll(address, v, masked)
-			}
-		}
-	}
-	return address
-}
-
 // current returns the state of the page in front; false before the
 // first.
 func (n *navigation) current() (screenproto.State, bool) {
@@ -173,6 +159,9 @@ func (n *navigation) fill(ctx context.Context, origin, user, password string) (s
 	defer n.fmu.Unlock()
 	n.mu.Lock()
 	if !slices.Contains(n.masks, password) {
+		if len(n.masks) == maxMasks {
+			n.masks = n.masks[1:]
+		}
 		n.masks = append(n.masks, password)
 	}
 	n.mu.Unlock()
@@ -381,10 +370,13 @@ func (e *ecrans) boitierVu(h http.HandlerFunc) http.HandlerFunc {
 // under elevation, like a reveal) and open the Web tab: it types a
 // credential of the box's site into the page of the screen this account
 // opened from this tab, if that page is still of origin, the host the
-// tab confirmed. The values go from the vault to relais-screen and into
-// the page only: never to the tab, nor to the journal, whose line (who,
-// which credential, which site, which origin, on which box) is written
-// before. Answers {"fill": screenproto.Fill*}; 409 {"fill":"closed"} for
+// tab confirmed. The hub sends the values from the vault to relais-screen
+// and into the page only: never to the tab, nor to the journal, whose line
+// (who, which credential, which site, which origin, on which box) is
+// written before. The page itself may still show the password (a "show
+// password" toggle, an echo), and the screen then shows it: the masking of
+// the addresses the screen reports (maskIn) is defence in depth, not a
+// guarantee. Answers {"fill": screenproto.Fill*}; 409 {"fill":"closed"} for
 // a screen gone or of another site, {"fill":"origin"} for a page of
 // another origin.
 func (e *ecrans) remplir(w http.ResponseWriter, r *http.Request) {

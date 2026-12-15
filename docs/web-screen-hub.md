@@ -82,8 +82,18 @@ address follows the opening's rules. `POST /devices/{id}/web/fill`
 (`identifiants.voir`, `web.ouvrir`, elevation) types a credential of the
 box's site into the page, if its origin is still the one the technician
 confirmed; journal `journal.web_credential_filled` (credential, site,
-origin, box), never the value. The passwords typed in a screen are
-masked in the addresses it reports. A screen without the feature (box
+origin, box), never the value.
+
+What is guaranteed: the hub never sends the password to the technician's
+browser, nor writes it to the journal or the logs. The page itself may
+show it (a "show password" toggle, an echo of a form), and the screen
+then shows it. As defence in depth, the hub masks the passwords typed in a
+screen in the addresses it reports: raw, percent-encoded (any case, a
+space as `+` or `%20`) up to three times, anywhere in the address, or in
+standard or URL base64 at any alignment (passwords of 6 bytes or more).
+Not masked: any other transformation by the page (hash, encryption,
+other encodings, a password in pieces); a space and a `+` are taken for
+one another, which may mask a little more. A screen without the feature (box
 engine, older relais-screen) keeps the plain bar.
 
 A connection closed before its request line gets no answer and leaves no
