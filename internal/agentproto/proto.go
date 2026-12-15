@@ -83,13 +83,6 @@ func CibleAdresse(a netip.Addr, port uint16) string {
 	return netip.AddrPortFrom(a.Unmap(), port).String()
 }
 
-// AdressePrivee says whether a is a private address (RFC 1918 for IPv4,
-// ULA fc00::/7 for IPv6), without a zone, never an IPv4-mapped address:
-// the rule of the SSH addresses an admin declares on the hub.
-func AdressePrivee(a netip.Addr) bool {
-	return a.Zone() == "" && !a.Is4In6() && a.IsPrivate()
-}
-
 // AdresseJoignable says whether a box may be asked to reach a: any unicast
 // address, private or public, the box's routing deciding where it goes.
 // Excluded, because they designate the box itself or no single host:

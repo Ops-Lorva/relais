@@ -472,19 +472,6 @@ func TestCibleValide(t *testing.T) {
 	}
 }
 
-// TestAdressePrivee: the rule of CibleValide, shared with the hub.
-func TestAdressePrivee(t *testing.T) {
-	for a, ok := range map[string]bool{
-		"10.1.2.3": true, "172.20.0.1": true, "192.168.0.1": true, "fd00::1": true,
-		"192.0.2.1": false, "100.64.0.1": false, "127.0.0.1": false, "169.254.1.1": false,
-		"::ffff:10.1.2.3": false, "fe80::1": false, "2001:db8::1": false, "0.0.0.0": false,
-	} {
-		if got := AdressePrivee(netip.MustParseAddr(a)); got != ok {
-			t.Errorf("AdressePrivee(%s) = %v, attendu %v", a, got, ok)
-		}
-	}
-}
-
 // TestAdresseJoignable: the rule of CibleValide and of the web screen:
 // any unicast address, private or public, never the box's own loopback,
 // link-local, multicast, broadcast or unspecified addresses.
