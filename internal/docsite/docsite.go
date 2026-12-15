@@ -113,8 +113,8 @@ func Register(mux *http.ServeMux, d *app.Deps) {
 	mux.HandleFunc("POST /sites/{id}/wifi/{oid}", ecrire(wifiEnregistrer))
 	mux.HandleFunc("POST /sites/{id}/wifi/{oid}/retire", ecrire(wifiRetirer))
 	// Reveal of a Wi-Fi password: the right and elevation of a credential's reveal.
+	mux.HandleFunc("POST /sites/{id}/wifi/{oid}/reveal", auth.Droit(siteVu(auth.ExigerElevation(d, avec(revelerWifi))), droits.IdentifiantsVoir))
 	// Web bookmarks, from the Web tab of a box of the site.
 	mux.HandleFunc("POST /sites/{id}/web-bookmarks", ecrire(webBookmarkAdd))
 	mux.HandleFunc("POST /sites/{id}/web-bookmarks/{oid}/retire", ecrire(webBookmarkRetire))
-	mux.HandleFunc("POST /sites/{id}/wifi/{oid}/reveal", auth.Droit(siteVu(auth.ExigerElevation(d, avec(revelerWifi))), droits.IdentifiantsVoir))
 }

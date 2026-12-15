@@ -143,3 +143,27 @@ func TestWebBookmarksExport(t *testing.T) {
 		}
 	}
 }
+
+// TestWebBookmarkNames: a name with a line break, a control character or
+// a bidirectional mark is refused, and said so; a long one is said long.
+func TestWebBookmarkNames(t *testing.T) {
+	_, envoyer := hub(t)
+	erreur := func(name string) (int, string) {
+		w := envoyer("POST", "/sites/1/web-bookmarks", url.Values{"name": {name}, "url": {"192.168.1.40"}}, "marc")
+		var e struct{ Error string }
+		json.Unmarshal(w.Body.Bytes(), &e)
+		return w.Code, e.Error
+	}
+	for _, name := range []string{"Pare\nfeu", "Pare\rfeu", "Pare\x00feu", "Pare\tfeu", "Pare‮feu", "Pare‏feu", "Pare⁦feu", "Pare\x7ffeu"} {
+		code, msg := erreur(name)
+		if code != http.StatusBadRequest || msg == "" || strings.Contains(msg, "100") {
+			t.Errorf("%q: %d %q", name, code, msg)
+		}
+	}
+	if code, msg := erreur(strings.Repeat("n", 101)); code != http.StatusBadRequest || !strings.Contains(msg, "100") {
+		t.Errorf("long: %d %q", code, msg)
+	}
+	if code, _ := erreur("Pare-feu · étage 2 (أ)"); code != http.StatusOK {
+		t.Errorf("plain name: %d", code)
+	}
+}

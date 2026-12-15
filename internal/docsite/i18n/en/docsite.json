@@ -322,5 +322,6 @@
   "sitedoc.bookmark.name": "Name",
   "sitedoc.bookmark.url": "Address",
   "journal.site_web_bookmark_added": "Added web bookmark",
-  "journal.site_web_bookmark_retired": "Removed web bookmark"
+  "journal.site_web_bookmark_retired": "Removed web bookmark",
+  "sitedoc.bookmark.error.name_chars": "Name refused: line break or invisible character"
 }

@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/Ops-Lorva/relais/internal/agentproto"
@@ -83,7 +84,10 @@ func WebSuggestions(ctx context.Context, d *app.Deps, siteID int64) ([]WebBookma
 // its address without the scheme.
 func webBookmarkName(name, address string) (string, error) {
 	name = strings.TrimSpace(name)
-	if !utf8.ValidString(name) || utf8.RuneCountInString(name) > maxWebBookmarkName || strings.ContainsAny(name, "\r\n") {
+	if !utf8.ValidString(name) || strings.ContainsFunc(name, func(r rune) bool { return unicode.IsControl(r) || unicode.Is(unicode.Bidi_Control, r) }) {
+		return "", ErrSaisie{"sitedoc.bookmark.error.name_chars"}
+	}
+	if utf8.RuneCountInString(name) > maxWebBookmarkName {
 		return "", ErrSaisie{"sitedoc.bookmark.error.name"}
 	}
 	if name != "" {

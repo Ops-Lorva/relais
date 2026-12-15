@@ -322,5 +322,6 @@
   "sitedoc.bookmark.name": "Nombre",
   "sitedoc.bookmark.url": "Dirección",
   "journal.site_web_bookmark_added": "Añade un favorito web",
-  "journal.site_web_bookmark_retired": "Retira un favorito web"
+  "journal.site_web_bookmark_retired": "Retira un favorito web",
+  "sitedoc.bookmark.error.name_chars": "Nombre rechazado: salto de línea o carácter invisible"
 }
