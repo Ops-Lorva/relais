@@ -100,7 +100,8 @@ func inviterCompte(r *http.Request, d *app.Deps, id int64, u *app.Utilisateur) (
 }
 
 // inviterPour is inviterCompte; site, for a client account, the site whose
-// documentation u gives it ("" for a technician).
+// documentation u gives it ("" for a technician). With link_only in the
+// form, no mail: the link is shown, for u to write the message.
 func inviterPour(r *http.Request, d *app.Deps, id int64, u *app.Utilisateur, site string) (*cree, error) {
 	ctx := r.Context()
 	jeton, err := Inviter(ctx, d, id, u.ID)
@@ -114,8 +115,9 @@ func inviterPour(r *http.Request, d *app.Deps, id int64, u *app.Utilisateur, sit
 	c := &cree{Nom: nom}
 	lien := lienInvitation(r, d, jeton)
 	var envoyee bool
+	seulLien := r.PostFormValue("link_only") == "1"
 	switch {
-	case d.Cfg.URLPublique == "":
+	case d.Cfg.URLPublique == "", seulLien:
 	case site != "":
 		envoyee, err = notifications.SendClientInvitation(ctx, d, id, lien, u.Nom, site)
 	default:
@@ -127,7 +129,11 @@ func inviterPour(r *http.Request, d *app.Deps, id int64, u *app.Utilisateur, sit
 	if !envoyee {
 		c.Lien = lien
 	}
-	if err := journal.Ecrire(ctx, d.DB, &u.ID, u.Nom, nil, "journal.invitation_sent", nom+" · "+email); err != nil {
+	action := "journal.invitation_sent"
+	if seulLien {
+		action = "journal.invitation_link"
+	}
+	if err := journal.Ecrire(ctx, d.DB, &u.ID, u.Nom, nil, action, nom+" · "+email); err != nil {
 		return nil, err
 	}
 	return c, nil

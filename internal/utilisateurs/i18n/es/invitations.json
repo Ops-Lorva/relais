@@ -17,6 +17,8 @@
   "invite.submit": "Activar la cuenta",
   "invite.error.invalid": "Enlace de invitación no válido o caducado",
   "journal.invitation_sent": "Envía una invitación",
+  "journal.invitation_link": "Crea un enlace de invitación, sin correo",
+  "users.invite.link_only": "Solo el enlace, sin correo",
   "journal.invitation_accepted": "Acepta su invitación",
   "users.2fa.label": "Autenticación de dos factores"
 }

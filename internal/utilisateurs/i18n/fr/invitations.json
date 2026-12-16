@@ -17,6 +17,8 @@
   "invite.submit": "Activer le compte",
   "invite.error.invalid": "Lien d'invitation invalide ou expiré",
   "journal.invitation_sent": "Envoie une invitation",
+  "journal.invitation_link": "Crée un lien d'invitation, sans mail",
+  "users.invite.link_only": "Lien seul, sans mail",
   "journal.invitation_accepted": "Accepte son invitation",
   "users.2fa.label": "Double authentification"
 }

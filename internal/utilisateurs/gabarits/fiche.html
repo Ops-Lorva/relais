@@ -5,9 +5,10 @@
 <form id="f-compte" method="post" action="{{with $c}}/users/{{.ID}}{{else}}/users{{end}}"{{if $c}} data-elevation-change="groupe"{{else}} data-elevation{{end}}>{{template "selecteur-defaut" $v.Sel}}
 <div class="ph"><h2 class="h2" style="margin:0"><a href="/settings/users">{{t "users.title"}}</a> / {{with $c}}{{.Nom}}{{else}}{{t "users.new"}}{{end}}</h2>
 <div class="r">
-{{- with $c}}{{if .Invitation}}<button class="btn sm" type="submit" form="f-invite">{{t "users.invite.resend"}}</button>{{end}}
+{{- with $c}}{{if .Invitation}}<label class="case"><input type="checkbox" name="link_only" value="1" form="f-invite">{{t "users.invite.link_only"}}</label><button class="btn sm" type="submit" form="f-invite">{{t "users.invite.resend"}}</button>{{end}}
 {{- if or .TOTP .Passkeys}}<button class="btn sm" type="submit" form="f-2fa">{{t "users.2fa.reset"}}</button>{{end}}
 {{- if .Actif}}<details class="conf"><summary class="btn sm warn">{{t "users.disable"}}</summary><button class="btn sm warn" type="submit" form="f-etat">{{t "users.disable.confirm" .Nom}}</button></details>{{else}}<button class="btn sm" type="submit" form="f-etat">{{t "users.enable_account"}}</button>{{end}}{{end}}
+{{- if not $c}}<label class="case"><input type="checkbox" name="link_only" value="1">{{t "users.invite.link_only"}}</label>{{end}}
 <a class="btn" href="/settings/users">{{t "users.cancel"}}</a><button class="btn pri" type="submit">{{if $c}}{{t "users.save"}}{{else}}{{t "users.create_invite"}}{{end}}</button></div></div>
 {{with $.Message}}<p><span class="badge{{if $v.Ko}} ko{{else}} ok{{end}}">{{.}}</span></p>{{end}}
 <div class="colw">
