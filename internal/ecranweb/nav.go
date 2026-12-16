@@ -74,7 +74,7 @@ type navigation struct {
 	long     bool
 	releases bool
 	onAuth   func(origin string)
-	subs map[chan struct{}]struct{}
+	subs     map[chan struct{}]struct{}
 	// masks: the passwords typed in this screen, never shown in an
 	// address; forgotten with the screen.
 	masks []string

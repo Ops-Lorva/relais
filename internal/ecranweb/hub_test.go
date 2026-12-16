@@ -40,9 +40,9 @@ import (
 type fakeScreen struct {
 	ln net.Listener
 
-	mu       sync.Mutex
-	reason   string
-	control  bool
+	mu      sync.Mutex
+	reason  string
+	control bool
 	// features: those its control channel announces.
 	features []string
 	fill     string
