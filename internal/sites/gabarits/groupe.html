@@ -8,7 +8,7 @@
 <section class="pan"><header><h2>{{t "sites.groups.card"}}</h2></header><div class="corps"><div class="champs c2"><label class="lt"><span>{{t "sites.field.name"}}</span><input class="in" id="f-nom" name="nom" value="{{.Nom}}" maxlength="80" required placeholder="{{t "sites.groups.name.hint"}}"></label></div></div></section>
 <section class="pan"><header><h2>{{t "sites.groups.sites"}}</h2>{{with .Selecteur.Sites}}<span class="badge">{{len .}}</span>{{end}}</header><div class="corps">{{template "selecteur" .Selecteur}}</div></section>
 {{- if .ID}}
-<section class="pan"><header><h2>{{t "sites.groups.users"}}</h2>{{with .Comptes}}<span class="badge">{{len .}}</span>{{end}}</header>{{if .Comptes}}<div class="tw"><table class="t dense"><tbody>{{range .Comptes}}<tr><td><a class="rl" href="/settings/users/{{.ID}}">{{.Nom}}</a>{{if not .Actif}} <span class="badge">{{t "sites.access.disabled"}}</span>{{end}}</td><td class="muted">{{.Role}}</td></tr>{{end}}</tbody></table></div>{{else}}<div class="empty">{{t "sites.none"}}</div>{{end}}</section>
+<section class="pan"><header><h2>{{t "sites.groups.users"}}</h2>{{with .Comptes}}<span class="badge">{{len .}}</span>{{end}}{{if .NbDesactives}}<a class="chip r" href="/sites/groups/{{.ID}}{{if not .Desactives}}?disabled=1{{end}}" aria-pressed="{{.Desactives}}">{{t "sites.filter.disabled" .NbDesactives}}</a>{{end}}</header>{{if .Comptes}}<div class="tw"><table class="t dense"><tbody>{{range .Comptes}}<tr><td><a class="rl" href="/settings/users/{{.ID}}">{{.Nom}}</a>{{if not .Actif}} <span class="badge">{{t "sites.access.disabled"}}</span>{{end}}</td><td class="muted">{{.Role}}</td></tr>{{end}}</tbody></table></div>{{else}}<div class="empty">{{t "sites.none"}}</div>{{end}}</section>
 {{- end}}
 </div>
 </form>

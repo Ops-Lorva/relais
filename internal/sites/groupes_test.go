@@ -271,3 +271,25 @@ func TestCarteARangerAdminSeul(t *testing.T) {
 		t.Error("carte montrée à un technicien")
 	}
 }
+
+// TestGroupeComptesDesactives: a group's disabled accounts are hidden
+// behind the "Désactivés (N)" filter.
+func TestGroupeComptesDesactives(t *testing.T) {
+	d, mux := preparer(t)
+	preparerGroupes(t, d)
+	for _, q := range []string{
+		`INSERT INTO utilisateurs (id, email, nom, role, tous_sites, actif, mdp_hash, cree_le) VALUES (6, 'otto@example.test', 'Otto', 'technicien', 0, 0, 'x', 0)`,
+		`INSERT INTO utilisateur_groupes (utilisateur_id, groupe_id, accorde_le) VALUES (6, 1, 0)`,
+	} {
+		if _, err := d.DB.Exec(q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	b := faire(t, mux, admin, "GET", "/sites/groups/1", nil).Body.String()
+	if !strings.Contains(b, ">Marc</a>") || strings.Contains(b, ">Otto</a>") || !strings.Contains(b, `href="/sites/groups/1?disabled=1" aria-pressed="false">Désactivés (1)</a>`) {
+		t.Error("compte désactivé listé par défaut, ou filtre absent")
+	}
+	if b := faire(t, mux, admin, "GET", "/sites/groups/1?disabled=1", nil).Body.String(); !strings.Contains(b, ">Otto</a>") {
+		t.Error("filtre : compte désactivé absent")
+	}
+}

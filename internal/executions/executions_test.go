@@ -1239,3 +1239,18 @@ func TestBoitierSansSiteNonLancable(t *testing.T) {
 		t.Error("boîtier sans site absent pour Bruno")
 	}
 }
+
+// TestHistoriqueUtilisateursDesactivesApres: the user filter keeps a
+// disabled account that launched executions, after the active ones.
+func TestHistoriqueUtilisateursDesactivesApres(t *testing.T) {
+	b := nouveauBanc(t)
+	b.lancer(lea, 1, scriptDiag, url.Values{"cible": {"192.0.2.1"}})
+	b.lancer(bruno, 1, scriptPorts, url.Values{"ports": {"Gi1/0/1"}})
+	b.d.DB.Exec(`UPDATE utilisateurs SET nom = 'Aaron', actif = 0, desactive_le = 1 WHERE id = 1`)
+	corps := obtenir(b.hub(bruno), "/executions").Body.String()
+	corps = corps[strings.Index(corps, `name="user"`):]
+	br, a := strings.Index(corps, `<option value="3"`), strings.Index(corps, `<option value="1"`)
+	if br < 0 || a < 0 || a < br {
+		t.Errorf("Bruno %d, Aaron %d : le désactivé doit suivre les actifs", br, a)
+	}
+}

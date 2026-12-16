@@ -48,6 +48,7 @@
   "sites.groups.name.hint": "Cliente, región…",
   "sites.groups.sites": "Sitios del grupo",
   "sites.groups.users": "Usuarios con este grupo",
+  "sites.filter.disabled": "Desactivados ({0})",
   "sites.access.disabled": "desactivado",
   "sites.groups.error.name": "Nombre obligatorio, 80 caracteres como máximo",
   "sites.edit.title": "Editar · {0}",

@@ -93,8 +93,12 @@ func pageJournal(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	if err == nil {
 		v.Boitiers, err = choixDe(ctx, d, `SELECT id, nom FROM boitiers ORDER BY nom COLLATE NOCASE`, v.Boitier)
 	}
+	// A disabled account stays choosable while it has entries, after the
+	// active ones.
 	if err == nil {
-		v.Personnes, err = choixDe(ctx, d, `SELECT id, nom FROM utilisateurs ORDER BY nom COLLATE NOCASE`, v.Personne)
+		v.Personnes, err = choixDe(ctx, d, `SELECT id, nom FROM utilisateurs u
+			WHERE actif = 1 OR EXISTS (SELECT 1 FROM journal j WHERE j.acteur_id = u.id)
+			ORDER BY actif DESC, nom COLLATE NOCASE`, v.Personne)
 	}
 	if err != nil {
 		erreurInterne(w, r, err)

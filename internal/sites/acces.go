@@ -41,6 +41,10 @@ type vueAcces struct {
 	// those offered, each named in its own language.
 	Langue  string
 	Langues []langueClient
+	// Desactives: ?disabled=1, disabled accounts listed too; NbDesactives
+	// counts them, the filter is offered only when there are some.
+	Desactives   bool
+	NbDesactives int
 }
 
 // langueClient is a language of the invitation form.
@@ -91,6 +95,21 @@ func afficherAcces(w http.ResponseWriter, r *http.Request, d *app.Deps, code int
 		erreurInterne(w, r, err)
 		return
 	}
+	v.Desactives = r.URL.Query().Get("disabled") == "1"
+	desactives := map[int64]bool{}
+	v.Lignes = slices.DeleteFunc(v.Lignes, func(a acces) bool {
+		if !a.Actif {
+			desactives[a.ID] = true
+		}
+		return !a.Actif && !v.Desactives
+	})
+	v.Clients = slices.DeleteFunc(v.Clients, func(c utilisateurs.Client) bool {
+		if !c.Actif {
+			desactives[c.ID] = true
+		}
+		return !c.Actif && !v.Desactives
+	})
+	v.NbDesactives = len(desactives)
 	if !slices.Contains(i18n.Langues, v.Langue) {
 		v.Langue = i18n.LangueDe(r.Context())
 	}

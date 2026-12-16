@@ -45,6 +45,10 @@ type vueGroupe struct {
 	Sites     int
 	Selecteur selecteur.Selecteur
 	Comptes   []compteGroupe
+	// Desactives: ?disabled=1, disabled accounts listed too; NbDesactives
+	// counts them.
+	Desactives   bool
+	NbDesactives int
 }
 
 // routesSites dispatches GET and POST /sites/{id}/{x}: /sites/groups/{gid}
@@ -154,6 +158,7 @@ func afficherGroupe(w http.ResponseWriter, r *http.Request, d *app.Deps, v vueGr
 	if v.Selecteur, err = selecteur.Construire(ctx, d, champSites, "s", sel); err == nil && ouvrir {
 		err = v.Selecteur.Ouvrir(ctx, d, q)
 	}
+	v.Desactives = r.URL.Query().Get("disabled") == "1"
 	if err == nil && v.ID != 0 {
 		err = parcourir(ctx, d, `SELECT u.id, u.nom, u.role, u.actif FROM utilisateur_groupes_en_cours c JOIN utilisateurs u ON u.id = c.utilisateur_id
 			WHERE c.groupe_id = ? ORDER BY u.nom COLLATE NOCASE`, []any{v.ID}, func(rows *sql.Rows) error {
@@ -161,7 +166,12 @@ func afficherGroupe(w http.ResponseWriter, r *http.Request, d *app.Deps, v vueGr
 			if err := rows.Scan(&c.ID, &c.Nom, &c.Role, &c.Actif); err != nil {
 				return err
 			}
-			v.Comptes = append(v.Comptes, c)
+			if !c.Actif {
+				v.NbDesactives++
+			}
+			if c.Actif || v.Desactives {
+				v.Comptes = append(v.Comptes, c)
+			}
 			return nil
 		})
 	}

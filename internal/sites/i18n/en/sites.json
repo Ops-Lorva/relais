@@ -48,6 +48,7 @@
   "sites.groups.name.hint": "Customer, region…",
   "sites.groups.sites": "Sites in this group",
   "sites.groups.users": "Users with this group",
+  "sites.filter.disabled": "Disabled ({0})",
   "sites.access.disabled": "disabled",
   "sites.groups.error.name": "Name required, 80 characters at most",
   "sites.edit.title": "Edit · {0}",

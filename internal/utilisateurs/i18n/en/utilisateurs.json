@@ -15,6 +15,7 @@
   "users.sites.all": "All",
   "users.sites.count.one": "{0} site",
   "users.sites.count.other": "{0} sites",
+  "users.filter.disabled": "Disabled ({0})",
   "users.disabled_on": "disabled on {0}",
   "users.save": "Save",
   "users.enable_account": "Re-enable account",

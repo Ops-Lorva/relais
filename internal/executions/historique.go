@@ -440,8 +440,9 @@ func (h *hub) pageHistorique(w http.ResponseWriter, r *http.Request) {
 		{&v.Boitiers, `SELECT DISTINCT b.id, b.nom FROM executions x JOIN boitiers b ON b.id = x.boitier_id WHERE ` + filtreB + ` ORDER BY b.nom`},
 		{&v.Scripts, `SELECT DISTINCT c.id, c.nom || ' ' || IFNULL(c.version, '') FROM executions x JOIN boitiers b ON b.id = x.boitier_id
 			JOIN scripts c ON c.id = x.script_id WHERE ` + filtreB + ` ORDER BY c.nom, c.id`},
+		// Disabled accounts after the active ones.
 		{&v.Utilisateurs, `SELECT DISTINCT u.id, u.nom FROM executions x JOIN boitiers b ON b.id = x.boitier_id
-			JOIN utilisateurs u ON u.id = x.lance_par WHERE ` + filtreB + ` ORDER BY u.nom`},
+			JOIN utilisateurs u ON u.id = x.lance_par WHERE ` + filtreB + ` ORDER BY u.actif DESC, u.nom`},
 	} {
 		if *c.dest, err = choixDe(ctx, h.d, c.q, argsB); err != nil {
 			erreurInterne(w, r, err)

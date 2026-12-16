@@ -15,6 +15,7 @@
   "users.sites.all": "Todos",
   "users.sites.count.one": "{0} sitio",
   "users.sites.count.other": "{0} sitios",
+  "users.filter.disabled": "Desactivados ({0})",
   "users.disabled_on": "desactivado el {0}",
   "users.save": "Guardar",
   "users.enable_account": "Reactivar la cuenta",

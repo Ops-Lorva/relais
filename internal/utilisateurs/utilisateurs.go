@@ -260,8 +260,12 @@ type saisie struct {
 // link to copy, displayed this one time only.
 type cree struct{ Nom, Lien string }
 
+// vueListe is the accounts list: the active ones, the disabled ones too
+// with ?disabled=1 (Desactives); NbDesactives counts the latter.
 type vueListe struct {
-	Lignes []ligne
+	Lignes       []ligne
+	Desactives   bool
+	NbDesactives int
 }
 
 // vueFiche is an account's sheet (Compte nil: creation).
@@ -297,7 +301,16 @@ func pageUtilisateurs(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 		erreurInterne(w, r, err)
 		return
 	}
-	ui.Afficher(w, r, gabarits, "liste", ui.Page{Titre: i18n.TC(ctx, "users.title"), Nav: "reglages", Donnees: vueListe{Lignes: l}})
+	v := vueListe{Desactives: r.URL.Query().Get("disabled") == "1"}
+	for _, c := range l {
+		if !c.Actif {
+			v.NbDesactives++
+		}
+		if c.Actif || v.Desactives {
+			v.Lignes = append(v.Lignes, c)
+		}
+	}
+	ui.Afficher(w, r, gabarits, "liste", ui.Page{Titre: i18n.TC(ctx, "users.title"), Nav: "reglages", Donnees: v})
 }
 
 // pageFiche serves GET /settings/users/{id} and /settings/users/new (id 0).

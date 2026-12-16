@@ -1,5 +1,6 @@
 {{define "contenu"}}{{with .Donnees}}{{$admin := peut $.Utilisateur "utilisateurs.gerer"}}{{$id := .Tete.ID}}{{$ko := .Ko}}{{template "tete-site" .Tete}}
 {{- with $.Message}}<p><span class="badge{{if $ko}} ko{{else}} ok{{end}}">{{.}}</span></p>{{end}}
+{{- if .NbDesactives}}<div class="filters"><a class="chip" href="/sites/{{$id}}/access{{if not .Desactives}}?disabled=1{{end}}" aria-pressed="{{.Desactives}}">{{t "sites.filter.disabled" .NbDesactives}}</a></div>{{end}}
 {{- if .Lignes}}
 <div class="tw"><table class="t dense">
 <thead><tr><th>{{t "sites.access.user"}}</th><th>{{t "sites.access.role"}}</th><th>{{t "sites.access.by"}}</th><th><span class="sr">{{t "sites.access.state"}}</span></th></tr></thead>

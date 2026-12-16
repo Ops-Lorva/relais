@@ -19,7 +19,8 @@ func ligneAcces(corps, nom string) string {
 
 // TestAccesParOu: the Accès tab says who sees the site and through what;
 // an account that has it through two paths appears twice; a disabled
-// account carries its mark.
+// account is hidden behind the "Désactivés (N)" filter and carries its
+// mark there.
 func TestAccesParOu(t *testing.T) {
 	d, mux := preparer(t)
 	preparerGroupes(t, d)
@@ -35,6 +36,10 @@ func TestAccesParOu(t *testing.T) {
 		}
 	}
 	b := faire(t, mux, admin, "GET", "/sites/2/access", nil).Body.String()
+	if strings.Contains(b, ">Otto</a>") || !strings.Contains(b, `href="/sites/2/access?disabled=1" aria-pressed="false">Désactivés (1)</a>`) {
+		t.Error("compte désactivé listé par défaut, ou filtre absent")
+	}
+	b = faire(t, mux, admin, "GET", "/sites/2/access?disabled=1", nil).Body.String()
 	for _, m := range []string{`aria-current="page">Accès`, "<th>Accès par</th>", `href="/sites/groups/1">Groupe Région Est</a>`, "Accès direct", "Tous les sites", "désactivé"} {
 		if !strings.Contains(b, m) {
 			t.Errorf("%q absent", m)
@@ -73,5 +78,31 @@ func TestAccesAdminEtTousSites(t *testing.T) {
 		if l := ligneAcces(b, nom); !strings.Contains(l, "Tous les sites") {
 			t.Errorf("%s : %q", nom, l)
 		}
+	}
+}
+
+// TestAccesClientsDesactives: a disabled client is hidden behind the
+// same filter; without any disabled account there is no filter.
+func TestAccesClientsDesactives(t *testing.T) {
+	d, mux := preparer(t)
+	if b := faire(t, mux, admin, "GET", "/sites/2/access", nil).Body.String(); strings.Contains(b, "?disabled=1") {
+		t.Error("filtre sans compte désactivé")
+	}
+	for _, q := range []string{
+		`INSERT INTO utilisateurs (id, email, nom, role, tous_sites, actif, client, mdp_hash, cree_le) VALUES
+			(8, 'ana@example.test', 'Ana', 'technicien', 0, 1, 1, 'x', 0),
+			(9, 'ivo@example.test', 'Ivo', 'technicien', 0, 0, 1, 'x', 0)`,
+		`INSERT INTO client_sites (user_id, site_id, granted_at) VALUES (8, 2, 1), (9, 2, 1)`,
+	} {
+		if _, err := d.DB.Exec(q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	b := faire(t, mux, admin, "GET", "/sites/2/access", nil).Body.String()
+	if !strings.Contains(b, "ana@example.test") || strings.Contains(b, "ivo@example.test") || !strings.Contains(b, ">Désactivés (1)</a>") {
+		t.Error("client désactivé listé par défaut, ou filtre absent")
+	}
+	if b := faire(t, mux, admin, "GET", "/sites/2/access?disabled=1", nil).Body.String(); !strings.Contains(b, "ivo@example.test") || !strings.Contains(b, "/clients/9/enable") {
+		t.Error("filtre : client désactivé absent")
 	}
 }

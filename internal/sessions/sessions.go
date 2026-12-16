@@ -225,8 +225,9 @@ func pageListe(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 		}
 		rows.Close()
 
+		// Disabled accounts after the active ones.
 		rows, err = d.DB.QueryContext(ctx, `SELECT DISTINCT u.id, u.nom FROM utilisateurs u JOIN sessions_terminal s ON s.ouverte_par = u.id
-			JOIN boitiers b ON b.id = s.boitier_id WHERE `+filtre+` ORDER BY u.nom COLLATE NOCASE`, fargs...)
+			JOIN boitiers b ON b.id = s.boitier_id WHERE `+filtre+` ORDER BY u.actif DESC, u.nom COLLATE NOCASE`, fargs...)
 		if err != nil {
 			return err
 		}

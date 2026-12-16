@@ -589,3 +589,22 @@ func TestSessionsSiennesSeulement(t *testing.T) {
 		t.Errorf("sa session sans le droit : %d", c)
 	}
 }
+
+// TestPersonnesDesactiveesApres: the person filter keeps a disabled
+// account that opened sessions, after the active ones.
+func TestPersonnesDesactiveesApres(t *testing.T) {
+	d, mux := banc(t)
+	enregistrer(t, d, 1, 100, true, []byte("x"), true)
+	id := enregistrer(t, d, 1, 200, true, []byte("x"), true)
+	d.DB.Exec(`UPDATE sessions_terminal SET ouverte_par = 2 WHERE id = ?`, id)
+	d.DB.Exec(`UPDATE utilisateurs SET actif = 0, desactive_le = 1 WHERE id = 1`)
+	r := httptest.NewRequest("GET", "/sessions", nil)
+	w := httptest.NewRecorder()
+	mux.ServeHTTP(w, apptest.EnLangue(apptest.ConnecterComme(r, &app.Utilisateur{ID: 1, Nom: "Bruno", Role: "admin", TousSites: true}), "fr"))
+	b := w.Body.String()
+	b = b[strings.Index(b, `name="user"`):]
+	marc, bruno := strings.Index(b, `<option value="2"`), strings.Index(b, `<option value="1"`)
+	if marc < 0 || bruno < 0 || bruno < marc {
+		t.Errorf("Marc %d, Bruno %d : le désactivé doit suivre les actifs", marc, bruno)
+	}
+}
