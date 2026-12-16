@@ -49,6 +49,7 @@
   "web.fill.limit": "Trop d'identifiants saisis dans cet écran : rouvrez-le",
   "journal.web_credential_http_auth": "Fait répondre un identifiant à l'authentification HTTP de l'écran web d'un boîtier",
   "journal.web_credential_not_sent": "Un identifiant n'a pas été pris par l'écran web d'un boîtier",
+  "web.auth.myself": "Saisir moi-même",
   "web.credentials.all": "Tous",
   "web.auth.done": "Identifiant transmis à l'authentification",
   "web.auth.origin": "La page ne demande plus d'authentification : rien n'a été transmis"

@@ -39,6 +39,7 @@ if (el && barre) {
   const identifiants = barre.querySelector('[data-identifiants]');
   const dialogue = document.querySelector('[data-fill-dialog]');
   const resume = identifiants ? identifiants.querySelector('summary') : null;
+  const moiMeme = identifiants ? identifiants.querySelector('[data-auth-myself]') : null;
   let rfb = null;
   let connecte = false;
   // nav: the navigation channel of the current screen; page: its state.
@@ -99,12 +100,14 @@ if (el && barre) {
   };
 
   // demande puts the credentials forward while the page asks for an HTTP
-  // authentication (s.auth), its origin and realm as their title.
+  // authentication (s.auth), its origin and realm as their title, with
+  // the entry that leaves it to the browser's own box.
   function demande(s) {
     if (!resume) return;
     const a = s && s.auth ? s.auth + (s.realm ? ' · ' + s.realm : '') : '';
     resume.classList.toggle('pri', !!a);
     resume.title = a;
+    if (moiMeme) moiMeme.hidden = !a;
   }
 
   // A disabled menu does not open, even from a script.
@@ -418,6 +421,12 @@ if (el && barre) {
       if (identifiants.open && page) filtrer(false);
     });
     if (tout) tout.addEventListener('click', () => filtrer(true));
+    if (moiMeme) {
+      moiMeme.addEventListener('click', () => {
+        identifiants.open = false;
+        envoyer({ op: 'auth-release' });
+      });
+    }
     liste.addEventListener('click', (e) => {
       const b = e.target.closest('[data-credential]');
       if (!b || !page || !nav) return;

@@ -482,6 +482,13 @@ func (b *browser) apply(cmd screenproto.Command) string {
 		return b.fill(ctx, pg, cmd)
 	case screenproto.OpAuth:
 		return b.authAnswer(ctx, pg, cmd)
+	case screenproto.OpRelease:
+		b.mu.Lock()
+		asked := pg.auth
+		b.mu.Unlock()
+		if asked != nil && asked.origin == cmd.Origin {
+			b.authLeave(pg, asked)
+		}
 	}
 	return ""
 }

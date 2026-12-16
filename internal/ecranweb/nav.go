@@ -68,8 +68,12 @@ type navigation struct {
 	raw    string
 	rawCut bool
 	have   bool
-	// long: relais-screen gives the addresses up to MaxLongURL.
-	long bool
+	// long: relais-screen gives the addresses up to MaxLongURL;
+	// releases: it takes OpRelease; onAuth: called with the origin of each
+	// new HTTP authentication the page asks for.
+	long     bool
+	releases bool
+	onAuth   func(origin string)
 	subs map[chan struct{}]struct{}
 	// masks: the passwords typed in this screen, never shown in an
 	// address; forgotten with the screen.
@@ -103,7 +107,7 @@ func openNavigation(ctx context.Context, socket, token string) (*navigation, err
 	}
 	c.SetDeadline(time.Time{})
 	n := &navigation{conn: c, r: r, fills: make(chan string, 1), subs: map[chan struct{}]struct{}{}, done: make(chan struct{}),
-		long: slices.Contains(features, screenproto.FeatureLongURL)}
+		long: slices.Contains(features, screenproto.FeatureLongURL), releases: slices.Contains(features, screenproto.FeatureAuthRelease)}
 	go n.run()
 	return n, nil
 }
@@ -134,8 +138,29 @@ func (n *navigation) update(s screenproto.State) {
 	defer n.mu.Unlock()
 	n.raw, n.rawCut = s.URL, s.Cut
 	s.URL, s.Cut = displayURL(n.raw, n.rawCut, n.long, n.masks), false
+	if s.Auth != "" && s.Auth != n.state.Auth && n.onAuth != nil {
+		go n.onAuth(s.Auth)
+	}
 	n.state, n.have = s, true
 	n.notify()
+}
+
+// whenAuth calls f with the origin of each new HTTP authentication the
+// page asks for.
+func (n *navigation) whenAuth(f func(origin string)) {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	n.onAuth = f
+}
+
+// release gives the HTTP authentication of origin the page waits on to
+// the browser's own sign-in box; nothing for an older relais-screen, whose
+// box comes after its wait.
+func (n *navigation) release(origin string) error {
+	if !n.releases || origin == "" {
+		return nil
+	}
+	return n.send(screenproto.Command{Op: screenproto.OpRelease, Origin: origin})
 }
 
 // notify signals the subscribers; n.mu held.
@@ -360,6 +385,11 @@ func (e *ecrans) servirNav(w http.ResponseWriter, r *http.Request) {
 		switch m.Op {
 		case screenproto.OpBack, screenproto.OpForward, screenproto.OpReload, screenproto.OpStop:
 			if x.nav.send(screenproto.Command{Op: m.Op}) != nil {
+				return
+			}
+		case screenproto.OpRelease:
+			// "Type it myself": the authentication the page asks for.
+			if s, ok := x.nav.current(); ok && x.nav.release(s.Auth) != nil {
 				return
 			}
 		case screenproto.OpNavigate:

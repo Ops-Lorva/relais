@@ -45,7 +45,8 @@ const summary = E('SUMMARY', { attrs: { 'aria-disabled': 'true' } });
 const credentials = E('DETAILS', { inert: true, dataset: {} });
 const creds = E('DIV');
 const all = E('BUTTON', { hidden: true });
-credentials.querySelector = (s) => ({ summary, '[data-credentials]': creds, '[data-credentials-all]': all }[s] || E('DIV'));
+const myself = E('BUTTON', { hidden: true });
+credentials.querySelector = (s) => ({ summary, '[data-credentials]': creds, '[data-credentials-all]': all, '[data-auth-myself]': myself }[s] || E('DIV'));
 const question = E('P');
 const dialog = E('DIALOG', { showModal() { dialog.open = true; } });
 dialog.querySelector = (s) => (s === '[data-fill-question]' ? question : null);
@@ -375,10 +376,19 @@ func TestWebHTTPAuth(t *testing.T) {
   creds.items = [cred('1', 'Pare-feu', '192.0.2.10'), cred('2', 'Transmission', '192.0.2.30')];
   const n = await ouvrirNav('http://192.0.2.10/');
   out.push('plain pri:' + summary.classList.contains('pri') + ' title:' + summary.title);
+  out.push('myself hidden:' + myself.hidden);
   n.fire('message', { data: JSON.stringify({ state: { url: 'http://192.0.2.30:9091/transmission/web/', auth: 'http://192.0.2.30:9091', realm: 'Transmission' } }) });
-  out.push('asked pri:' + summary.classList.contains('pri') + ' title:' + summary.title);
+  out.push('asked pri:' + summary.classList.contains('pri') + ' title:' + summary.title + ' myself hidden:' + myself.hidden);
   menu();
   out.push('menu ' + shown());
+  // Closed (Escape): nothing released.
+  credentials.open = false;
+  credentials.fire('toggle');
+  out.push('closed sent:' + n.sent.filter((o) => o === 'auth-release').length);
+  menu();
+  myself.click();
+  out.push('myself sent:' + n.sent.filter((o) => o === 'auth-release').length + ' open:' + credentials.open);
+  menu();
   let sent = '';
   ctx.window.RelaisElevation.fetch = (u, o) => {
     const p = new URLSearchParams(o.body);
@@ -394,12 +404,15 @@ func TestWebHTTPAuth(t *testing.T) {
   await tick();
   out.push(sent + ' etat:' + etat.textContent);
   n.fire('message', { data: JSON.stringify({ state: { url: 'http://192.0.2.30:9091/transmission/web/' } }) });
-  out.push('signed in pri:' + summary.classList.contains('pri') + ' title:' + summary.title);`,
+  out.push('signed in pri:' + summary.classList.contains('pri') + ' title:' + summary.title + ' myself hidden:' + myself.hidden);`,
 		"plain pri:false title:",
-		"asked pri:true title:http://192.0.2.30:9091 · Transmission",
+		"myself hidden:true",
+		"asked pri:true title:http://192.0.2.30:9091 · Transmission myself hidden:false",
 		"menu Transmission +all",
+		"closed sent:0",
+		"myself sent:1 open:false",
 		"Type “Transmission” into http://192.0.2.30:9091?",
 		"/devices/1/web/auth credential=2 origin=http://192.0.2.30:9091 etat:sent",
-		"signed in pri:false title:",
+		"signed in pri:false title: myself hidden:true",
 	)
 }

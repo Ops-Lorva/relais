@@ -214,3 +214,24 @@ func TestEventAuth(t *testing.T) {
 		}
 	}
 }
+
+// TestReleaseCommand: OpRelease names the origin of the challenge it
+// gives to the browser, and nothing else.
+func TestReleaseCommand(t *testing.T) {
+	c := Command{Op: OpRelease, Origin: "http://192.168.1.1:9091"}
+	var b bytes.Buffer
+	WriteCommand(&b, c)
+	if got, err := ReadCommand(reader(b.String())); err != nil || got != c {
+		t.Fatalf("%+v %v", got, err)
+	}
+	for _, line := range []string{
+		`{"op":"auth-release"}`,
+		`{"op":"auth-release","origin":"http://192.168.1.1:9091/x"}`,
+		`{"op":"auth-release","origin":"http://192.168.1.1:9091","password":"x"}`,
+		`{"op":"auth-release","origin":"http://192.168.1.1:9091","user":"x"}`,
+	} {
+		if _, err := ReadCommand(reader(line + "\n")); err == nil {
+			t.Errorf("%.80s accepted", line)
+		}
+	}
+}

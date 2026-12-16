@@ -705,3 +705,39 @@ func TestControlHTTPAuthBeforeFollowed(t *testing.T) {
 		t.Errorf("asked again %d times, want 1", len(evaluated))
 	}
 }
+
+// TestControlHTTPAuthRelease: OpRelease gives the paused challenge of its
+// origin to the browser's box at once, not another origin's; the state
+// still names it.
+func TestControlHTTPAuthRelease(t *testing.T) {
+	withAuthTimes(t, time.Hour, time.Hour)
+	f := newHostFixture(t, nil)
+	tok, _, _ := f.openScreen("http://10.0.0.2:9091/")
+	chrome := f.exec.chrome(t)
+	c, r, features, err := f.controlLong(tok, true)
+	if err != nil || !slices.Contains(features, screenproto.FeatureAuthRelease) {
+		t.Fatalf("%v %v", features, err)
+	}
+	c.SetReadDeadline(time.Now().Add(5 * time.Second))
+	stateUntil(t, r, "first state", func(s screenproto.State) bool { return s.URL != "" })
+	chrome.event("Fetch.authRequired", map[string]any{"requestId": "A1", "frameId": "T1", "resourceType": "Document",
+		"request":       map[string]any{"url": "http://10.0.0.2:9091/"},
+		"authChallenge": map[string]any{"source": "Server", "origin": "http://10.0.0.2:9091", "realm": "R"}})
+	stateUntil(t, r, "asked", func(s screenproto.State) bool { return s.Auth == "http://10.0.0.2:9091" })
+	screenproto.WriteCommand(c, screenproto.Command{Op: screenproto.OpRelease, Origin: "http://10.0.0.9"})
+	time.Sleep(100 * time.Millisecond)
+	if l := chrome.called("Fetch.continueWithAuth"); len(l) != 0 {
+		t.Fatalf("another origin released it: %v", l)
+	}
+	screenproto.WriteCommand(c, screenproto.Command{Op: screenproto.OpRelease, Origin: "http://10.0.0.2:9091"})
+	eventually(t, "not released", func() bool {
+		l := chrome.called("Fetch.continueWithAuth")
+		return len(l) == 1 && l[0]["requestId"] == "A1" && fmt.Sprint(l[0]["authChallengeResponse"]) == "map[response:Default]"
+	})
+	f.host.mu.Lock()
+	b := f.host.live[tok].browser
+	f.host.mu.Unlock()
+	if s := b.state(); s.Auth != "http://10.0.0.2:9091" {
+		t.Errorf("state %+v", s)
+	}
+}

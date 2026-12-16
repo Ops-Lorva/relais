@@ -32,6 +32,11 @@ const FeatureLongURL = "long-url"
 // box stays meanwhile.
 const FeatureAuth = "http-auth"
 
+// FeatureAuthRelease: relais-screen takes OpRelease. A hub sends it only
+// to one that announces it: an older relais-screen ends the channel on an
+// unknown command.
+const FeatureAuthRelease = "auth-release"
+
 // Bounds of the control channel.
 const (
 	// MaxControlLine bounds a Command line, in bytes.
@@ -65,6 +70,10 @@ const (
 	// with User and Password, only if its origin is Origin: the page is
 	// asked again, its next challenge of Origin gets them, once.
 	OpAuth = "auth"
+	// OpRelease gives the HTTP authentication of Origin the page in front
+	// waits on to the browser's own sign-in box at once
+	// (FeatureAuthRelease).
+	OpRelease = "auth-release"
 )
 
 // Command is a line of the hub on the control channel.
@@ -72,7 +81,8 @@ type Command struct {
 	Op string `json:"op"`
 	// URL: OpNavigate, canonical form of agentproto.CibleWeb.
 	URL string `json:"url,omitempty"`
-	// Origin, User, Password: OpFill, OpAuth. Password never goes anywhere
+	// Origin: OpFill, OpAuth, OpRelease. User, Password: OpFill, OpAuth.
+	// Password never goes anywhere
 	// but into the page.
 	Origin   string `json:"origin,omitempty"`
 	User     string `json:"user,omitempty"`
@@ -157,6 +167,10 @@ func (c Command) check() error {
 			return errCommand
 		}
 		if v, ok := agentproto.CibleWeb(c.Origin); !ok || Origin(v) != c.Origin {
+			return errCommand
+		}
+	case OpRelease:
+		if c != (Command{Op: c.Op, Origin: c.Origin}) || c.Origin == "" || Origin(c.Origin+"/") != c.Origin {
 			return errCommand
 		}
 	default:

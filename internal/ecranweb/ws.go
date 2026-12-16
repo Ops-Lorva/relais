@@ -155,8 +155,14 @@ func (e *ecrans) servir() http.HandlerFunc {
 		if tabID.MatchString(q.Get("screen")) {
 			x.onglet = q.Get("screen")
 		}
-		if hs, ok := flux.(*hubStream); ok {
+		if hs, ok := flux.(*hubStream); ok && hs.nav != nil {
 			x.nav = hs.nav
+			// Nothing to offer: the browser's box at once.
+			x.nav.whenAuth(func(origin string) {
+				if !e.offre(context.Background(), u, site, origin) {
+					x.nav.release(origin)
+				}
+			})
 		}
 		e.ajouter(x)
 		defer e.retirer(x)

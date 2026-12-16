@@ -43,6 +43,8 @@ type fakeScreen struct {
 	mu       sync.Mutex
 	reason   string
 	control  bool
+	// features: those its control channel announces.
+	features []string
 	fill     string
 	requests []screenproto.Request
 	conns    []net.Conn
@@ -127,8 +129,9 @@ func (f *fakeScreen) serveControl(c net.Conn, r *bufio.Reader, token string) {
 	}
 	f.controls[token] = c
 	f.conns = append(f.conns, c)
+	features := f.features
 	f.mu.Unlock()
-	screenproto.WriteReady(c)
+	screenproto.WriteReady(c, features...)
 	f.state(token, screenproto.State{URL: url})
 	for {
 		cmd, err := screenproto.ReadCommand(r)

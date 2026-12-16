@@ -551,8 +551,8 @@ func TestPageBrowser(t *testing.T) {
 		t.Error("Lea: bookmarks to read only, no credential")
 	}
 	page = b.get(leaFill, "/devices/2/web").Body.String()
-	if !strings.Contains(page, `data-credential="10"`) {
-		t.Error("Lea with identifiants.voir: no credential")
+	if !strings.Contains(page, `data-credential="10"`) || !strings.Contains(page, `data-auth-myself hidden>Type it myself<`) {
+		t.Error("Lea with identifiants.voir: no credential, or no entry to type it")
 	}
 }
 

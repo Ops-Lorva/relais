@@ -49,6 +49,7 @@
   "web.fill.limit": "Too many credentials typed in this screen: reopen it",
   "journal.web_credential_http_auth": "Had a credential answer the HTTP authentication of a box's web screen",
   "journal.web_credential_not_sent": "A credential was not taken by a box's web screen",
+  "web.auth.myself": "Type it myself",
   "web.credentials.all": "All",
   "web.auth.done": "Credential sent to the sign-in",
   "web.auth.origin": "The page no longer asks to sign in: nothing was sent"

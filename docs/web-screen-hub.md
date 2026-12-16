@@ -49,7 +49,7 @@ older relais-screen answers `{}`; an older hub ignores the field.
 The hub opens a second connection to `screen.sock` whose request line
 is `{"control": "<token>", "long_url": true}`, the token of a running
 session (an older relais-screen ignores `long_url`). Answer:
-`{"features": ["long-url", "http-auth"]}`, or `{"error": "invalid request"}` for an
+`{"features": ["long-url", "http-auth", "auth-release"]}`, or `{"error": "invalid request"}` for an
 unknown token. Then JSON lines both ways (16 KiB at most from the hub,
 64 KiB from relais-screen) until either end closes; the channel ends
 with its session.
@@ -108,8 +108,16 @@ with a status other than 401, or stopped. A proxy's challenge never
 waits nor gets a credential, and ends the page's challenge. A frame's
 challenge (another origin of the page's site included) is named the same
 way and answered for that origin only; a frame of another site runs in
-a process of its own, not followed: its challenge is the browser's. The technician who has no credential to choose
-waits the 20 seconds for the browser's box.
+a process of its own, not followed: its challenge is the browser's. The
+technician who has no credential to choose gets the browser's box at once: the hub sends `auth-release` (feature
+`auth-release`) as soon as the state names a challenge for which the
+account has nothing to offer (no `identifiants.voir`, or no credential
+attached to the challenge's host, as the filtered menu), and the
+Credentials menu's "Type it myself" sends it too; closing the menu does
+not. `{"op": "auth-release", "origin": "..."}` answers the paused
+challenge of that origin `Default` at once, the state still naming it.
+An older relais-screen, which does not announce the feature, gets no
+such command (it would end the channel): its box comes after the wait.
 The first page may meet its challenge before relais-screen follows it
 (the browser's sign-in box then over an error page, or the 401 page):
 a first document refused with a 401 is asked again once, in place, so

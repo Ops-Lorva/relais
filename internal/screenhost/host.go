@@ -351,7 +351,7 @@ func (h *Host) control(conn net.Conn, r *bufio.Reader, req screenproto.Request) 
 		return nil
 	}
 	conn.SetWriteDeadline(time.Now().Add(requestTimeout))
-	err := screenproto.WriteReady(conn, screenproto.FeatureLongURL, screenproto.FeatureAuth)
+	err := screenproto.WriteReady(conn, screenproto.FeatureLongURL, screenproto.FeatureAuth, screenproto.FeatureAuthRelease)
 	conn.SetWriteDeadline(time.Time{})
 	if err != nil {
 		return nil

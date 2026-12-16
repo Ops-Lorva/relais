@@ -6,6 +6,7 @@ import (
 	"log"
 	"net/http"
 	"net/netip"
+	"net/url"
 	"slices"
 	"strconv"
 	"strings"
@@ -127,10 +128,22 @@ func (e *ecrans) site(ctx context.Context, u *app.Utilisateur, id int64, v *vueP
 	if !u.Peut(droits.IdentifiantsVoir) {
 		return
 	}
-	choix, err := identifiants.FillChoices(ctx, e.d, u, id)
+	choix, err := e.identifiants(ctx, u, id)
 	if err != nil {
 		log.Printf("ecranweb: credentials of site %d: %v", id, err)
 		return
+	}
+	v.Saisir = true
+	v.Identifiants = choix
+}
+
+// identifiants returns the credentials of site id that u may have typed,
+// each with the hosts it is attached to: the device sheets' addresses,
+// the declared connections' hosts.
+func (e *ecrans) identifiants(ctx context.Context, u *app.Utilisateur, id int64) ([]choixIdentifiant, error) {
+	choix, err := identifiants.FillChoices(ctx, e.d, u, id)
+	if err != nil {
+		return nil, err
 	}
 	hotes := map[int64][]string{}
 	if eqs, err := docsite.Equipements(ctx, e.d, id); err == nil {
@@ -164,8 +177,69 @@ func (e *ecrans) site(ctx context.Context, u *app.Utilisateur, id int64, v *vueP
 	} else {
 		log.Printf("ecranweb: connections of site %d: %v", id, err)
 	}
-	v.Saisir = true
+	var l []choixIdentifiant
 	for _, c := range choix {
-		v.Identifiants = append(v.Identifiants, choixIdentifiant{ID: c.ID, Nom: c.Name, Hotes: strings.Join(hotes[c.ID], " ")})
+		l = append(l, choixIdentifiant{ID: c.ID, Nom: c.Name, Hotes: strings.Join(hotes[c.ID], " ")})
 	}
+	return l, nil
+}
+
+// offre says whether u has a credential of site to offer for origin: one
+// attached to its host (as the tab's list, web.js); never without
+// identifiants.voir.
+func (e *ecrans) offre(ctx context.Context, u *app.Utilisateur, site *int64, origin string) bool {
+	if site == nil || !u.Peut(droits.IdentifiantsVoir) {
+		return false
+	}
+	o, err := url.Parse(origin)
+	if err != nil {
+		return false
+	}
+	l, err := e.identifiants(ctx, u, *site)
+	if err != nil {
+		log.Printf("ecranweb: credentials of site %d: %v", *site, err)
+		// Unknown: the technician decides.
+		return true
+	}
+	for _, c := range l {
+		for _, h := range strings.Fields(c.Hotes) {
+			if couvre(h, o) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// couvre says whether entry (host, host:port, [host]:port) names the host
+// of u, and its port when it has one; hosts compared in canonical form.
+func couvre(entry string, u *url.URL) bool {
+	h, p := entry, ""
+	if strings.HasPrefix(entry, "[") {
+		end := strings.Index(entry, "]")
+		if end < 0 {
+			return false
+		}
+		h = entry[1:end]
+		p = strings.TrimPrefix(entry[end+1:], ":")
+	} else if strings.Count(entry, ":") == 1 {
+		h, p, _ = strings.Cut(entry, ":")
+	}
+	port := u.Port()
+	if port == "" {
+		port = "80"
+		if u.Scheme == "https" {
+			port = "443"
+		}
+	}
+	h = canonique(h)
+	return h != "" && h == canonique(u.Hostname()) && (p == "" || p == port)
+}
+
+// canonique: host in canonical form (an address's, or lower case).
+func canonique(h string) string {
+	if a, err := netip.ParseAddr(h); err == nil {
+		return a.Unmap().String()
+	}
+	return strings.ToLower(h)
 }

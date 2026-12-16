@@ -280,6 +280,39 @@ func TestChromiumHTTPAuth(t *testing.T) {
 	}
 }
 
+// TestChromiumAuthRelease: released (no credential to offer, or "Type it
+// myself"), the paused challenge goes to the browser at once: in
+// headless, its refusal within 2 s; the state still names it, and a
+// credential sent then still opens the page.
+func TestChromiumAuthRelease(t *testing.T) {
+	withAuthTimes(t, time.Hour, 30*time.Second)
+	rec := &seen{}
+	srv := authServer(t, rec, "basic", "R", nil)
+	b := startChromium(t, "about:blank")
+	open(b, srv.URL+"/r/")
+	chromiumUntil(t, b, "challenge", func(s screenproto.State) bool { return s.Auth == srv.URL && s.Loading })
+	start := time.Now()
+	b.apply(screenproto.Command{Op: screenproto.OpRelease, Origin: srv.URL})
+	chromiumUntil(t, b, "left to the browser", func(s screenproto.State) bool { return !s.Loading })
+	if d := time.Since(start); d > 2*time.Second {
+		t.Errorf("browser's box after %v", d)
+	}
+	if s := b.state(); s.Auth != srv.URL {
+		t.Fatalf("state %+v", s)
+	}
+	if got := signIn(b, srv.URL, chromiumPassword); got != screenproto.FillDone {
+		t.Fatal(got)
+	}
+	chromiumUntil(t, b, "opened", func(s screenproto.State) bool { return s.Auth == "" && !s.Loading })
+	time.Sleep(time.Second)
+	if v := evaluate(t, b, "document.body.innerText"); !strings.Contains(v, "welcome") {
+		t.Fatalf("body %q, %s", v, rec)
+	}
+	if h := chromiumHistory(t, b); len(h) != 2 {
+		t.Errorf("history %v", h)
+	}
+}
+
 // TestChromiumAuthSchemes: Basic and Digest; the challenge waits without
 // a loop; a wrong credential is asked again once; the right one opens.
 func TestChromiumAuthSchemes(t *testing.T) {
@@ -815,6 +848,24 @@ func TestChromiumHeadful(t *testing.T) {
 		time.Sleep(4 * time.Second)
 		if v := body(t, b); !strings.Contains(v, "welcome") {
 			t.Errorf("not opened: %s; %s", v, rec)
+		}
+	})
+	t.Run("released, typed by hand at once", func(t *testing.T) {
+		withAuthTimes(t, time.Hour, 30*time.Second)
+		rec := &seen{}
+		srv := authServer(t, rec, "basic", "Zone", nil)
+		b := startChromium(t, "about:blank")
+		open(b, srv.URL+"/a/")
+		chromiumUntil(t, b, "challenge", func(s screenproto.State) bool { return s.Auth == srv.URL })
+		b.apply(screenproto.Command{Op: screenproto.OpRelease, Origin: srv.URL})
+		time.Sleep(2 * time.Second)
+		keys(t, "type", "--delay", "40", "admin")
+		keys(t, "key", "Tab")
+		keys(t, "type", "--delay", "40", chromiumPassword)
+		keys(t, "key", "Return")
+		time.Sleep(4 * time.Second)
+		if v := body(t, b); !strings.Contains(v, "welcome") {
+			t.Errorf("hand typing: %s; %s", v, rec)
 		}
 	})
 	t.Run("wrong credential then typed by hand", func(t *testing.T) {
