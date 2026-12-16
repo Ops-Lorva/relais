@@ -87,19 +87,34 @@ HTTP authentication: relais-screen enables the `Fetch` domain on each
 page for documents only (`resourceType: Document`, request stage,
 `handleAuthRequests`): a document waits for one round trip on the pipe,
 no other request is paused, and the proxy filters every request as
-before. A server challenge (`Fetch.authRequired`, source `Server`) is
-answered `Default`: Chromium shows its own sign-in box, which the
-technician may fill or cancel (the 401 page then shows); the state
-carries `auth` and `realm` until the page is of another origin, or of
-that origin with a status other than 401. `auth` keeps the credential
-for that origin 30 seconds, asks the page again (its address, or a
-reload for a frame's challenge) and answers the next challenge of that
-origin with it, once (`ProvideCredentials`); `origin` when the page no
-longer asks for that origin. A proxy's challenge never gets one.
+before. A server challenge (`Fetch.authRequired`, source `Server`)
+stays paused, for 20 seconds at most: the state carries `auth` and
+`realm`, the previous page stays shown, loading. `auth` for that origin
+answers it (`ProvideCredentials`): the request goes on, a form's POST
+included, and no history entry is added; a refused credential is asked
+again, paused again. Past the 20 seconds the challenge is answered
+`Default`: Chromium shows its own sign-in box, which the technician may
+fill or cancel (the 401 page then shows); the same challenge met again
+(box cancelled, a typed credential refused) stays the browser's. The
+state still carries `auth`: `auth` then keeps the credential for that
+origin 30 seconds (dropped after, used or not), asks the page again in
+place (`location.replace` of its address from an isolated world: no
+entry added; a reload for a frame's challenge) and answers the next
+challenge of that origin with it, once. That second way asks again with
+a GET: a form's POST refused past the 20 seconds is not posted again.
+`origin` when the page no longer asks for that origin. The state forgets
+the challenge once the page is of another origin, or of that origin
+with a status other than 401, or stopped. A proxy's challenge never
+waits nor gets a credential, and ends the page's challenge. A frame's
+challenge (another origin of the page's site included) is named the same
+way and answered for that origin only; a frame of another site runs in
+a process of its own, not followed: its challenge is the browser's. The technician who has no credential to choose
+waits the 20 seconds for the browser's box.
 The first page may meet its challenge before relais-screen follows it
-(the browser's sign-in box then over an error page, or a 401 page): that
-first document is navigated to once more, so that the challenge goes
-through `Fetch`.
+(the browser's sign-in box then over an error page, or the 401 page):
+a first document refused with a 401 is asked again once, in place, so
+that the challenge goes through `Fetch`; a network error is not (its
+request may have acted).
 
 On the hub, the Web tab names each screen with a random id (`?screen=`
 of `/ws/web`) and opens `/ws/web/nav?device=<id>&screen=<id>` (same
@@ -111,7 +126,10 @@ confirmed; journal `journal.web_credential_filled` (credential, site,
 origin, box), never the value. `POST /devices/{id}/web/auth` (same
 rights) answers the HTTP authentication the page asks for, if its origin
 is the one confirmed; journal `journal.web_credential_http_auth`
-(credential, site, origin, realm, box). The Credentials menu shows the
+(credential, site, origin, realm quoted and cut to 100 characters, box).
+A credential relais-screen did not take (the page changed meanwhile, the
+screen closed) gets a second line, `journal.web_credential_not_sent`,
+with the reason. The Credentials menu shows the
 credentials attached to the page's host (device sheet addresses, the
 boxes' declared connections), with All for the others; all of them when
 none is attached.
