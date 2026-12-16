@@ -873,7 +873,9 @@ details.conf[open]:has(>summary.btn)>form{margin:0}
 .dlg:has(>form>header){padding:0}
 .dlg.l{width:min(760px,94vw)}
 .dlg:focus,.dlg:focus-visible{outline:none}
-.dlg[open]:not(:modal){position:static;margin:0 0 16px}
+/* returned open by the server: shown where the modal will be, before
+   fenetre.js takes it over (and so without a script) */
+.dlg[open]:not(:modal){position:fixed;inset:0;margin:auto;height:fit-content;max-height:calc(100% - 2em);overflow:auto;z-index:50}
 .dlg>form:has(>header){display:flex;flex-direction:column;margin:0}
 .dlg>form>header{display:flex;align-items:center;gap:10px;padding:14px 18px 12px;border-bottom:1px solid var(--line)}
 .dlg>form>header h3{font:700 19px/1.1 var(--cond)}
