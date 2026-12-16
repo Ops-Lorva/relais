@@ -478,7 +478,8 @@ func (e *ecrans) saisir(w http.ResponseWriter, r *http.Request, op string) {
 	}
 	detail := origin
 	if op == screenproto.OpAuth && s.Realm != "" {
-		detail += " · " + s.Realm
+		// The server's text: quoted, cut, its control characters escaped.
+		detail += " · " + strconv.QuoteToGraphic(coupe(s.Realm, journalRealm))
 	}
 	name, user, password, err := identifiants.ForWebFill(ctx, e.d, u, *site, credential)
 	if errors.Is(err, identifiants.ErrIntrouvable) {
@@ -489,9 +490,10 @@ func (e *ecrans) saisir(w http.ResponseWriter, r *http.Request, op string) {
 		repondre(w, http.StatusConflict, fillLimit)
 		return
 	}
+	trace := name + " · " + siteName + " · " + detail
 	if err == nil {
 		// No typing without a trace.
-		err = journal.Ecrire(ctx, e.d.DB, &u.ID, u.Nom, &id, action, name+" · "+siteName+" · "+detail)
+		err = journal.Ecrire(ctx, e.d.DB, &u.ID, u.Nom, &id, action, trace)
 	}
 	if err != nil {
 		log.Printf("ecranweb: %s : %v", r.URL.Path, err)
@@ -502,11 +504,34 @@ func (e *ecrans) saisir(w http.ResponseWriter, r *http.Request, op string) {
 	defer cancel()
 	res, err := x.nav.fill(fctx, op, origin, user, password)
 	if err != nil {
-		repondre(w, http.StatusConflict, "closed")
+		res = "closed"
+	}
+	if res != screenproto.FillDone {
+		// The trace above, of a credential the screen did not take.
+		if err := journal.Ecrire(ctx, e.d.DB, &u.ID, u.Nom, &id, "journal.web_credential_not_sent", name+" · "+siteName+" · "+origin+" · "+res); err != nil {
+			log.Printf("ecranweb: %s : %v", r.URL.Path, err)
+		}
+	}
+	if err != nil {
+		repondre(w, http.StatusConflict, res)
 		return
 	}
 	x.toucher()
 	repondre(w, http.StatusOK, res)
+}
+
+// journalRealm bounds the realm a journal line quotes, in characters.
+const journalRealm = 100
+
+// coupe cuts s to n characters at most.
+func coupe(s string, n int) string {
+	for i := range s {
+		if n == 0 {
+			return s[:i]
+		}
+		n--
+	}
+	return s
 }
 
 func repondre(w http.ResponseWriter, code int, fill string) {

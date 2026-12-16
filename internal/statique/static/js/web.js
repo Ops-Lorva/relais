@@ -380,6 +380,15 @@ if (el && barre) {
       } catch (err) { /* not an address */ }
       return '';
     };
+    // canonique: host as the address parser writes it (case, IPv6), '' if
+    // it is none.
+    const canonique = (h) => {
+      try {
+        return new URL('http://' + (h.includes(':') ? '[' + h + ']' : h) + '/').hostname.replace(/^\[|\]$/g, '');
+      } catch (err) {
+        return '';
+      }
+    };
     // couvre: an entry of data-hosts (host, host:port, [host]:port) names
     // the host of u, and its port when it has one.
     const couvre = (entree, u) => {
@@ -393,7 +402,8 @@ if (el && barre) {
         [h, p] = entree.split(':');
       }
       const port = u.port || (u.protocol === 'https:' ? '443' : '80');
-      return h === u.hostname.replace(/^\[|\]$/g, '') && (!p || p === port);
+      h = canonique(h);
+      return h !== '' && h === canonique(u.hostname.replace(/^\[|\]$/g, '')) && (!p || p === port);
     };
     const filtrer = (tous) => {
       let u = null;

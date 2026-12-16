@@ -435,7 +435,7 @@ func TestHTTPAuth(t *testing.T) {
 		return c.Op == screenproto.OpAuth && c.Origin == "http://192.168.1.10:9091" && c.User == "admin" && c.Password == "Tr0ub4dor&3"
 	})
 	if n := b.count(t, `SELECT COUNT(*) FROM journal WHERE action = 'journal.web_credential_http_auth' AND boitier_id = 2 AND acteur_id = 2
-		AND detail = 'Pare-feu · Clinique Nord · http://192.168.1.10:9091 · Transmission'`); n != 1 {
+		AND detail = 'Pare-feu · Clinique Nord · http://192.168.1.10:9091 · "Transmission"'`); n != 1 {
 		t.Errorf("%d journal lines", n)
 	}
 	if n := b.count(t, `SELECT COUNT(*) FROM journal WHERE instr(detail, 'Tr0ub4dor') > 0`); n != 0 {

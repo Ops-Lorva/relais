@@ -329,8 +329,8 @@ const openNav = `
 // others; all of them when none is attached.
 func TestWebCredentialsOfPage(t *testing.T) {
 	runWeb(t, openNav+`
-  creds.items = [cred('1', 'Pare-feu', '192.0.2.10 10.0.0.1'), cred('2', 'Switch', '192.0.2.20'), cred('3', 'NAS', '[2001:db8::1]:5001'),
-    cred('4', 'Admin', ''), cred('5', 'Web', '192.0.2.10:8443')];
+  creds.items = [cred('1', 'Pare-feu', '192.0.2.10 10.0.0.1'), cred('2', 'Switch', '192.0.2.20'), cred('3', 'NAS', '[2001:DB8:0:0::1]:5001'),
+    cred('4', 'Admin', ''), cred('5', 'Web', '192.0.2.10:8443'), cred('6', 'Cam', 'CAM.Example.test')];
   const n = await ouvrirNav('https://192.0.2.10/login');
   menu();
   out.push('host ' + shown());
@@ -349,14 +349,18 @@ func TestWebCredentialsOfPage(t *testing.T) {
   out.push('v6 other port ' + shown());
   n.fire('message', { data: JSON.stringify({ state: { url: 'http://192.0.2.99/' } }) });
   menu();
-  out.push('none attached ' + shown());`,
+  out.push('none attached ' + shown());
+  n.fire('message', { data: JSON.stringify({ state: { url: 'http://cam.example.TEST/' } }) });
+  menu();
+  out.push('name ' + shown());`,
 		"host Pare-feu +all",
-		"all Pare-feu,Switch,NAS,Admin,Web",
+		"all Pare-feu,Switch,NAS,Admin,Web,Cam",
 		"reopened Pare-feu +all",
 		"port Pare-feu,Web +all",
 		"v6 NAS +all",
-		"v6 other port Pare-feu,Switch,NAS,Admin,Web",
-		"none attached Pare-feu,Switch,NAS,Admin,Web",
+		"v6 other port Pare-feu,Switch,NAS,Admin,Web,Cam",
+		"none attached Pare-feu,Switch,NAS,Admin,Web,Cam",
+		"name Cam +all",
 	)
 }
 
