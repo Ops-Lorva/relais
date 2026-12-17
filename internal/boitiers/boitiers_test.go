@@ -1,8 +1,10 @@
 package boitiers
 
 import (
+	"context"
 	"crypto/tls"
 	"database/sql"
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
@@ -19,6 +21,7 @@ import (
 	"github.com/Ops-Lorva/relais/internal/connexions"
 	"github.com/Ops-Lorva/relais/internal/droits"
 	"github.com/Ops-Lorva/relais/internal/evenements"
+	"github.com/Ops-Lorva/relais/internal/outils"
 	"github.com/Ops-Lorva/relais/internal/passerelle"
 	"github.com/Ops-Lorva/relais/internal/store"
 	"github.com/Ops-Lorva/relais/internal/ui"
@@ -973,5 +976,35 @@ func TestBoxPageDeclaresTelnet(t *testing.T) {
 	}
 	if !strings.Contains(ssh, `<details class="conf" style="margin-top:10px" open><summary class="btn sm">Ajouter une adresse telnet`) {
 		t.Errorf("telnet form not open:\n%s", ssh)
+	}
+}
+
+// A box moved to another site leaves the scans it ran on the old site
+// there: the new site starts without a survey until the box scans again.
+func TestMoveLeavesScanOnOldSite(t *testing.T) {
+	d, mux := parc(t)
+	brut, _ := json.Marshal(agentproto.ResultatOutil{Hotes: []agentproto.HoteScan{{IP: "192.168.1.20"}}})
+	sealed, err := d.Cles.Sceller(brut)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := d.DB.Exec(`INSERT INTO outils_executions (id, boitier_id, type, params, lance_le, fini_le, resultat) VALUES ('o-old', 4, 'scan', '{"profil":"ports-courants","cible":"192.168.1.0/24"}', 200, 210, ?)`, sealed); err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	if _, ok, err := outils.DernierReleve(ctx, d, 1, "192.168.1.0/24"); err != nil || !ok {
+		t.Fatalf("before the move: ok %v, err %v", ok, err)
+	}
+	if w := faire(t, mux, admin, "POST", "/devices/4/site", url.Values{"site_id": {"2"}}); w.Code != http.StatusSeeOther {
+		t.Fatalf("move: code %d", w.Code)
+	}
+	if v, ok, err := outils.DernierReleve(ctx, d, 2, "192.168.1.0/24"); err != nil || ok {
+		t.Errorf("new site shows the old site's scan: %+v, err %v", v, err)
+	}
+	if _, ok, err := outils.DerniersPorts(ctx, d, 2, "192.168.1.0/24"); err != nil || ok {
+		t.Errorf("new site shows the old site's ports: ok %v, err %v", ok, err)
+	}
+	if _, ok, err := outils.DernierReleve(ctx, d, 1, "192.168.1.0/24"); err != nil || !ok {
+		t.Errorf("old site lost its scan: ok %v, err %v", ok, err)
 	}
 }
