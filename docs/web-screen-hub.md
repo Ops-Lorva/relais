@@ -84,10 +84,10 @@ types into the focused or first visible password field and the text
 field before it, of the page or of a frame of the same origin.
 
 HTTP authentication: relais-screen enables the `Fetch` domain on each
-page for documents only (`resourceType: Document`, request stage,
-`handleAuthRequests`): a document waits for one round trip on the pipe,
-no other request is paused, and the proxy filters every request as
-before. A server challenge (`Fetch.authRequired`, source `Server`)
+page for documents and the scripts' calls only (`resourceType:
+Document`, `XHR`, `Fetch`, request stage, `handleAuthRequests`): such a
+request waits for one round trip on the pipe, no other request is
+paused, and the proxy filters every request as before. A server challenge (`Fetch.authRequired`, source `Server`)
 stays paused, for 20 seconds at most: the state carries `auth` and
 `realm`, the previous page stays shown, loading. `auth` for that origin
 answers it (`ProvideCredentials`): the request goes on, a form's POST
@@ -108,7 +108,14 @@ with a status other than 401, or stopped. A proxy's challenge never
 waits nor gets a credential, and ends the page's challenge. A frame's
 challenge (another origin of the page's site included) is named the same
 way and answered for that origin only; a frame of another site runs in
-a process of its own, not followed: its challenge is the browser's. The
+a process of its own, not followed: its challenge is the browser's. A
+call's challenge (a page that loads freely and whose scripts' requests
+ask, an Axis camera's API) is the page's when of the page's origin: the
+calls that meet it while it waits are paused with it and `auth` answers
+them all; the credential is then kept 30 seconds for the page's next
+calls of that origin, each once, a call it answered that is asked again
+(refused) ending it; asked again past the 20 seconds, the page is
+reloaded. Another origin's call is the browser's. The
 technician who has no credential to choose gets the browser's box at once: the hub sends `auth-release` (feature
 `auth-release`) as soon as the state names a challenge for which the
 account has nothing to offer (no `identifiants.voir`, or no credential
@@ -139,7 +146,7 @@ A credential relais-screen did not take (the page changed meanwhile, the
 screen closed) gets a second line, `journal.web_credential_not_sent`,
 with the reason. The Credentials menu shows the
 credentials attached to the page's host (device sheet addresses, the
-boxes' declared connections), with All for the others; all of them when
+boxes' declared connections), with All for the others; only All when
 none is attached.
 
 What is guaranteed: the hub never sends the password to the technician's

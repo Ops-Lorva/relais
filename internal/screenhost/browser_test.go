@@ -454,7 +454,7 @@ func withAuthTimes(t *testing.T, wait, hold time.Duration) {
 	t.Cleanup(func() { authWait, authHold = w, h })
 }
 
-// TestControlHTTPAuth: relais-screen pauses the documents only, to see
+// TestControlHTTPAuth: relais-screen pauses the documents and calls, to see
 // the HTTP authentications they meet. A server's challenge stays paused,
 // the page's state naming its origin and realm: the credential the hub
 // sends for that origin answers it (the request goes on: no navigation, a
@@ -473,7 +473,7 @@ func TestControlHTTPAuth(t *testing.T) {
 	c.SetReadDeadline(time.Now().Add(5 * time.Second))
 	stateUntil(t, r, "first state", func(s screenproto.State) bool { return s.URL != "" })
 	enable := chrome.called("Fetch.enable")
-	if len(enable) != 1 || enable[0]["handleAuthRequests"] != true || fmt.Sprint(enable[0]["patterns"]) != "[map[resourceType:Document urlPattern:*]]" {
+	if len(enable) != 1 || enable[0]["handleAuthRequests"] != true || fmt.Sprint(enable[0]["patterns"]) != "[map[resourceType:Document urlPattern:*] map[resourceType:XHR urlPattern:*] map[resourceType:Fetch urlPattern:*]]" {
 		t.Fatalf("Fetch.enable %v", enable)
 	}
 	chrome.event("Fetch.requestPaused", map[string]any{"requestId": "R1", "resourceType": "Document", "request": map[string]any{"url": "http://10.0.0.2:9091/"}})
@@ -648,6 +648,80 @@ func TestControlHTTPAuthHeld(t *testing.T) {
 		t.Fatal("credential not kept")
 	}
 	eventually(t, "credential kept past authHold", func() bool { return !held() })
+}
+
+// TestControlHTTPAuthCalls: the challenges of the scripts' calls of the
+// page's origin (a camera's API) are the page's: paused together, all
+// answered by the credential, which then answers each later call of its
+// origin once; a call it answered asked again (refused) ends it. Another
+// origin's call is left to the browser.
+func TestControlHTTPAuthCalls(t *testing.T) {
+	withAuthTimes(t, time.Hour, time.Hour)
+	f := newHostFixture(t, nil)
+	tok, _, _ := f.openScreen("http://10.0.0.2:9091/")
+	chrome := f.exec.chrome(t)
+	c, r, _, err := f.controlLong(tok, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c.SetReadDeadline(time.Now().Add(5 * time.Second))
+	stateUntil(t, r, "first state", func(s screenproto.State) bool { return s.URL != "" })
+	enable := chrome.called("Fetch.enable")
+	if len(enable) != 1 || fmt.Sprint(enable[0]["patterns"]) != "[map[resourceType:Document urlPattern:*] map[resourceType:XHR urlPattern:*] map[resourceType:Fetch urlPattern:*]]" {
+		t.Fatalf("Fetch.enable %v", enable)
+	}
+	chrome.event("Page.frameNavigated", map[string]any{"frame": map[string]any{"id": "T1", "url": "http://10.0.0.2:9091/camera/index.html"}})
+	answered := func() map[string]string {
+		got := map[string]string{}
+		for _, a := range chrome.called("Fetch.continueWithAuth") {
+			got[fmt.Sprint(a["requestId"])] = fmt.Sprint(a["authChallengeResponse"])
+		}
+		return got
+	}
+	answer := func(id string) string {
+		t.Helper()
+		var a string
+		eventually(t, id+" left unanswered", func() bool { a = answered()[id]; return a != "" })
+		return a
+	}
+	call := func(id, origin string) {
+		chrome.event("Fetch.authRequired", map[string]any{"requestId": id, "frameId": "T1", "resourceType": "XHR",
+			"request":       map[string]any{"url": origin + "/axis-cgi/param.cgi"},
+			"authChallenge": map[string]any{"source": "Server", "origin": origin, "scheme": "digest", "realm": "AXIS"}})
+	}
+	call("X0", "http://10.0.0.9")
+	if a := answer("X0"); a != "map[response:Default]" {
+		t.Fatalf("other origin's call: %s", a)
+	}
+	call("X1", "http://10.0.0.2:9091")
+	stateUntil(t, r, "auth asked", func(s screenproto.State) bool { return s.Auth == "http://10.0.0.2:9091" && s.Realm == "AXIS" })
+	call("X2", "http://10.0.0.2:9091")
+	time.Sleep(100 * time.Millisecond)
+	if a := answered(); a["X1"] != "" || a["X2"] != "" {
+		t.Fatalf("not paused: %v", a)
+	}
+	screenproto.WriteCommand(c, screenproto.Command{Op: screenproto.OpAuth, Origin: "http://10.0.0.2:9091", User: "root", Password: "secret"})
+	const provided = "map[password:secret response:ProvideCredentials username:root]"
+	if a, b := answer("X1"), answer("X2"); a != provided || b != provided {
+		t.Fatalf("X1 %s, X2 %s", a, b)
+	}
+	// The page is not asked again: its calls went on.
+	_, evaluated, _, _ := chrome.snapshot()
+	if len(evaluated) != 0 || len(chrome.called("Page.reload")) != 0 {
+		t.Fatalf("asked again: %v", evaluated)
+	}
+	call("X3", "http://10.0.0.2:9091")
+	if a := answer("X3"); a != provided {
+		t.Fatalf("later call: %s", a)
+	}
+	// X3 refused: asked again, paused, the credential forgotten.
+	call("X3", "http://10.0.0.2:9091")
+	stateUntil(t, r, "asked again", func(s screenproto.State) bool { return s.Auth != "" })
+	call("X4", "http://10.0.0.2:9091")
+	time.Sleep(100 * time.Millisecond)
+	if a := answered()["X4"]; a != "" {
+		t.Fatalf("refused credential sent again: %s", a)
+	}
 }
 
 // TestControlHTTPAuthBeforeFollowed: the first page may meet its

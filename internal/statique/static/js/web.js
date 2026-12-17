@@ -16,8 +16,8 @@
 // included, follows every navigation; [data-nav] (back, forward, reload,
 // stop) follows the page and [data-identifiants] (the site's credentials,
 // typed by the hub after a confirmation that names the target host) is
-// enabled: it shows those attached to the page's host, all of them on
-// [data-credentials-all] or when none is. A page that asks for an HTTP
+// enabled: it shows those attached to the page's host, none when none is,
+// all of them on [data-credentials-all]. A page that asks for an HTTP
 // authentication (Basic, Digest) puts it forward, the authentication's
 // origin and realm as its title: the credential chosen answers it
 // (/web/auth) instead of being typed into the page. Without it (screen of the box, older relais-screen), back and
@@ -413,7 +413,7 @@ if (el && barre) {
       try { u = new URL(destination()); } catch (err) { /* not an address */ }
       const l = Array.from(liste.querySelectorAll('[data-credential]'));
       const lies = u ? l.filter((b) => (b.dataset.hosts || '').split(' ').some((h) => h && couvre(h, u))) : [];
-      const garder = !tous && lies.length > 0;
+      const garder = !tous;
       l.forEach((b) => { b.hidden = garder && !lies.includes(b); });
       if (tout) tout.hidden = !garder || lies.length === l.length;
     };

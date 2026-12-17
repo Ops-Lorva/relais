@@ -327,7 +327,8 @@ const openNav = `
 
 // TestWebCredentialsOfPage: the menu shows the credentials attached to the
 // page's host (its port when the entry names one), with "All" to show the
-// others; all of them when none is attached.
+// others; none but "All" when none is attached (a page whose address has
+// no credential of its own).
 func TestWebCredentialsOfPage(t *testing.T) {
 	runWeb(t, openNav+`
   creds.items = [cred('1', 'Pare-feu', '192.0.2.10 10.0.0.1'), cred('2', 'Switch', '192.0.2.20'), cred('3', 'NAS', '[2001:DB8:0:0::1]:5001'),
@@ -353,15 +354,22 @@ func TestWebCredentialsOfPage(t *testing.T) {
   out.push('none attached ' + shown());
   n.fire('message', { data: JSON.stringify({ state: { url: 'http://cam.example.TEST/' } }) });
   menu();
-  out.push('name ' + shown());`,
+  out.push('name ' + shown());
+  n.fire('message', { data: JSON.stringify({ state: { url: 'http://192.0.2.119/camera/index.html', auth: 'http://192.0.2.119', realm: 'AXIS' } }) });
+  menu();
+  out.push('auth none attached ' + shown());
+  all.click();
+  out.push('auth all ' + shown());`,
 		"host Pare-feu +all",
 		"all Pare-feu,Switch,NAS,Admin,Web,Cam",
 		"reopened Pare-feu +all",
 		"port Pare-feu,Web +all",
 		"v6 NAS +all",
-		"v6 other port Pare-feu,Switch,NAS,Admin,Web,Cam",
-		"none attached Pare-feu,Switch,NAS,Admin,Web,Cam",
+		"v6 other port  +all",
+		"none attached  +all",
 		"name Cam +all",
+		"auth none attached  +all",
+		"auth all Pare-feu,Switch,NAS,Admin,Web,Cam",
 	)
 }
 

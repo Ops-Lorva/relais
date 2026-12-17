@@ -7,6 +7,7 @@ import (
 	"errors"
 	"log"
 	"net"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -47,22 +48,48 @@ type page struct {
 	// settled: the first document the page shows since it is followed was
 	// checked for an authentication met before (settle).
 	settled bool
+	// origin: of the document the page last committed, "" before the
+	// first (then the state's address stands).
+	origin string
 }
 
-// authAsked is an HTTP authentication a document of the page met: the
-// origin and realm of the server's challenge, and the address to ask
-// again ("" for a frame's: the page is reloaded); request: the challenge
-// paused for the hub's credential, "" once left to the browser.
+// docOrigin returns the origin of the document pg shows; b.mu held.
+func (pg *page) docOrigin() string {
+	if pg.origin != "" {
+		return pg.origin
+	}
+	return screenproto.Origin(pg.state.URL)
+}
+
+// authAsked is an HTTP authentication a document of the page met, or a
+// request of its own origin (a script's call to an API): the origin and
+// realm of the server's challenge, and the address to ask again ("" for a
+// frame's or a call's: the page is reloaded); request: the challenge
+// paused for the hub's credential, "" once left to the browser; others:
+// the calls of its origin that met it while it waited, paused with it;
+// call: it is a call's.
 type authAsked struct {
 	origin, realm, url string
 	request            string
+	others             []string
+	call               bool
+}
+
+// paused returns the challenges of a waiting for the hub's credential.
+func (a *authAsked) paused() []string {
+	if a == nil || a.request == "" {
+		return nil
+	}
+	return append([]string{a.request}, a.others...)
 }
 
 // authAnswer is a credential the hub sent for origin, given to its next
-// challenge until expiry, once.
+// challenge until expiry: a document's once; each call's once (sent: the
+// calls it went to), a call it went to asked again (refused) ending it.
 type authAnswer struct {
 	origin, user, password string
 	expiry                 time.Time
+	sent                   []string
 }
 
 // browser drives the session's Chromium through its DevTools pipe
@@ -284,11 +311,13 @@ func (b *browser) attach(target string) {
 				return
 			}
 		}
-		// The HTTP authentications of the documents only: they alone wait
-		// for relais-screen, the other requests never do. The proxy's
+		// The HTTP authentications of the documents and of the scripts'
+		// calls (a camera's page loads freely, its API asks): they alone
+		// wait for relais-screen, the other requests never do. The proxy's
 		// filtering is the same for all.
 		if err := b.c.call(ctx, r.SessionID, "Fetch.enable", map[string]any{"handleAuthRequests": true,
-			"patterns": []map[string]any{{"urlPattern": "*", "resourceType": "Document"}}}, nil); err != nil {
+			"patterns": []map[string]any{{"urlPattern": "*", "resourceType": "Document"},
+				{"urlPattern": "*", "resourceType": "XHR"}, {"urlPattern": "*", "resourceType": "Fetch"}}}, nil); err != nil {
 			log.Printf("screen: http authentication: %v", err)
 		}
 		b.refresh(r.SessionID)
@@ -467,13 +496,15 @@ func (b *browser) apply(cmd screenproto.Command) string {
 		b.c.call(ctx, s, "Page.stopLoading", nil, nil)
 		// A paused challenge goes with its request.
 		b.mu.Lock()
-		id := ""
-		if pg.auth != nil && pg.auth.request != "" {
-			id, pg.auth = pg.auth.request, nil
+		ids := pg.auth.paused()
+		if len(ids) > 0 {
+			pg.auth = nil
 		}
 		b.mu.Unlock()
-		if id != "" {
+		for _, id := range ids {
 			b.c.call(ctx, s, "Fetch.continueWithAuth", map[string]any{"requestId": id, "authChallengeResponse": map[string]any{"response": "CancelAuth"}}, nil)
+		}
+		if len(ids) > 0 {
 			b.publish()
 		}
 	case screenproto.OpNavigate:
@@ -498,13 +529,16 @@ func (b *browser) apply(cmd screenproto.Command) string {
 // it, until authWait; a challenge left to the browser (its own sign-in
 // box) and met again for the same address stays its own. A credential the
 // hub sent for a challenge left to the browser answers the next one of
-// its origin, once. A proxy's challenge (the hub's) never gets a
-// credential, and ends what the page asked before.
+// its origin, once. A call's challenge is the page's when of its origin
+// (it joins the one paused for that origin), left to the browser
+// otherwise. A proxy's challenge (the hub's) never gets a credential, and
+// ends what the page asked before.
 func (b *browser) authRequired(m cdpMessage) {
 	var p struct {
-		RequestID string `json:"requestId"`
-		FrameID   string `json:"frameId"`
-		Request   struct {
+		RequestID    string `json:"requestId"`
+		FrameID      string `json:"frameId"`
+		ResourceType string `json:"resourceType"`
+		Request      struct {
 			URL string `json:"url"`
 		} `json:"request"`
 		Challenge struct {
@@ -517,38 +551,52 @@ func (b *browser) authRequired(m cdpMessage) {
 		return
 	}
 	var answer map[string]any
-	ended := "" // the challenge paused before, given to the browser
+	var ended []string // the challenges paused before, given to the browser
 	origin := screenproto.Origin(p.Challenge.Origin + "/")
+	call := p.ResourceType != "Document"
 	b.mu.Lock()
 	pg := b.find(m.SessionID)
+	if pg != nil && pg.answer != nil && slices.Contains(pg.answer.sent, p.RequestID) {
+		// Refused: asked again, as without it.
+		pg.answer = nil
+	}
 	switch {
 	case pg == nil:
 	case p.Challenge.Source != "Server" || origin == "":
 		if p.FrameID == pg.target && pg.auth != nil {
-			ended, pg.auth = pg.auth.request, nil
+			ended, pg.auth = pg.auth.paused(), nil
 		}
 	case pg.answer != nil && pg.answer.origin == origin && time.Now().Before(pg.answer.expiry):
 		answer = map[string]any{"response": "ProvideCredentials", "username": pg.answer.user, "password": pg.answer.password}
-		pg.answer = nil
+		if call {
+			pg.answer.sent = append(pg.answer.sent, p.RequestID)
+		} else {
+			pg.answer = nil
+		}
+	case call && origin != pg.docOrigin():
+		// Another origin's call: the browser's, as before.
+	case call && pg.auth != nil && pg.auth.request != "" && pg.auth.origin == origin:
+		pg.auth.others = append(pg.auth.others, p.RequestID)
+		answer = map[string]any{}
 	default:
 		url := ""
-		if p.FrameID == pg.target {
+		if p.FrameID == pg.target && !call {
 			url = p.Request.URL
 		}
 		if a := pg.auth; a != nil && a.request == "" && a.origin == origin && a.url == url {
 			break
 		}
-		if pg.auth != nil {
-			ended = pg.auth.request
-		}
-		asked := &authAsked{origin: origin, realm: cut(p.Challenge.Realm, screenproto.MaxRealm), url: url, request: p.RequestID}
+		ended = pg.auth.paused()
+		asked := &authAsked{origin: origin, realm: cut(p.Challenge.Realm, screenproto.MaxRealm), url: url, request: p.RequestID, call: call}
 		pg.auth = asked
 		time.AfterFunc(authWait, func() { b.authLeave(pg, asked) })
 		answer = map[string]any{}
 	}
 	b.mu.Unlock()
-	if ended != "" && ended != p.RequestID {
-		b.callAsync(m.SessionID, "Fetch.continueWithAuth", map[string]any{"requestId": ended, "authChallengeResponse": map[string]any{"response": "Default"}})
+	for _, id := range ended {
+		if id != p.RequestID {
+			b.callAsync(m.SessionID, "Fetch.continueWithAuth", map[string]any{"requestId": id, "authChallengeResponse": map[string]any{"response": "Default"}})
+		}
 	}
 	if answer == nil {
 		answer = map[string]any{"response": "Default"}
@@ -565,12 +613,13 @@ func (b *browser) authRequired(m cdpMessage) {
 // own sign-in box; the page's state still names it.
 func (b *browser) authLeave(pg *page, asked *authAsked) {
 	b.mu.Lock()
-	id := ""
+	var ids []string
 	if pg.auth == asked {
-		id, asked.request = asked.request, ""
+		ids = asked.paused()
+		asked.request, asked.others = "", nil
 	}
 	b.mu.Unlock()
-	if id != "" {
+	for _, id := range ids {
 		b.callAsync(pg.session, "Fetch.continueWithAuth", map[string]any{"requestId": id, "authChallengeResponse": map[string]any{"response": "Default"}})
 	}
 }
@@ -661,6 +710,7 @@ func (b *browser) authNavigated(session, address, unreachable string) {
 	if unreachable != "" {
 		address = unreachable
 	}
+	pg.origin = screenproto.Origin(address)
 	asked := pg.auth
 	forgot := asked != nil && screenproto.Origin(address) != asked.origin
 	if forgot {
@@ -698,7 +748,8 @@ func (b *browser) authNavigated(session, address, unreachable string) {
 // credential, if it is still of the origin asked: the paused challenge at
 // once (the request goes on, the page's state forgets it: a refused
 // credential is asked again); one left to the browser by asking the page
-// again, the credential kept for its next challenge until authHold.
+// again, the credential kept for its next challenge until authHold. A
+// call's credential is kept too, for the calls the page makes meanwhile.
 func (b *browser) authAnswer(ctx context.Context, pg *page, cmd screenproto.Command) string {
 	b.mu.Lock()
 	asked := pg.auth
@@ -706,28 +757,34 @@ func (b *browser) authAnswer(ctx context.Context, pg *page, cmd screenproto.Comm
 		b.mu.Unlock()
 		return screenproto.FillOrigin
 	}
-	if id := asked.request; id != "" {
+	ids := asked.paused()
+	if len(ids) == 0 || asked.call {
+		a := &authAnswer{origin: cmd.Origin, user: cmd.User, password: cmd.Password, expiry: time.Now().Add(authHold), sent: ids}
+		pg.answer = a
+		time.AfterFunc(authHold, func() {
+			b.mu.Lock()
+			if pg.answer == a {
+				pg.answer = nil
+			}
+			b.mu.Unlock()
+		})
+	}
+	if len(ids) > 0 {
 		pg.auth = nil
 		b.mu.Unlock()
 		b.publish()
-		err := b.c.call(ctx, pg.session, "Fetch.continueWithAuth", map[string]any{"requestId": id,
-			"authChallengeResponse": map[string]any{"response": "ProvideCredentials", "username": cmd.User, "password": cmd.Password}}, nil)
-		if err != nil {
-			// The request is over: the page went elsewhere.
-			return screenproto.FillOrigin
+		res := screenproto.FillOrigin
+		for _, id := range ids {
+			err := b.c.call(ctx, pg.session, "Fetch.continueWithAuth", map[string]any{"requestId": id,
+				"authChallengeResponse": map[string]any{"response": "ProvideCredentials", "username": cmd.User, "password": cmd.Password}}, nil)
+			// An error: the request is over, the page went elsewhere.
+			if err == nil {
+				res = screenproto.FillDone
+			}
 		}
-		return screenproto.FillDone
+		return res
 	}
-	a := &authAnswer{origin: cmd.Origin, user: cmd.User, password: cmd.Password, expiry: time.Now().Add(authHold)}
-	pg.answer = a
 	b.mu.Unlock()
-	time.AfterFunc(authHold, func() {
-		b.mu.Lock()
-		if pg.answer == a {
-			pg.answer = nil
-		}
-		b.mu.Unlock()
-	})
 	if asked.url != "" {
 		b.again(ctx, pg, asked.url)
 	} else {
